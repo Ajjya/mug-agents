@@ -1,0 +1,234 @@
+import { spawnSync } from 'node:child_process';
+import { closeSync, copyFileSync, mkdirSync, openSync, readSync, rmSync, statSync } from 'node:fs';
+import { extname, join, relative, resolve } from 'node:path';
+import { assertGitIgnored } from '../privacy/git-ignored.js';
+
+/**
+ * M5 §5.5–5.6: a speaker's photo and deck, as FILES the organiser supplies. Stored beside the event's other material,
+ * under the private root (private/events/<eventId>/), which the write guard checks before anything is copied.
+ *
+ * Nothing here touches the network, and nothing ever will: no fetch, no http, no download from a LinkedIn URL. Where a
+ * photo came from decides whether it may be published, and only the organiser knows, so a photo carries their own
+ * words about its source. test/unit/event-material.test.ts asserts both: no network module is imported, and no fetch
+ * happens while a photo is stored.
+ */
+
+export class MaterialError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'MaterialError';
+  }
+}
+
+export type ImageKind = 'jpeg' | 'png' | 'gif' | 'webp' | 'heic';
+
+/** What the file IS, from its first bytes. The extension is not trusted. */
+export function sniffImage(head: Buffer): ImageKind | undefined {
+  if (head.length >= 3 && head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff) return 'jpeg';
+  if (head.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])))
+    return 'png';
+  if (
+    head.subarray(0, 6).toString('latin1') === 'GIF87a' ||
+    head.subarray(0, 6).toString('latin1') === 'GIF89a'
+  )
+    return 'gif';
+  if (
+    head.subarray(0, 4).toString('latin1') === 'RIFF' &&
+    head.subarray(8, 12).toString('latin1') === 'WEBP'
+  )
+    return 'webp';
+  // ISO BMFF: size(4) 'ftyp' brand(4). HEIC/HEIF brands, which is what a phone writes.
+  if (head.subarray(4, 8).toString('latin1') === 'ftyp') {
+    const brand = head.subarray(8, 12).toString('latin1');
+    if (['heic', 'heix', 'hevc', 'heim', 'heis', 'mif1', 'msf1'].includes(brand)) return 'heic';
+  }
+  return undefined;
+}
+
+/**
+ * HEIC -> JPEG, on this machine, with macOS's own `sips` (no network, no new dependency). A phone's HEIC is what the
+ * organiser shoots; the listing, the posts and the deck need a JPEG. Throws MaterialError when it cannot be done, so a
+ * HEIC is READ, never stored as an unusable file and merely reported.
+ */
+export type HeicConverter = (src: string, dest: string) => void;
+export const sipsConverter: HeicConverter = (src, dest) => {
+  const r = spawnSync('sips', ['-s', 'format', 'jpeg', src, '--out', dest], { encoding: 'utf8' });
+  if (r.error || r.status !== 0)
+    throw new MaterialError(
+      `Could not convert the HEIC ${src} to JPEG (${r.error ? "sips, macOS's image tool, is not available here" : `sips exited ${String(r.status)}`}). Nothing was stored.`,
+    );
+};
+
+function readHead(path: string, n = 32): Buffer {
+  const fd = openSync(path, 'r');
+  try {
+    const buf = Buffer.alloc(n);
+    const got = readSync(fd, buf, 0, n, 0);
+    return buf.subarray(0, got);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+function mustBeLocalFile(file: string): string {
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(file))
+    throw new MaterialError(
+      `"${file}" is a URL. Nothing is fetched: download it yourself and give the file.`,
+    );
+  const abs = resolve(file);
+  let st;
+  try {
+    st = statSync(abs);
+  } catch {
+    throw new MaterialError(`No file at ${file}`);
+  }
+  if (!st.isFile()) throw new MaterialError(`${file} is not a file`);
+  if (st.size === 0) throw new MaterialError(`${file} is empty`);
+  return abs;
+}
+
+export interface StoredFile {
+  /** Repository-relative. */
+  path: string;
+}
+
+export interface StoreOptions {
+  /** The repository root (default: cwd). */
+  root?: string;
+  now?: Date;
+}
+
+/** The destination for one stored file, after the write guard. */
+function destination(
+  kind: 'photos' | 'decks' | 'receipts',
+  eventId: string,
+  owner: string,
+  ext: string,
+  opts: StoreOptions,
+): { root: string; dest: string } {
+  const root = opts.root ?? process.cwd();
+  const dir = join(root, 'private', 'events', eventId, kind);
+  // The guard before the first byte is written: the destination must be ignored by git and under the private root.
+  assertGitIgnored(dir, { cwd: root, directory: true });
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const stamp = (opts.now ?? new Date()).toISOString().replace(/[:.]/g, '-');
+  return { root, dest: join(dir, `${owner}-${stamp}${ext}`) };
+}
+
+const rel = (root: string, p: string): string => relative(root, p).split('\\').join('/');
+
+/**
+ * Where `event receipts` keeps its DRAFT (not the record): private/events/<eventId>/receipts/draft.json, after the
+ * same write guard. `expense accept` reads it back.
+ */
+export function receiptDraftPath(
+  eventId: string,
+  opts: { root?: string } = {},
+): { abs: string; rel: string } {
+  return receiptsDirFile(eventId, 'draft.json', opts);
+}
+
+/** The pinned descriptions, by receipt file hash: re-reading a receipt gives the description it was first given. */
+export function receiptPinsPath(
+  eventId: string,
+  opts: { root?: string } = {},
+): { abs: string; rel: string } {
+  return receiptsDirFile(eventId, 'descriptions.json', opts);
+}
+
+/** The event's receipts folder, guarded and created. */
+export function receiptsDir(eventId: string, opts: { root?: string } = {}): string {
+  const root = opts.root ?? process.cwd();
+  const dir = join(root, 'private', 'events', eventId, 'receipts');
+  assertGitIgnored(dir, { cwd: root, directory: true });
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  return dir;
+}
+
+function receiptsDirFile(
+  eventId: string,
+  name: string,
+  opts: { root?: string },
+): { abs: string; rel: string } {
+  const root = opts.root ?? process.cwd();
+  const abs = join(receiptsDir(eventId, opts), name);
+  return { abs, rel: rel(root, abs) };
+}
+
+export function storeFile(
+  kind: 'photos' | 'decks' | 'receipts',
+  eventId: string,
+  owner: string,
+  abs: string,
+  ext: string,
+  opts: StoreOptions,
+): StoredFile {
+  const { root, dest } = destination(kind, eventId, owner, ext, opts);
+  copyFileSync(abs, dest);
+  return { path: rel(root, dest) };
+}
+
+export interface StoredPhoto extends StoredFile {
+  /** What `path` is: never HEIC, which is converted. */
+  kind: Exclude<ImageKind, 'heic'>;
+  /** The file as shot, kept beside the conversion, when the photo was HEIC. */
+  original?: string;
+}
+
+export interface PhotoOptions extends StoreOptions {
+  /** HEIC -> JPEG (default: macOS sips). */
+  convertHeic?: HeicConverter;
+}
+
+/**
+ * §5.5. A photo of a speaker (`owner` = their id) or of the event itself (`owner` = 'event'). Refuses anything that is
+ * not an image by its bytes. A HEIC, which is what a phone writes, is READ: converted to JPEG, and kept as shot beside
+ * the conversion.
+ */
+export function storePhoto(
+  eventId: string,
+  owner: string,
+  file: string,
+  opts: PhotoOptions = {},
+): StoredPhoto {
+  const abs = mustBeLocalFile(file);
+  const kind = sniffImage(readHead(abs));
+  if (!kind)
+    throw new MaterialError(
+      `${file} is not an image (JPEG, PNG, GIF, WebP or HEIC, by its contents). Nothing was stored.`,
+    );
+  if (kind !== 'heic') {
+    const ext = kind === 'jpeg' ? '.jpg' : `.${kind}`;
+    return { ...storeFile('photos', eventId, owner, abs, ext, opts), kind };
+  }
+  const { root, dest } = destination('photos', eventId, owner, '.jpg', opts);
+  (opts.convertHeic ?? sipsConverter)(abs, dest);
+  if (sniffImage(readHead(dest)) !== 'jpeg') {
+    rmSync(dest, { force: true });
+    throw new MaterialError(`Converting ${file} did not give a JPEG. Nothing was stored.`);
+  }
+  const original = dest.replace(/\.jpg$/, '.heic');
+  copyFileSync(abs, original);
+  return { path: rel(root, dest), kind: 'jpeg', original: rel(root, original) };
+}
+
+/** §5.5, a speaker's photo. */
+export function storeSpeakerPhoto(
+  eventId: string,
+  speakerId: string,
+  file: string,
+  opts: PhotoOptions = {},
+): StoredPhoto {
+  return storePhoto(eventId, speakerId, file, opts);
+}
+
+/** §5.6. Any non-empty file: PDF, PowerPoint, Keynote. Extracting an image from it is a later milestone's job. */
+export function storeSpeakerDeck(
+  eventId: string,
+  speakerId: string,
+  file: string,
+  opts: StoreOptions = {},
+): StoredFile {
+  const abs = mustBeLocalFile(file);
+  return storeFile('decks', eventId, speakerId, abs, extname(abs).toLowerCase(), opts);
+}

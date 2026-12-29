@@ -1,0 +1,22 @@
+node_modules
+dist
+coverage
+*.log
+.DS_Store
+dist-test
+dist-scripts
+dist-m2proc
+dist-speakersproc
+# M10 relay: wrangler's local state, and its local-dev secrets file.
+.wrangler
+.dev.vars
+
+# ---- Real mail data and secrets: never tracked. ----
+# All real data lives under ONE root, /private/ (src/privacy/private-roots.ts, PRIVATE_ROOTS), with the repository's
+# tree mirrored inside it (private/corpus/, private/docs/, private/evals/triage/, ...). Anchored at the root on
+# purpose: a stray src/private/ is NOT ignored, so the write guard refuses it loudly instead of git hiding it.
+# test/unit/no-real-data-tracked.test.ts fails if git tracks real data or if this section and PRIVATE_ROOTS differ.
+.env
+.env.*
+!.env.example
+/private/

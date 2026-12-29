@@ -1,0 +1,576 @@
+import { SPEAKER_TRANSITIONS } from '../../agents/speakers/transitions.js';
+import type { Event } from '../../domain/event.schema.js';
+import type { Organisation, OrganisationKind } from '../../domain/organisation.schema.js';
+import type { Speaker } from '../../domain/speaker.schema.js';
+import type { ProposedField, Question } from '../../domain/telegram.schema.js';
+import { organisationNamed } from '../../domain/event-identity.js';
+import { foldName } from '../../events/import-document.js';
+import { mentions } from './event-match.js';
+import { nearOrganisations, negationCue, retractionCue } from './guards.js';
+import { coHostsReplaced, namesTheSame, retract, sameName } from './retract.js';
+import { utcToLocal } from '../../events/local-time.js';
+import { dayMonth } from '../../events/readiness.js';
+import { findContactDetails, verbatimIn, type NoteIntake } from '../../events/speaker-intake.js';
+import {
+  normaliseDetail,
+  parseClock,
+  parseCount,
+  parseFood,
+  parseMinutes,
+  parseNoteDay,
+  PARSER_READS,
+} from './note-values.js';
+
+/**
+ * M6: a note and the model's spans -> the fields proposed for ONE event (or a new one), each shown beside the part of
+ * the note it came from. Pure.
+ *
+ * THE VERBATIM RULE IS ON THE SPAN. Every proposed field carries the span of the note it came from, and that span must
+ * be found in the note exactly as written (whitespace aside) or the field is dropped. The STORED value is derived from
+ * the span in code ("23 Feb" -> 2027-02-23, "50 people" -> 50) and shown beside it; it is not itself required to be a
+ * substring of the note, and that is not a loosening of the rule: the rule never applied to the value.
+ *
+ * Contact details (emails, phone numbers) are found in code in the note as written, before any model sees it, and are
+ * proposed as facts with the note as their source. Talk titles, abstracts, bios and listing text are never proposed.
+ */
+
+export interface ProposalContext {
+  /** The event the note is for; undefined for a new event. */
+  event?: Event;
+  /** The event's venue organisation, if it has one. */
+  venue: Organisation | null;
+  organisations: Organisation[];
+  speakers: Speaker[];
+  timeZone: string;
+  /** The local day the note was written, YYYY-MM-DD (a date without a year is read against it). */
+  writtenOn: string;
+  /** M8: approval requests waiting with a draft to a speaker of this event, by speaker id (lower case). */
+  waitingDrafts?: ReadonlyMap<string, readonly string[]>;
+}
+
+export interface Proposal {
+  fields: ProposedField[];
+  /** What was not taken, and why; what was already on the record. */
+  notes: string[];
+  /** M8: questions only the retraction can ask (which of two speakers called Basil). */
+  questions?: Question[];
+}
+
+export const PROSE_REFUSAL =
+  "Talk titles, abstracts, bios and listing text are not taken from a note: they come from the speaker's own words (npm run event -- intake).";
+const PROSE_WORDS = /\b(abstract|bio|about me|about the author|talk title|title|description)\b/i;
+
+const same = (a: string, b: string): boolean => foldName(a) === foldName(b);
+
+/** Whether the note itself says a list value joins the others or replaces them ("also", "instead"). */
+export function listModeFromNote(note: string): 'join' | 'replace' | undefined {
+  const join = /\b(also|as well|another|additional|joins?|joining)\b/i.test(note);
+  const replace = /\b(instead|replaces?|replacing|no longer|swap(?:ped)?|rather than)\b/i.test(
+    note,
+  );
+  return join === replace ? undefined : join ? 'join' : 'replace';
+}
+
+const KIND_WORDS: [RegExp, OrganisationKind][] = [
+  [/\b(user group|meetup group|community|meetup)\b/i, 'user_group'],
+  [/\b(company|startup|firm)\b/i, 'company'],
+  [/\b(sponsor|sponsoring)\b/i, 'sponsor'],
+  [/\b(venue|space|office|offices|hub|auditorium)\b/i, 'venue'],
+];
+/** The kind of a new organisation when the note says it, in the name or right beside it ("Lisbon Python User Group"). */
+export function kindFromNote(note: string, name: string): OrganisationKind | undefined {
+  const i = note.toLowerCase().indexOf(name.toLowerCase());
+  if (i < 0) return undefined;
+  // The name itself counts: "Lisbon Python User Group" says what it is.
+  const near = note.slice(Math.max(0, i - 25), i + name.length + 25);
+  const kinds = new Set(KIND_WORDS.filter(([re]) => re.test(near)).map(([, k]) => k));
+  return kinds.size === 1 ? [...kinds][0] : undefined;
+}
+
+export const KIND_LABEL: Record<OrganisationKind, string> = {
+  venue: 'a venue',
+  company: 'a company',
+  user_group: 'a user group',
+  sponsor: 'a sponsor',
+};
+
+export function buildProposal(note: string, given: NoteIntake, c: ProposalContext): Proposal {
+  // M8: a name the model ALSO put in a field, in words that say it is no longer so, is a retraction only: never
+  // added, never asked, never "already on the record".
+  const x: NoteIntake = { ...given };
+  for (const r of given.no_longer ?? []) {
+    if (!retractionCue(r.words) || !verbatimIn(r.name, note)) continue;
+    const plain = {
+      co_host: 'co_host',
+      venue_name: 'venue_name',
+      speaker_name: 'speaker_name',
+    } as const;
+    const k = plain[r.field];
+    const v = x[k];
+    if (v !== null && sameName(v, r.name)) x[k] = null;
+  }
+  const fields: ProposedField[] = [];
+  const notes: string[] = [];
+  const e = c.event;
+  const span = (v: string | null): string | undefined => {
+    if (v === null) return undefined;
+    if (!verbatimIn(v, note)) {
+      notes.push(`"${v}" is not in your note as written: not taken.`);
+      return undefined;
+    }
+    return v.trim();
+  };
+  const add = (f: Omit<ProposedField, 'confirmed'>): void => {
+    fields.push({ ...f, confirmed: false });
+  };
+  /**
+   * A value whose words appear in the note only inside a name the note also gives ("Lisbon" in "Lisbon JUG") is part of
+   * that name, not a value of its own: not taken, and said so.
+   */
+  const insideAName = (v: string | undefined, names: (string | null)[]): string | undefined => {
+    if (v === undefined) return undefined;
+    const containing = names.filter(
+      (n): n is string => n !== null && n !== v && foldName(n).includes(foldName(v)),
+    );
+    if (containing.length === 0) return v;
+    const count = (hay: string): number => foldName(hay).split(foldName(v)).length - 1;
+    const inNames = containing.reduce((k, n) => k + count(n), 0);
+    if (count(note) > inNames) return v;
+    notes.push(`"${v}" is part of the name "${containing[0] ?? ''}" here: not taken on its own.`);
+    return undefined;
+  };
+  /**
+   * M8: something already on the record, named beside words that say it is no longer so ("not", "dropped out"; not
+   * "only" or "instead", which leave it where it is): asked, not reported as "already on the record".
+   */
+  const saysNoLonger = (v: string): boolean => {
+    const cue = negationCue(note, v);
+    return cue !== undefined && retractionCue(cue) !== undefined;
+  };
+  const already = (what: string): void => {
+    notes.push(`Already on the record: ${what}.`);
+  };
+  /** A name not stored: to be created, with its kind from the note when the note says it, else asked. */
+  const newOrg = (
+    name: string,
+    linked: (id: string) => boolean,
+  ): Pick<ProposedField, 'unknownOrg' | 'orgKind' | 'nearOrgs'> => {
+    const kind = kindFromNote(note, name);
+    const near = nearOrganisations(c.organisations, name).map((o) => ({
+      id: o._id,
+      name: o.name,
+      ...(linked(o._id) ? { already: true } : {}),
+    }));
+    return {
+      unknownOrg: true,
+      ...(kind ? { orgKind: kind } : {}),
+      ...(near.length > 0 ? { nearOrgs: near } : {}),
+    };
+  };
+  /** A list that already holds others: joins or replaces, from the note's words when it says so, else asked. */
+  const listMode = listModeFromNote(note);
+  const listOf = (others: string[]): Pick<ProposedField, 'listOthers' | 'listMode'> =>
+    others.length === 0 ? {} : { listOthers: others, ...(listMode ? { listMode } : {}) };
+  /**
+   * A record this note links (a venue, a co-host) was free text in the event's notes until now: each notes line naming
+   * it is offered for removal, on its own button, so the record does not say it twice. Other lines stay.
+   */
+  const offerNotesLines = (fromSpan: string, names: string[], what: string): void => {
+    for (const line of e?.notes?.split('\n') ?? [])
+      if (
+        line.trim() !== '' &&
+        names.some((n) => mentions(line, n)) &&
+        !fields.some((f) => f.key === 'notesLineRemoved' && f.value === line)
+      )
+        add({
+          key: 'notesLineRemoved',
+          span: fromSpan,
+          value: line,
+          display: `remove from the event's notes: "${line.trim()}" (${what} is now a linked organisation)`,
+        });
+  };
+
+  // ---- when ----
+  const dateSpan = span(x.event_date);
+  const currentDay = e?.date ? utcToLocal(e.date, c.timeZone).day : undefined;
+  if (dateSpan) {
+    const d = parseNoteDay(dateSpan, c.writtenOn);
+    if (d.ok) {
+      if (currentDay === d.value) already(`the date, ${dayMonth(d.value)}`);
+      else
+        add({
+          key: 'date',
+          span: dateSpan,
+          value: d.value,
+          display: `date: ${dayMonth(d.value)} ${d.value.slice(0, 4)}`,
+          ...(currentDay ? { replaces: `${dayMonth(currentDay)} ${currentDay.slice(0, 4)}` } : {}),
+        });
+    } else if (d.alternatives && d.alternatives.length > 0) {
+      const readings = d.alternatives.filter((v) => v !== currentDay);
+      if (readings.length < d.alternatives.length)
+        already(`the date, ${dayMonth(currentDay ?? '')} (one reading of "${dateSpan}")`);
+      else
+        add({
+          key: 'date',
+          span: dateSpan,
+          value: readings[0] ?? '',
+          display: `date: ${dayMonth(readings[0] ?? '')} ${(readings[0] ?? '').slice(0, 4)}`,
+          alternatives: readings.map((v) => ({
+            value: v,
+            display: `${dayMonth(v)} ${v.slice(0, 4)}`,
+          })),
+          ...(currentDay ? { replaces: `${dayMonth(currentDay)} ${currentDay.slice(0, 4)}` } : {}),
+        });
+    } else if (d.month !== undefined) {
+      // A month alone says which event, not which day: it is never a field.
+      if (currentDay && Number(currentDay.slice(5, 7)) === d.month)
+        already(`the date, ${dayMonth(currentDay)} (you wrote "${dateSpan}")`);
+      else if (currentDay)
+        notes.push(
+          `You wrote "${dateSpan}"; the event is on ${dayMonth(currentDay)}. The date is not changed by a month alone.`,
+        );
+      else notes.push(`"${dateSpan}" is a month, not a day: no date taken.`);
+    } else notes.push(`Date not taken: ${d.why}.`);
+  }
+  for (const [key, raw, label] of [
+    ['startTime', x.start_time, 'start time'],
+    ['endTime', x.end_time, 'end time'],
+  ] as const) {
+    const s = span(raw);
+    if (!s) continue;
+    const t = parseClock(s);
+    const current = e?.[key];
+    if (t.ok) {
+      if (current === t.value) already(`${label} ${t.value}`);
+      else
+        add({
+          key,
+          span: s,
+          value: t.value,
+          display: `${label}: ${t.value}`,
+          ...(current ? { replaces: current } : {}),
+        });
+    } else if (t.alternatives && t.alternatives.length > 0) {
+      if (current !== undefined && t.alternatives.includes(current))
+        already(`${label} ${current} (one reading of "${s}")`);
+      else
+        add({
+          key,
+          span: s,
+          value: t.alternatives[0] ?? '',
+          display: `${label}: ${t.alternatives[0] ?? ''}`,
+          alternatives: t.alternatives.map((v) => ({ value: v, display: v })),
+          ...(current ? { replaces: current } : {}),
+        });
+    } else notes.push(`${label[0]?.toUpperCase() ?? ''}${label.slice(1)} not taken: ${t.why}.`);
+  }
+
+  // ---- where ----
+  const city = insideAName(span(x.city), [x.venue_name, x.co_host, x.speaker_name]);
+  if (city) {
+    if (e?.city && same(e.city, city)) already(`the city, ${e.city}`);
+    else
+      add({
+        key: 'city',
+        span: city,
+        value: city,
+        display: `city: ${city}`,
+        ...(e?.city ? { replaces: e.city } : {}),
+      });
+  }
+  const venueName = span(x.venue_name);
+  let venueOrg: Organisation | null = c.venue;
+  if (venueName) {
+    const existing = organisationNamed(c.organisations, venueName) ?? null;
+    if (c.venue && existing?._id === c.venue._id) {
+      if (saysNoLonger(venueName))
+        add({
+          key: 'venue',
+          span: venueName,
+          value: c.venue.name,
+          refId: c.venue._id,
+          display: `venue: ${c.venue.name} (already on the record)`,
+        });
+      else already(`the venue, ${c.venue.name}`);
+    } else {
+      venueOrg = existing;
+      add({
+        key: 'venue',
+        span: venueName,
+        value: existing?.name ?? venueName,
+        display: existing
+          ? `venue: ${existing.name} (the stored organisation)`
+          : `venue: ${venueName} (not stored yet)`,
+        ...(existing ? { refId: existing._id } : newOrg(venueName, (id) => c.venue?._id === id)),
+        ...(c.venue ? { replaces: c.venue.name } : {}),
+      });
+    }
+  }
+  if (venueName && fields.some((f) => f.key === 'venue'))
+    offerNotesLines(
+      venueName,
+      [venueName, ...(venueOrg ? [venueOrg.name, ...(venueOrg.aliases ?? [])] : [])],
+      'the venue',
+    );
+  const address = span(x.venue_address);
+  if (address) {
+    if (!venueName && !c.venue)
+      notes.push(`Address "${address}" not taken: the note names no venue and the event has none.`);
+    else if (venueOrg?.address && same(venueOrg.address, address)) already(`the venue's address`);
+    else
+      add({
+        key: 'venueAddress',
+        span: address,
+        value: address,
+        display: `venue address: ${address} (on the organisation, for all its events)`,
+        ...(venueOrg?.address ? { replaces: venueOrg.address } : {}),
+      });
+  }
+  const contactName = span(x.venue_contact_name);
+  if (contactName) {
+    if (!venueName && !c.venue)
+      notes.push(`"${contactName}" not taken as the venue's contact: there is no venue.`);
+    else if (venueOrg?.contacts.some((p) => same(p.name, contactName)))
+      already(`${contactName} as a contact at the venue`);
+    else
+      add({
+        key: 'venueContactName',
+        span: contactName,
+        value: contactName,
+        display: `contact at the venue: ${contactName}`,
+      });
+  }
+  const online = span(x.online);
+  if (online) {
+    if (e?.venue?.mode === 'virtual') already('the event is online');
+    else
+      add({
+        key: 'online',
+        span: online,
+        value: 'virtual',
+        display: 'the event is online (venue: Virtual)',
+        ...(e?.venue?.mode ? { replaces: e.venue.mode } : {}),
+      });
+  }
+  const capacity = span(x.capacity);
+  if (capacity) {
+    const n = parseCount(capacity);
+    if (!n.ok) notes.push(`Capacity not taken: ${n.why}.`);
+    else if (e?.capacity?.value === n.value) already(`capacity ${String(n.value)}`);
+    else
+      add({
+        key: 'capacity',
+        span: capacity,
+        value: String(n.value),
+        display: `capacity: ${String(n.value)}`,
+        ...(e?.capacity ? { replaces: String(e.capacity.value) } : {}),
+      });
+  }
+
+  // ---- with whom ----
+  const coHost = span(x.co_host);
+  if (coHost) {
+    const org = organisationNamed(c.organisations, coHost);
+    const otherIds = (e?.coHostOrganisationIds ?? []).filter((id) => id !== org?._id);
+    const others = otherIds.map((id) => c.organisations.find((o) => o._id === id)?.name ?? id);
+    if (org && e?.coHostOrganisationIds.includes(org._id)) {
+      // M8: named beside a negation, it is not "already on the record": it is asked, and No longer retracts it.
+      if (saysNoLonger(coHost))
+        add({
+          key: 'coHost',
+          span: coHost,
+          value: org.name,
+          refId: org._id,
+          display: `co-host: ${org.name} (already on the record)`,
+        });
+      else already(`${org.name} as a co-host`);
+    } else {
+      add({
+        key: 'coHost',
+        span: coHost,
+        value: org?.name ?? coHost,
+        display: org ? `co-host: ${org.name}` : `co-host: ${coHost} (not stored yet)`,
+        ...(org
+          ? { refId: org._id }
+          : newOrg(coHost, (id) => e?.coHostOrganisationIds.includes(id) ?? false)),
+        ...listOf(others),
+        ...(otherIds.length > 0 ? { listOtherIds: otherIds } : {}),
+      });
+      // M8: the note says it replaces them: each one that goes is its own line, before Write.
+      const added = fields.at(-1);
+      if (added?.listMode === 'replace') fields.push(...coHostsReplaced(added, false));
+      offerNotesLines(
+        coHost,
+        [coHost, ...(org ? [org.name, ...(org.aliases ?? [])] : [])],
+        'the co-host',
+      );
+    }
+  }
+  const food = span(x.food);
+  if (food) {
+    const f = parseFood(food);
+    if (f.ok) {
+      const current = e?.listing?.foodProvided;
+      if (current === f.value) already(`food ${f.value ? 'provided' : 'not provided'}`);
+      else
+        add({
+          key: 'foodProvided',
+          span: food,
+          value: String(f.value),
+          display: `food and drinks provided: ${f.value ? 'yes' : 'no'}`,
+          ...(current !== undefined ? { replaces: current ? 'yes' : 'no' } : {}),
+        });
+    }
+  }
+
+  // ---- the speaker ----
+  const speakerName = span(x.speaker_name);
+  if (speakerName) {
+    const sp = c.speakers.find((s) => same(s.name, speakerName));
+    const onRecord = sp && (e?.speakers ?? []).some((t) => t.speakerId === sp._id);
+    if (onRecord && saysNoLonger(speakerName))
+      add({
+        key: 'speaker',
+        span: speakerName,
+        value: sp.name,
+        refId: sp._id,
+        display: `speaker: ${sp.name} (already on the record)`,
+      });
+    else if (onRecord) already(`${sp.name} as a speaker`);
+    else
+      add({
+        key: 'speaker',
+        span: speakerName,
+        value: sp?.name ?? speakerName,
+        display: sp
+          ? `speaker: ${sp.name} (the stored speaker), added to this event`
+          : `speaker: ${speakerName} (a new speaker, no address), added to this event`,
+        ...(sp ? { refId: sp._id } : {}),
+        ...listOf(
+          (e?.speakers ?? [])
+            .filter((t) => t.speakerId !== sp?._id)
+            .map((t) => c.speakers.find((x) => x._id === t.speakerId)?.name ?? t.speakerId),
+        ),
+      });
+    const confirmedSpan = span(x.speaker_confirmed);
+    if (confirmedSpan) {
+      const status = sp?.perEvent.find((p) => e && p.eventId === e._id)?.status;
+      if (status === undefined || SPEAKER_TRANSITIONS[status].includes('confirmed'))
+        add({
+          key: 'speakerConfirmed',
+          span: confirmedSpan,
+          value: 'confirmed',
+          display: `${sp?.name ?? speakerName}: confirmed for this event`,
+          ...(status ? { replaces: status } : {}),
+          ...(sp ? { refId: sp._id } : {}),
+        });
+      else if (['confirmed', 'abstract_received', 'slides_received', 'thanked'].includes(status))
+        already(`${sp?.name ?? speakerName} confirmed (status: ${status})`);
+      else
+        notes.push(
+          `${sp?.name ?? speakerName} not confirmed: their status for this event is "${status}", which cannot go to confirmed (${status === 'idea' ? 'invite them first' : 'their pipeline says so'}).`,
+        );
+    }
+    const talk = sp ? (e?.speakers ?? []).find((t) => t.speakerId === sp._id) : undefined;
+    const duration = span(x.talk_duration);
+    if (duration) {
+      const m = parseMinutes(duration);
+      if (!m.ok) notes.push(`Duration not taken: ${m.why}.`);
+      else if (talk?.durationMinutes === m.value) already(`a ${String(m.value)}-minute talk`);
+      else
+        add({
+          key: 'talkDuration',
+          ...(sp ? { refId: sp._id } : {}),
+          span: duration,
+          value: String(m.value),
+          display: `talk length: ${String(m.value)} minutes`,
+          ...(talk?.durationMinutes !== undefined
+            ? { replaces: `${String(talk.durationMinutes)} minutes` }
+            : {}),
+        });
+    }
+    const language = span(x.talk_language);
+    if (language) {
+      const value = language.replace(/^in\s+/i, '');
+      if (talk?.language && same(talk.language, value)) already(`the talk in ${value}`);
+      else
+        add({
+          key: 'talkLanguage',
+          ...(sp ? { refId: sp._id } : {}),
+          span: language,
+          value,
+          display: `talk language: ${value}`,
+          ...(talk?.language ? { replaces: talk.language } : {}),
+        });
+    }
+  } else if (x.speaker_confirmed || x.talk_duration || x.talk_language)
+    notes.push("A talk detail without a speaker's name: not taken. Name the speaker in the note.");
+
+  // ---- contact details: found in code, never by the model ----
+  const people = [contactName, speakerName].filter((p): p is string => p !== undefined);
+  for (const d of findContactDetails(note)) {
+    const value = normaliseDetail(d.kind, d.span);
+    if ((e?.contactDetails ?? []).some((k) => k.kind === d.kind && k.value === value)) {
+      already(`${d.kind} ${value}`);
+      continue;
+    }
+    const about = people.length === 1 ? people[0] : undefined;
+    // The same person's other address or number of the same kind: this one joins it or replaces it.
+    const theirs = about
+      ? (e?.contactDetails ?? [])
+          .filter((k) => k.kind === d.kind && k.about !== undefined && same(k.about, about))
+          .map((k) => k.value)
+      : [];
+    add({
+      key: 'contactDetail',
+      span: d.span,
+      value,
+      display: `${d.kind}: ${value}${about ? ` (${about})` : ''}, kept on the event with your note as its source`,
+      ...(about ? { about } : {}),
+      ...listOf(theirs),
+    });
+  }
+
+  if (PROSE_WORDS.test(note)) notes.push(PROSE_REFUSAL);
+
+  // ---- M8: what the note says is no longer so ----
+  const items = (x.no_longer ?? []).filter((r) => {
+    if (verbatimIn(r.name, note) && verbatimIn(r.words, note)) return true;
+    notes.push(`"${r.words}" is not in your note as written: not taken.`);
+    return false;
+  });
+  // A name the model ALSO put in a field, in words that say it is no longer so: a retraction, not asked, not added.
+  for (const item of items.filter((r) => retractionCue(r.words))) {
+    const same = fields.filter((f) => namesTheSame(f, item));
+    const spans = new Set(same.map((f) => f.span));
+    for (let i = fields.length - 1; i >= 0; i--) {
+      const f = fields[i];
+      if (f && (same.includes(f) || (f.key === 'notesLineRemoved' && spans.has(f.span))))
+        fields.splice(i, 1);
+    }
+  }
+  const r = retract(
+    note,
+    items,
+    {
+      ...(e ? { event: e } : {}),
+      venue: c.venue,
+      organisations: c.organisations,
+      speakers: c.speakers,
+      timeZone: c.timeZone,
+      ...(c.waitingDrafts ? { waitingDrafts: c.waitingDrafts } : {}),
+    },
+    fields,
+  );
+  fields.push(...r.fields);
+  notes.push(...r.notes);
+
+  // 16 Dec: a value whose clause says "not", "no longer", "only", "instead"... is held, and asked. A retraction is
+  // not: its cue is what it says.
+  for (const f of fields) {
+    if (f.retracts !== undefined) continue;
+    const cue = negationCue(note, f.span, PARSER_READS[f.key]);
+    if (cue) f.heldFor = cue;
+  }
+  return { fields, notes, ...(r.questions ? { questions: r.questions } : {}) };
+}

@@ -1,0 +1,22 @@
+# M10: the Telegram relay (relay/src/worker.ts). No secret is in this file: the two secrets are set with
+#   npx wrangler secret put TELEGRAM_WEBHOOK_SECRET
+#   npx wrangler secret put RELAY_DRAIN_TOKEN
+# and the same values go into the app's .env. The bot token is never given to Cloudflare.
+name = "mug-telegram-relay"
+main = "src/worker.ts"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# One SQLite-backed Durable Object holds the updates (the Workers Free plan can only create SQLite-backed ones).
+[[durable_objects.bindings]]
+name = "RELAY"
+class_name = "Relay"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Relay"]
+
+# Request logs would carry headers, and the Worker logs nothing of its own: off. Request counts and errors are still
+# in the dashboard's metrics, and `npm run telegram -- relay status` is the check.
+[observability]
+enabled = false

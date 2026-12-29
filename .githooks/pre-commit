@@ -1,0 +1,3 @@
+#!/bin/sh
+# The one pre-commit check: no bank detail in what this commit would hold (scripts/hooks/check-staged-bank-details.mjs).
+exec node --experimental-strip-types --no-warnings "$(git rev-parse --show-toplevel)/scripts/hooks/check-staged-bank-details.mjs"

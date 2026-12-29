@@ -1,0 +1,13 @@
+{
+  "name": "mug-telegram-relay",
+  "private": true,
+  "type": "module",
+  "description": "M10: holds Telegram's updates until the Mac takes them. See specs/M10-telegram-relay.md.",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "tail": "wrangler tail --format pretty"
+  },
+  "devDependencies": {
+    "wrangler": "^4"
+  }
+}
