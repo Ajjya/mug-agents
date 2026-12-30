@@ -27,6 +27,8 @@ export interface DailyDeps {
   mailPass: () => Promise<MailPassReport>;
   /** M12: rebuilds each upcoming event's deck and says what is blocked (deck-daily.ts). */
   decks?: () => Promise<DeckDay>;
+  /** What waits to be published, across all events, as one line of counts; undefined when nothing does. */
+  waiting?: () => Promise<string | undefined>;
   /** When the newest stored message says it was sent. */
   newestMail: () => Promise<string | undefined>;
   settings: IntakeSettings;
@@ -107,6 +109,14 @@ export async function runDaily(d: DailyDeps): Promise<DailyResult> {
     await d.notify(ask);
     notified.push(ask);
   }
+  // Read last, so what this run changed (an address relinked, a deck) is already in it.
+  let waiting: string | undefined;
+  const readWaiting = d.waiting;
+  if (readWaiting)
+    await step('waiting to publish', async () => {
+      waiting = await readWaiting();
+      return { lines: [] };
+    });
   const pollLines = poll.lines;
   const relinkLines = relink.lines;
 
@@ -125,6 +135,7 @@ export async function runDaily(d: DailyDeps): Promise<DailyResult> {
     '',
     ...passLines,
     ...(deckLines.length > 0 ? ['', '## Event decks', ...deckLines] : []),
+    ...(waiting ? ['', '## To publish', waiting] : []),
   ];
 
   const digest = (await d.settings.get(SETTING.dailyDigest)) === 'true';
@@ -140,6 +151,7 @@ export async function runDaily(d: DailyDeps): Promise<DailyResult> {
       ...(alarm ? { alarm } : {}),
       storedNothing: history?.storedNothing ?? 0,
       ...(poll.out?.resync ? { resync: poll.out.resync } : {}),
+      ...(waiting ? { waiting } : {}),
     });
     await d.notify(text);
     if (age.stale) d.notices.set('stale', today);
@@ -188,6 +200,8 @@ export interface DigestFacts {
   storedNothing?: number;
   /** The poll was a resync: its line, as in the report. */
   resync?: string;
+  /** What waits to be published (events/publications.ts `waitingLine`). Absent when nothing does. */
+  waiting?: string;
 }
 
 export const MONTHS = [
@@ -208,7 +222,7 @@ const count = (n: number, one: string, many: string): string =>
   `${String(n)} ${n === 1 ? one : many}`;
 
 /**
- * The digest for the phone: three or four lines, counts only. Never the report: no message, no subject, no relink
+ * The digest for the phone: a few lines, counts only. Never the report: no message, no subject, no relink
  * detail. A failure is its first line, in capitals, and stale mail is said as loudly as in the report.
  */
 export function renderDigest(f: DigestFacts): string {
@@ -243,6 +257,7 @@ export function renderDigest(f: DigestFacts): string {
           ? 'Nothing to propose.'
           : `${count(f.pass, 'proposal', 'proposals')} made: in the queue.`,
   );
+  if (f.waiting) lines.push(f.waiting);
   return lines.join('\n');
 }
 

@@ -11,9 +11,10 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { AppModule } from '../../src/app.module.js';
 import { type AppConfig, parseEnv } from '../../src/config/env.schema.js';
-import type { ExpenseLine } from '../../src/domain/event.schema.js';
+import type { Event, ExpenseLine } from '../../src/domain/event.schema.js';
 import type { NotePayload } from '../../src/domain/proposal.schema.js';
 import { EventAdmin } from '../../src/events/event-admin.js';
+import { Publications, type WaitingItem } from '../../src/events/publications.js';
 import type { NoteIntake } from '../../src/events/speaker-intake.js';
 import { ProposalService } from '../../src/intake/proposal.service.js';
 import { MongoProposalsRepository } from '../../src/intake/proposals.repository.js';
@@ -25,6 +26,7 @@ import { MongoLedger } from '../../src/record/ledger.js';
 import { declareWrite, UndeclaredWriteError } from '../../src/record/provenance.js';
 import { MongoEventsRepository } from '../../src/repositories/events.repository.js';
 import { MongoOrganisationsRepository } from '../../src/repositories/organisations.repository.js';
+import { MongoSpeakersRepository } from '../../src/repositories/speakers.repository.js';
 import {
   MongoTelegramCursorRepository,
   MongoTelegramMessagesRepository,
@@ -32,6 +34,7 @@ import {
 } from '../../src/repositories/telegram.repository.js';
 import { encodeAction, TelegramBot } from '../../src/telegram/bot.js';
 import { listenLoopback } from '../../src/web/listen.js';
+import { speakerInput } from '../support/fixtures.js';
 import { ignoredTmpDir } from '../support/ignored-tmp.js';
 import { FakeApi, msg, NULLS, OWNER, SEED } from '../support/intake-harness.js';
 import { openTestMongo, type TestMongo } from '../support/mongo-test.js';
@@ -56,6 +59,9 @@ const stubCall: StructuredCall = <T>(schema: z.ZodType<T>, _p: string, o: { node
     model: { provider: 'ollama' as const, model: 'stub' },
   });
 };
+
+/** These tests send notes, never "... is published". */
+const NO_PUBLICATIONS = { typed: () => Promise.resolve(undefined) };
 
 const config = (uri: string, db: string): AppConfig =>
   parseEnv({
@@ -309,6 +315,7 @@ describe('M7: the page over the intake service, on 127.0.0.1', () => {
       `/api/events/${id}/orphans/1`,
       '/api/feed',
       '/api/queue',
+      '/api/waiting',
       '/health/live',
     ];
     const before = writes.length;
@@ -357,6 +364,7 @@ describe('M7: the page over the intake service, on 127.0.0.1', () => {
       cursor: new MongoTelegramCursorRepository(mongo.db),
       messages: new MongoTelegramMessagesRepository(mongo.db),
       intake,
+      publications: NO_PUBLICATIONS,
       ownerChatId: OWNER,
       now: () => new Date(),
       log: () => undefined,
@@ -391,6 +399,7 @@ describe('M7: the page over the intake service, on 127.0.0.1', () => {
       cursor: new MongoTelegramCursorRepository(mongo.db),
       messages: new MongoTelegramMessagesRepository(mongo.db),
       intake,
+      publications: NO_PUBLICATIONS,
       ownerChatId: OWNER,
       now: () => new Date(),
       log: () => undefined,
@@ -558,6 +567,96 @@ describe('M7: the page over the intake service, on 127.0.0.1', () => {
     }
   });
 
+  // ---- publishing: what waits, and the one write that is not a proposal ---------------------------------
+
+  it('what waits across all events, then the one route that marks it published; nothing else changes', async () => {
+    const pubs = r.app.get(Publications);
+    const mk = async (title: string, date: string) => {
+      const e = await seedEvent(mongo, { title, date, venue: { mode: 'virtual' } });
+      const sp = await declareWrite(SEED, () =>
+        new MongoSpeakersRepository(mongo.db).insert(
+          speakerInput({
+            name: `Speaker of ${title}`,
+            emails: [],
+            perEvent: [
+              { eventId: e._id, status: 'confirmed', updatedAt: '2026-12-01T00:00:00.000Z' },
+            ],
+          }),
+        ),
+      );
+      return await declareWrite(SEED, () =>
+        new EventAdmin(new MongoEventsRepository(mongo.db), 'Europe/Lisbon').patch(e._id, {
+          speakers: [{ speakerId: sp._id, title: 'T' }],
+        }),
+      );
+    };
+    const feb = await mk('Waits in February', '2098-02-23T18:00:00.000Z');
+    const mar = await mk('Waits in March', '2098-03-23T18:00:00.000Z');
+    const ctx = (e: Event) => pubs['d'].context(e);
+    await pubs.handOver(await ctx(mar), { output: 'announcement', text: 'Come in March' }, 'test');
+    await pubs.handOver(await ctx(feb), { output: 'listing', text: 'The page' }, 'test');
+    const { items } = await getJson<{ items: WaitingItem[] }>(r, '/api/waiting');
+    expect(items.map((i) => [i.event, i.output, i.state, i.text])).toEqual([
+      ['Waits in February', 'listing', 'produced', 'The page'],
+      ['Waits in March', 'announcement', 'produced', 'Come in March'],
+    ]);
+
+    const path = `/api/events/${mar._id}/published`;
+    const before = await new MongoEventsRepository(mongo.db).findById(mar._id);
+    const proposals = await mongo.db.collection('proposals').countDocuments();
+    const mark = writes.length;
+    const ok = await postJson(r, path, {
+      output: 'announcement',
+      url: 'https://example.org/p/1',
+      at: '2026-12-01T10:00:00Z',
+    });
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({
+      written: true,
+      state: 'done',
+      url: 'https://example.org/p/1',
+    });
+    expect(new Set(writes.slice(mark).map((w) => w.collection))).toEqual(
+      new Set(['events', 'record_changes']),
+    );
+    expect(await mongo.db.collection('proposals').countDocuments()).toBe(proposals);
+    const after = await new MongoEventsRepository(mongo.db).findById(mar._id);
+    const facts = (e: Event | null) => ({
+      ...e,
+      produced: 0,
+      handovers: 0,
+      version: 0,
+      updatedAt: 0,
+    });
+    expect(facts(after)).toEqual(facts(before));
+    expect(after?.produced).toMatchObject([
+      { output: 'announcement', on: '2026-12-01T10:00:00.000Z', url: 'https://example.org/p/1' },
+    ]);
+    const left = await getJson<{ items: WaitingItem[] }>(r, '/api/waiting');
+    expect(left.items.map((i) => i.event)).toEqual(['Waits in February']);
+
+    // Narrow: no other output, no other field, no other scheme, no other origin.
+    const quiet = writes.length;
+    const url = 'https://example.org/p/2';
+    for (const [body, status] of [
+      [{ output: 'event_deck', url }, 400],
+      [{ output: 'announcement', url, title: 'Renamed' }, 400],
+      [{ output: 'announcement', url, date: '2099-01-01' }, 400],
+      [{ output: 'announcement' }, 400],
+      [{ output: 'announcement', url: 'javascript:alert(1)' }, 422],
+      [{ output: 'speaker_post', url }, 422],
+    ] as const)
+      expect({ body, status: (await postJson(r, path, body)).status }).toEqual({ body, status });
+    expect(
+      (await postJson(r, path, { output: 'announcement', url }, 'https://evil.example')).status,
+    ).toBe(403);
+    const nobody = `/api/events/${'a'.repeat(24)}/published`;
+    expect((await postJson(r, nobody, { output: 'announcement', url })).status).toBe(404);
+    expect(writes.length).toBe(quiet);
+    const page = await renderPage(r, `#/event/${feb._id}/readiness`);
+    expect(page.some((el) => el.textContent === 'produced, not published')).toBe(true);
+  });
+
   // ---- provenance --------------------------------------------------------------------------------------
 
   it('an event whose values have no recorded source: returned with source null and counted; a written one has its source', async () => {
@@ -613,7 +712,14 @@ describe('M7: the page over the intake service, on 127.0.0.1', () => {
   it('a cancelled event: no readiness counts in the list, and its screen says what `event -- missing` says', async () => {
     const e = await seedEvent(mongo, { title: 'Called off', phase: 'cancelled' });
     const rows = await getJson<{ id: string; readiness: unknown }[]>(r, '/api/events');
-    expect(rows.find((x) => x.id === e._id)?.readiness).toEqual({ blocked: 0, ready: 0, done: 0 });
+    expect(rows.find((x) => x.id === e._id)?.readiness).toEqual({
+      blocked: 0,
+      ready: 0,
+      produced: 0,
+      outdated: 0,
+      live: 0,
+      done: 0,
+    });
     const rd = await getJson<{ items: unknown[]; text: string }>(
       r,
       `/api/events/${e._id}/readiness`,
@@ -675,6 +781,7 @@ describe('M7: pending state lives in MongoDB, not in a process', () => {
       cursor: new MongoTelegramCursorRepository(mongo.db),
       messages: new MongoTelegramMessagesRepository(mongo.db),
       intake,
+      publications: NO_PUBLICATIONS,
       ownerChatId: OWNER,
       now: () => new Date(),
       log: () => undefined,
@@ -853,6 +960,7 @@ describe('M7: M6 notes become proposals', () => {
       cursor: new MongoTelegramCursorRepository(mongo.db),
       messages: new MongoTelegramMessagesRepository(mongo.db),
       intake: app.intake,
+      publications: NO_PUBLICATIONS,
       ownerChatId: OWNER,
       now: () => new Date(),
       log: () => undefined,

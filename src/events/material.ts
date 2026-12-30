@@ -110,7 +110,7 @@ export interface StoreOptions {
 
 /** The destination for one stored file, after the write guard. */
 function destination(
-  kind: 'photos' | 'decks' | 'receipts',
+  kind: 'photos' | 'decks' | 'receipts' | 'outputs',
   eventId: string,
   owner: string,
   ext: string,
@@ -322,6 +322,30 @@ export function storeOrganisationLogo(
   const original = `${base}-original${extname(from).toLowerCase()}`;
   copyFileSync(from, original);
   return { path: rel(root, dest), original: rel(root, original) };
+}
+
+/**
+ * The text and the image of an output that waits to be published: private/events/<eventId>/outputs/. The image is
+ * copied, because the deck's folder is rebuilt every day and may be on another disk.
+ */
+export function storeOutput(
+  eventId: string,
+  name: string,
+  a: { text: string; image?: string },
+  opts: StoreOptions = {},
+): { text: string; image?: string } {
+  const from = a.image === undefined ? undefined : mustBeLocalFile(a.image);
+  const kind = from === undefined ? undefined : sniffImage(readHead(from));
+  if (from !== undefined && (!kind || kind === 'heic'))
+    throw new MaterialError(
+      `${a.image ?? ''} is not a JPEG, PNG, GIF or WebP, by its contents. Nothing was stored.`,
+    );
+  const { root, dest } = destination('outputs', eventId, name, '.md', opts);
+  writeFileSync(dest, `${a.text}\n`, { mode: 0o600, flag: 'wx' });
+  if (from === undefined || !kind) return { text: rel(root, dest) };
+  const image = dest.replace(/\.md$/, kind === 'jpeg' ? '.jpg' : `.${kind}`);
+  copyFileSync(from, image);
+  return { text: rel(root, dest), image: rel(root, image) };
 }
 
 /** §5.6. Any non-empty file: PDF, PowerPoint, Keynote. Extracting an image from it is a later milestone's job. */

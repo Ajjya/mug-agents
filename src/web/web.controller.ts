@@ -6,6 +6,7 @@ import { Body, Controller, Get, Inject, Param, Post, Query, Req, Res } from '@ne
 import { MongoNetworkError, MongoServerSelectionError } from 'mongodb';
 import { z } from 'zod';
 import { isSettled, type Proposal } from '../domain/proposal.schema.js';
+import { PublicationError, Publications, PublishBodySchema } from '../events/publications.js';
 import { ProposalService, type Action } from '../intake/proposal.service.js';
 import { MAX_RECEIPT_BYTES, sniffReceipt } from '../intake/receipt/receipt.js';
 import { RecordQueries } from './record-queries.js';
@@ -14,6 +15,10 @@ import { RecordQueries } from './record-queries.js';
  * M7: the page and its API. Everything here READS, through RecordQueries, except three routes, and those three call
  * the intake service, the same calls Telegram makes: `submitNote`, `submitReceipt`, `act`. There is no other write
  * path from the page (test/unit/web-boundary.test.ts, test/integration/web.test.ts).
+ *
+ * One route is the exception, for the publishing chat: `POST /api/events/:id/published` marks an output published, with
+ * no proposal, because the organiser has just said yes in that chat. It takes where and when, and nothing else. Every
+ * other fact still goes through a proposal (src/events/publications.ts).
  *
  * No route takes a file path: a receipt is asked for by its expense line, by its place in the server's own listing,
  * or by its proposal, and the path is read from the record.
@@ -98,6 +103,7 @@ export class WebController {
     @Inject(ProposalService) private readonly intake: ProposalService,
     @Inject(RECORD_QUERIES) private readonly q: RecordQueries,
     @Inject(WEB_ROOT) private readonly root: string,
+    @Inject(Publications) private readonly publications: Publications,
   ) {
     // The page ships with the code, not with the data: it is read from the code's own checkout.
     const code = process.cwd();
@@ -117,6 +123,9 @@ export class WebController {
     } catch (err) {
       if (err instanceof HttpError) {
         status = err.status;
+        body = { error: err.message };
+      } else if (err instanceof PublicationError) {
+        status = err.notFound ? 404 : 422;
         body = { error: err.message };
       } else if (err instanceof MongoServerSelectionError || err instanceof MongoNetworkError) {
         status = 503;
@@ -187,6 +196,32 @@ export class WebController {
   @Get('api/events/:id/readiness')
   async readiness(@Param('id') id: string, @Res() res: ServerResponse): Promise<void> {
     await this.json(res, async () => (ID.test(id) ? await this.q.readiness(id) : null));
+  }
+
+  /** What a chat has to publish, across all events: produced and not out, and a Luma page that is out of date. */
+  @Get('api/waiting')
+  async waiting(@Res() res: ServerResponse): Promise<void> {
+    await this.json(res, async () => ({ items: await this.publications.waiting() }));
+  }
+
+  /** The one write that is not a proposal: output X of event Y is published, there, then. */
+  @Post('api/events/:id/published')
+  async published(
+    @Param('id') id: string,
+    @Body() body: unknown,
+    @Res() res: ServerResponse,
+  ): Promise<void> {
+    await this.json(res, async () => {
+      if (!ID.test(id)) return null;
+      const { output, speakerId, url, at } = PublishBodySchema.parse(body);
+      return await this.publications.markPublished(
+        { eventId: id, output, url, ...(speakerId ? { speakerId } : {}), ...(at ? { at } : {}) },
+        {
+          via: 'agent',
+          source: { kind: 'agent', name: 'the publishing chat, on your yes' },
+        },
+      );
+    });
   }
 
   @Get('api/events/:id/expenses')

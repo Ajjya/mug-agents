@@ -8,6 +8,7 @@ import { allPages } from '../agents/planner/plan-persistence.js';
 import { APP_CONFIG, APP_ROOT } from '../config/config.module.js';
 import type { AppConfig } from '../config/env.schema.js';
 import { EventAdmin } from '../events/event-admin.js';
+import { Publications } from '../events/publications.js';
 import { eventMailReaderFor } from '../events/event-mail.js';
 import { readiness, renderReadiness, wants } from '../events/readiness.js';
 import { recordContextLoader } from '../events/record-context.js';
@@ -142,6 +143,31 @@ export function intakeWorld(
       useFactory: intakeWorld,
     },
     {
+      provide: Publications,
+      inject: [
+        MONGO_DB,
+        APP_CONFIG,
+        EVENTS_REPOSITORY,
+        ORGANISATIONS_REPOSITORY,
+        SPEAKERS_REPOSITORY,
+        APP_ROOT,
+      ],
+      useFactory: (
+        db: Db,
+        config: AppConfig,
+        events: EventsRepository,
+        organisations: OrganisationsRepository,
+        speakers: SpeakersRepository,
+        root: string,
+      ): Publications =>
+        new Publications({
+          admin: new EventAdmin(events, config.EVENT_TIME_ZONE),
+          context: recordContextLoader(db, config, organisations, speakers),
+          now: () => new Date(),
+          root,
+        }),
+    },
+    {
       provide: ProposalService,
       inject: [
         MONGO_DB,
@@ -205,6 +231,6 @@ export function intakeWorld(
       },
     },
   ],
-  exports: [ProposalService, INTAKE_WORLD],
+  exports: [ProposalService, Publications, INTAKE_WORLD],
 })
 export class IntakeModule {}

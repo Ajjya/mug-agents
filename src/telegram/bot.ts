@@ -1,4 +1,5 @@
 import { isSettled, type Proposal } from '../domain/proposal.schema.js';
+import type { Publications } from '../events/publications.js';
 import type { ProposalService, View, Action } from '../intake/proposal.service.js';
 import type {
   TelegramCursorStore,
@@ -31,6 +32,8 @@ export interface BotDeps {
   cursor: TelegramCursorStore;
   messages: TelegramMessagesStore;
   intake: ProposalService;
+  /** "The February announcement is published, <url>": marked at once, no proposal. */
+  publications: Pick<Publications, 'typed'>;
   ownerChatId: number;
   now: () => Date;
   /** Counts and states only: never the text of a note. */
@@ -48,6 +51,7 @@ export const HELP = [
   'Say who gives which talk by its number: "talk 2, speakers Ana Ferreira and Bea Two".',
   'I find the event it is about, show each fact beside the words it came from, and write only what you confirm.',
   'The same notes, with the same buttons, are on the page (http://127.0.0.1:3000).',
+  'Published a post, or the Luma page, yourself? Say so with its link: "the February announcement is published, https://...". I mark it at once, with no buttons.',
   '',
   '/events: upcoming events',
   '/missing <n>: what event n still needs (numbers from /events)',
@@ -267,6 +271,12 @@ export class TelegramBot {
       await this.command(text);
       return;
     }
+    // Before the title: a sentence with a link that says a post is out is neither a title nor a note.
+    const answer = await this.published(m, text);
+    if (answer !== undefined) {
+      await this.say(answer);
+      return;
+    }
     // A title asked here: the next message is the title when the prompt is the newest message, or a reply to it.
     const waiting = await this.d.intake.awaitingTitleOn('telegram');
     if (waiting) {
@@ -292,6 +302,16 @@ export class TelegramBot {
       if (r.proposal) await this.show(r.proposal);
     }
     await this.onNote(u.update_id, m, text);
+  }
+
+  /** Its write has no message with buttons to come back to, so a failure is said, not only logged. */
+  private async published(m: TgMessage, text: string): Promise<string | undefined> {
+    try {
+      return await this.d.publications.typed(text, new Date(m.date * 1000).toISOString());
+    } catch (err) {
+      this.d.log(`telegram: marking an output published failed: ${errorName(err)}`);
+      return 'I could not save that it is published. Send it again in a minute.';
+    }
   }
 
   private async say(text: string): Promise<number> {

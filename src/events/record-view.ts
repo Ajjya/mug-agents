@@ -222,12 +222,17 @@ export function renderShow(ctx: RecordContext): string {
   for (const d of details)
     out.push(`  ${d.kind} ${d.value}${d.about ? ` (${d.about})` : ''} ${describeSource(d.source)}`);
   out.push('');
-  out.push('== Produced (what `missing` reports as done) ==');
+  out.push('== Done and published ==');
   const produced = e.produced ?? [];
   if (produced.length === 0) out.push('  (nothing recorded)');
   for (const p of produced)
     out.push(
-      `  ${p.output}${p.speakerId ? ` (${speakerName(ctx, p.speakerId)})` : ''}: ${p.on.slice(0, 10)}`,
+      `  ${p.output}${p.speakerId ? ` (${speakerName(ctx, p.speakerId)})` : ''}: ${p.on.slice(0, 10)}${p.url ? ` ${p.url}` : ''}`,
+    );
+  if ((e.handovers ?? []).length > 0) out.push('', '== Produced, not published yet ==');
+  for (const h of e.handovers ?? [])
+    out.push(
+      `  ${h.output}${h.speakerId ? ` (${speakerName(ctx, h.speakerId)})` : ''}: ${h.text}${h.image ? `, ${h.image}` : ''}`,
     );
   out.push('');
   out.push('== Identity (M4d) ==');

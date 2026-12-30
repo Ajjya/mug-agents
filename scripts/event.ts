@@ -7,7 +7,9 @@ import { organisationNamed } from '../src/domain/event-identity.js';
 import {
   EVENT_PHASES,
   LocalTimeSchema,
+  isPublishedOutput,
   PRODUCED_OUTPUTS,
+  PUBLISHED_OUTPUTS,
   RUN_OF_SHOW_KINDS,
   VENUE_MODES,
   type Capacity,
@@ -41,6 +43,7 @@ import { MaterialError, storePhoto, storeSpeakerDeck } from '../src/events/mater
 import { createSpeakerFromName } from '../src/events/new-speaker.js';
 import { loadRecordContext } from '../src/events/record-context.js';
 import { localToUtcIso } from '../src/events/local-time.js';
+import { PublicationError, Publications, renderPublished } from '../src/events/publications.js';
 import { readiness, renderReadiness } from '../src/events/readiness.js';
 import { segmentSpeakers, withSpeakers } from '../src/events/talk-order.js';
 import { renderBrief, renderShow, describeSource, segmentLine } from '../src/events/record-view.js';
@@ -75,9 +78,14 @@ the proposals are printed and nothing is written.
   brief <id>                    the record as the event document you used to keep
   missing <id>                  each output's state: blocked (what must exist first, and whose work it is), ready
                                 (with how the timing stands; a lead time is guidance, never a gate) or done
-  produced <id> --what <output> [--speaker <id>] [--on YYYY-MM-DD]
-                                records that an output was produced (missing then reports it done). Outputs:
-                                ${PRODUCED_OUTPUTS.join(', ')}. A speaker_post names --speaker
+  produced <id> --what <output> [--speaker <id>] [--on YYYY-MM-DD] [--url <where it is>]
+                                records an output as DONE (missing then reports it so). Outputs:
+                                ${PRODUCED_OUTPUTS.join(', ')}. A speaker_post names --speaker.
+                                For ${PUBLISHED_OUTPUTS.join(', ')} that means published, and needs --url
+  handover <id> --what <output> [--speaker <id>] --file <text file> [--image <file>]
+                                what a generator calls when it finishes: the text (and image) of an announcement, a
+                                speaker_post or the listing exists, and is NOT published. Files are copied into the
+                                event's folder. Asks nothing: no fact changes. Waiting ones: GET /api/waiting
   import --file <doc.docx> (--title "..." [--phase <p>] | --event <id>)
                                 reads your event document IN CODE (no model) and proposes every field it can fill,
                                 each beside the line it came from. --title creates the event; --event fills only the
@@ -178,6 +186,8 @@ const { values, positionals } = parseArgs({
     currency: { type: 'string' },
     form: { type: 'string' },
     what: { type: 'string' },
+    url: { type: 'string' },
+    image: { type: 'string' },
     on: { type: 'string' },
     remove: { type: 'string' },
     'remove-line': { type: 'string' },
@@ -270,6 +280,29 @@ runCli(
           }
           const day = values.on ?? new Date().toISOString().slice(0, 10);
           if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new UsageError('--on is YYYY-MM-DD');
+          if (isPublishedOutput(output) !== (values.url !== undefined))
+            throw new UsageError(
+              `--url is given for ${PUBLISHED_OUTPUTS.join(', ')}, and only then`,
+            );
+          if (isPublishedOutput(output) && values.url !== undefined) {
+            console.log(`Published: ${output} on ${day}, ${values.url}`);
+            if (!(await confirmer.yes('Write it?'))) {
+              noTerminal();
+              return 0;
+            }
+            const done = await app.get(Publications, { strict: false }).markPublished(
+              {
+                eventId: e._id,
+                output,
+                url: values.url,
+                ...(values.on ? { at: `${day}T00:00:00.000Z` } : {}),
+                ...(values.speaker ? { speakerId: values.speaker } : {}),
+              },
+              { via: 'typed', source: { kind: 'typed', command: typedCommand() } },
+            );
+            console.log(renderPublished(done));
+            return 0;
+          }
           const entry: Produced = {
             output,
             ...(values.speaker ? { speakerId: values.speaker } : {}),
@@ -291,6 +324,27 @@ runCli(
             produced: [...(cur.produced ?? []).filter((p) => !same(p)), entry],
           }));
           console.log('Written.');
+          return 0;
+        }
+
+        case 'handover': {
+          const e = await admin.find(eventArg(target));
+          const output = values.what;
+          if (!output || !isPublishedOutput(output) || !values.file) return usage();
+          if ((output === 'speaker_post') !== (values.speaker !== undefined))
+            throw new UsageError('--speaker is given for a speaker_post, and only for one');
+          const h = await app.get(Publications, { strict: false }).handOver(
+            await ctxOf(e),
+            {
+              output,
+              text: readFileSync(values.file, 'utf8'),
+              ...(values.speaker ? { speakerId: values.speaker } : {}),
+              ...(values.image ? { image: values.image } : {}),
+            },
+            'event handover',
+          );
+          console.log(`Produced, not published yet: ${output}\n  ${h.text}`);
+          if (h.image) console.log(`  ${h.image}`);
           return 0;
         }
 
@@ -1128,7 +1182,8 @@ runCli(
     if (
       err instanceof UsageError ||
       err instanceof EventAdminError ||
-      err instanceof MaterialError
+      err instanceof MaterialError ||
+      err instanceof PublicationError
     ) {
       console.error(err.message);
       return 1;

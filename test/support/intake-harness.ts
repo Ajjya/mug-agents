@@ -3,6 +3,7 @@ import type { Proposal } from '../../src/domain/proposal.schema.js';
 import { EventAdmin } from '../../src/events/event-admin.js';
 import type { NoteIntake } from '../../src/events/speaker-intake.js';
 import { InMemoryThreadLock } from '../../src/graph/thread-lock.js';
+import { Publications } from '../../src/events/publications.js';
 import { wants } from '../../src/events/readiness.js';
 import { loadRecordContext } from '../../src/events/record-context.js';
 import { mailToApply, settleMailFacts } from '../../src/intake/mail/settle.js';
@@ -235,6 +236,19 @@ export async function buildIntake(o: IntakeOptions = {}) {
     log: (l) => logs.push(l),
     root,
   });
+  const publications = new Publications({
+    admin,
+    context: (e) =>
+      loadRecordContext(e, {
+        organisations,
+        speakers,
+        contacts: () => Promise.resolve([]),
+        organiser: { name: 'Organiser', email: 'organiser@example.org' },
+        timeZone: TZ,
+      }),
+    now: () => clock.now,
+    root,
+  });
   const api = new FakeApi();
   const cursor = new InMemoryTelegramCursorRepository();
   const messages = new InMemoryTelegramMessagesRepository();
@@ -243,6 +257,7 @@ export async function buildIntake(o: IntakeOptions = {}) {
     cursor,
     messages,
     intake,
+    publications,
     ownerChatId: OWNER,
     now: () => now,
     log: (l) => logs.push(l),
@@ -262,6 +277,7 @@ export async function buildIntake(o: IntakeOptions = {}) {
     facts,
     clock,
     intake,
+    publications,
     bot,
     api,
     cursor,

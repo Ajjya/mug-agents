@@ -348,6 +348,7 @@ export type ContactDetail = z.infer<typeof ContactDetailSchema>;
 export const PRODUCED_OUTPUTS = [
   'activation_form',
   'listing',
+  'announcement',
   'speaker_post',
   'event_deck',
   'mc_script',
@@ -355,14 +356,77 @@ export const PRODUCED_OUTPUTS = [
   'expense_report',
 ] as const;
 export type ProducedOutput = (typeof PRODUCED_OUTPUTS)[number];
+
+/** The outputs that leave the system: between "can be produced" and "published" they are handed to a chat. */
+export const PUBLISHED_OUTPUTS = ['announcement', 'speaker_post', 'listing'] as const;
+export type PublishedOutput = (typeof PUBLISHED_OUTPUTS)[number];
+export const isPublishedOutput = (o: string): o is PublishedOutput =>
+  (PUBLISHED_OUTPUTS as readonly string[]).includes(o);
+
+/** Where a published output is: a web address, never another scheme. */
+export const PublishedUrlSchema = url.refine(
+  (u) => /^https?:\/\//i.test(u),
+  'a web address (https://...)',
+);
+
+/** One fact the Luma page shows, as it was when its text was written (events/listing-facts.ts). */
+export const ShownFactSchema = z.object({ key: text, label: text, value: anyText }).strict();
+export type ShownFact = z.infer<typeof ShownFactSchema>;
+
+const speakerPostNamesSpeaker = [
+  (p: { output: string; speakerId?: string | undefined }): boolean =>
+    (p.output === 'speaker_post') === (p.speakerId !== undefined),
+  'a speaker post names its speaker; no other output does',
+] as const;
+
 export const ProducedSchema = z
-  .object({ output: z.enum(PRODUCED_OUTPUTS), speakerId: entityId.optional(), on: isoDate })
+  .object({
+    output: z.enum(PRODUCED_OUTPUTS),
+    speakerId: entityId.optional(),
+    /** The day it was done; for a published output, when it was published (the Luma page: last brought up to date). */
+    on: isoDate,
+    /** A published output: where it is. */
+    url: PublishedUrlSchema.optional(),
+    /** The files it was published from, repository-relative. */
+    text: text.optional(),
+    image: text.optional(),
+    /** The Luma page only: the facts it shows. It is out of date once the record says otherwise. */
+    shown: z.array(ShownFactSchema).optional(),
+  })
   .strict()
+  .refine(...speakerPostNamesSpeaker)
   .refine(
-    (p) => (p.output === 'speaker_post') === (p.speakerId !== undefined),
-    'a speaker post names its speaker; no other output does',
+    (p) => p.url === undefined || isPublishedOutput(p.output),
+    'only a published output has a URL',
+  )
+  .refine(
+    (p) => p.shown === undefined || p.output === 'listing',
+    'only the listing keeps what it shows',
   );
 export type Produced = z.infer<typeof ProducedSchema>;
+
+/**
+ * An artefact that exists and has NOT gone out: readiness calls the output `produced`. Not to be confused with the
+ * `produced` list above, which is older and means done. Marking the output published moves it from here to there.
+ */
+export const HandoverSchema = z
+  .object({
+    output: z.enum(PUBLISHED_OUTPUTS),
+    speakerId: entityId.optional(),
+    /** When the generator finished. */
+    at: isoDate,
+    /** Repository-relative, under private/events/<eventId>/outputs/. */
+    text,
+    image: text.optional(),
+    shown: z.array(ShownFactSchema).optional(),
+  })
+  .strict()
+  .refine(...speakerPostNamesSpeaker)
+  .refine(
+    (p) => p.shown === undefined || p.output === 'listing',
+    'only the listing keeps what it shows',
+  );
+export type Handover = z.infer<typeof HandoverSchema>;
 
 const eventShape = {
   title: text,
@@ -412,6 +476,8 @@ const eventShape = {
   contactDetails: z.array(ContactDetailSchema).optional(),
   /** Outputs the organiser recorded as produced: `missing` reports them as done. */
   produced: z.array(ProducedSchema).optional(),
+  /** Outputs whose text exists and which are not published yet. */
+  handovers: z.array(HandoverSchema).optional(),
 };
 
 export const EventInputSchema = z.object(eventShape).strict();

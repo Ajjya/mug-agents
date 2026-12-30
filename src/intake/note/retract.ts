@@ -65,6 +65,7 @@ const fold = (s: string): string => foldForName(s);
 const PRODUCED_WORDS: Partial<Record<ProducedOutput, string>> = {
   activation_form: 'The activation form',
   listing: 'The listing',
+  announcement: 'The announcement post',
   event_deck: 'The event deck',
   mc_script: 'The MC script',
   speaker_post: 'Their speaker post',
@@ -220,7 +221,7 @@ export function retract(
             ...(left.length === 0
               ? ["After this: no co-hosts; the activation form's collaboration answer becomes No."]
               : []),
-            ...producedWarnings(e, ['activation_form', 'listing'], c.timeZone),
+            ...producedWarnings(e, ['activation_form', 'listing', 'announcement'], c.timeZone),
           ],
           confirmed: false,
         });
@@ -247,6 +248,7 @@ export function retract(
         const blocked = stillWaiting(e, [
           ['activation_form', 'Activation form'],
           ['listing', 'Listing'],
+          ['announcement', 'Announcement post'],
         ]);
         fields.push({
           key: 'venueRemoved',
@@ -266,7 +268,7 @@ export function retract(
                   `After this: ${and(blocked)} ${blocked.length === 1 ? 'is' : 'are'} blocked on a venue.`,
                 ]
               : []),
-            ...producedWarnings(e, ['activation_form', 'listing'], c.timeZone),
+            ...producedWarnings(e, ['activation_form', 'listing', 'announcement'], c.timeZone),
           ],
           confirmed: false,
         });
@@ -370,7 +372,7 @@ export function declineField(
         : []),
       ...(status !== undefined && CONFIRMED_LIKE.includes(status) && confirmedOthers.length === 0
         ? [
-            'After this: no confirmed speaker; the Activation form, Listing, Speaker posts and Event deck are blocked on one.',
+            'After this: no confirmed speaker; the Activation form, Listing, Announcement post, Speaker posts and Event deck are blocked on one.',
           ]
         : []),
       ...drafts.map(
@@ -379,7 +381,7 @@ export function declineField(
       ),
       ...producedWarnings(
         e,
-        ['speaker_post', 'listing', 'event_deck', 'mc_script'],
+        ['speaker_post', 'announcement', 'listing', 'event_deck', 'mc_script'],
         c.timeZone,
         s._id,
       ),

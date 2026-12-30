@@ -111,7 +111,7 @@ export class RecordQueries {
       phase: string;
       city: string | null;
       coHosts: string[];
-      readiness: { blocked: number; ready: number; done: number };
+      readiness: Record<Readiness['state'], number>;
       cancelled: boolean;
     }[]
   > {
@@ -129,7 +129,14 @@ export class RecordQueries {
         phase: e.phase,
         city: e.city ?? null,
         coHosts: ctx.coHosts.map((o) => o.name),
-        readiness: { blocked: count('blocked'), ready: count('ready'), done: count('done') },
+        readiness: {
+          blocked: count('blocked'),
+          ready: count('ready'),
+          produced: count('produced'),
+          outdated: count('outdated'),
+          live: count('live'),
+          done: count('done'),
+        },
         cancelled: e.phase === 'cancelled',
       });
     }

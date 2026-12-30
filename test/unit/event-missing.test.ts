@@ -336,7 +336,7 @@ describe('missing: each output by its preconditions, never by a date', () => {
     // Marked done, even on the day.
     expect(labels(event({ phase: 'done' }), new Date('2027-03-02T22:00:00Z'))).toEqual(owed);
     // The evening itself: not over, everything is still listed.
-    expect(labels(event(), new Date('2027-03-02T22:00:00Z'))).toHaveLength(7);
+    expect(labels(event(), new Date('2027-03-02T22:00:00Z'))).toHaveLength(8);
   });
 
   it('an event that is over keeps what was recorded as produced, speaker posts by speaker', () => {
@@ -361,7 +361,7 @@ describe('missing: each output by its preconditions, never by a date', () => {
 
   it('every consumer is reported', () => {
     const consumers = new Set<Consumer>(readiness(ctx(event()), NOW).map((r) => r.consumer));
-    expect(consumers.size).toBe(7);
+    expect(consumers.size).toBe(8);
   });
 });
 

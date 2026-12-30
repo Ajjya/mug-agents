@@ -1,5 +1,6 @@
-import type { EventSpeaker, ProducedOutput } from '../domain/event.schema.js';
+import type { EventSpeaker, Handover, Produced, ProducedOutput } from '../domain/event.schema.js';
 import { deckPlan } from '../deck/deck-plan.js';
+import { changedFacts, listingFacts } from './listing-facts.js';
 import { utcToLocal } from './local-time.js';
 import { isSkipped, segmentSpeakers } from './talk-order.js';
 import {
@@ -21,10 +22,18 @@ import {
  * once passed, "that was 29 December; you are 6 weeks out"), never to prescribe. Nothing here says due, late or
  * overdue, and no state depends on a date except "the event has happened".
  *
- * Three states per output:
+ * The states of an output:
  *  - blocked: the preconditions that do not hold yet, each with whose work it is;
  *  - ready: it can be produced now, with what is still to fill in while producing it;
- *  - done: the organiser recorded it as produced (`event produced`).
+ *  - produced: only for what leaves the system (a post, the Luma page). Its text and any image exist and are recorded,
+ *    and nothing has been published: the handover to a chat;
+ *  - done: the organiser recorded it as produced (`event produced`), or a post was marked published.
+ *
+ * The Luma page is not a post: it is created once, then updated as facts change, so before the event it is never done.
+ * Once it exists it is one of:
+ *  - live: it has a URL, and shows what the record says;
+ *  - outdated: it has a URL, and a fact shown on it has changed since its text was written. Computed, not stored
+ *    (listing-facts.ts), so no write can forget to set it, and a fact changed back makes the page live again.
  *
  * The event's own state decides which outputs are asked about at all:
  *  - cancelled: none. Nobody produces anything for an event that is not happening, so the list is empty;
@@ -36,6 +45,7 @@ import {
 export const CONSUMERS = [
   'Activation form',
   'Listing (Luma)',
+  'Announcement post',
   'Speaker posts',
   'Event deck',
   'Run of show / MC script',
@@ -54,6 +64,7 @@ export const CANCELLED_TEXT = 'This event is cancelled: nothing is owed for it.'
 export const OUTPUT_OF: Record<Consumer, ProducedOutput> = {
   'Activation form': 'activation_form',
   'Listing (Luma)': 'listing',
+  'Announcement post': 'announcement',
   'Speaker posts': 'speaker_post',
   'Event deck': 'event_deck',
   'Run of show / MC script': 'mc_script',
@@ -85,11 +96,24 @@ interface Common {
   position?: string;
   /** Speaker posts: one part per speaker on the record. */
   parts?: Readiness[];
+  /** A speaker post: whose. */
+  speakerId?: string;
 }
 export type Readiness =
   | (Common & { state: 'blocked'; blockedBy: Precondition[] })
   | (Common & { state: 'ready'; toFill: string[] })
-  | (Common & { state: 'done'; on: string });
+  /** `artefact` is absent only on the line that sums up the speaker posts; `changed`: facts changed since (listing). */
+  | (Common & { state: 'produced'; artefact?: Handover; changed: string[] })
+  | (Common & { state: 'live'; on: string; url: string })
+  /** `artefact`: a newer text is already written for the update. */
+  | (Common & {
+      state: 'outdated';
+      on: string;
+      url: string;
+      changed: string[];
+      artefact?: Handover;
+    })
+  | (Common & { state: 'done'; on: string; url?: string });
 
 /**
  * Lead-time guidance: describes, never gates.
@@ -179,16 +203,18 @@ export function position(
   return toGuide >= 0 ? `${lead}.` : `${lead}; ${eventNow}.`;
 }
 
-function producedOn(
+const isFor =
+  (output: ProducedOutput, speakerId?: string) =>
+  (p: { output: ProducedOutput; speakerId?: string | undefined }): boolean =>
+    p.output === output &&
+    (speakerId === undefined || (p.speakerId !== undefined && lc(p.speakerId) === lc(speakerId)));
+
+function producedEntry(
   ctx: RecordContext,
   output: ProducedOutput,
   speakerId?: string,
-): string | undefined {
-  return (ctx.event.produced ?? []).find(
-    (p) =>
-      p.output === output &&
-      (speakerId === undefined || (p.speakerId !== undefined && lc(p.speakerId) === lc(speakerId))),
-  )?.on;
+): Produced | undefined {
+  return (ctx.event.produced ?? []).find(isFor(output, speakerId));
 }
 
 /** Marked done, or its local day has passed. On the day itself the event is not over. */
@@ -204,6 +230,9 @@ export function isOver(ctx: RecordContext, now: Date): boolean {
 /** Once the event is over, an output made before it is kept only where it was recorded as produced. */
 function keptWhenOver(r: Readiness): Readiness[] {
   if (AFTER_EVENT.has(r.consumer) || r.state === 'done') return [r];
+  // Nobody updates the page of an event that has happened.
+  if (r.state === 'live' || r.state === 'outdated')
+    return [{ state: 'done', consumer: r.consumer, label: r.label, on: r.on, url: r.url }];
   const parts = (r.parts ?? []).filter((p) => p.state === 'done');
   const last = parts
     .map((p) => p.on)
@@ -283,12 +312,36 @@ export function readiness(
     label: string = consumer,
     speakerId?: string,
   ): Readiness => {
-    const on = producedOn(ctx, OUTPUT_OF[consumer], speakerId);
-    if (on) return { state: 'done', consumer, label, on };
+    const output = OUTPUT_OF[consumer];
+    const entry = producedEntry(ctx, output, speakerId);
+    const artefact = (e.handovers ?? []).find(isFor(output, speakerId));
+    const who = speakerId === undefined ? {} : { speakerId };
+    if (entry) {
+      const { on, url, shown } = entry;
+      if (!shown || !url)
+        return { state: 'done', consumer, label, on, ...(url ? { url } : {}), ...who };
+      const changed = changedFacts(shown, listingFacts(ctx));
+      return changed.length === 0
+        ? { state: 'live', consumer, label, on, url }
+        : {
+            state: 'outdated',
+            consumer,
+            label,
+            on,
+            url,
+            changed,
+            ...(artefact ? { artefact } : {}),
+          };
+    }
     const pos = position(consumer, e.date, ctx.timeZone, now);
-    const at = pos === undefined ? {} : { position: pos };
+    const at = { ...(pos === undefined ? {} : { position: pos }), ...who };
     const blockedBy = pre.filter((p): p is Precondition => p !== null);
     if (blockedBy.length > 0) return { state: 'blocked', consumer, label, blockedBy, ...at };
+    // After the preconditions: a text written for a speaker who is no longer confirmed must not go out.
+    if (artefact) {
+      const changed = artefact.shown ? changedFacts(artefact.shown, listingFacts(ctx)) : [];
+      return { state: 'produced', consumer, label, artefact, changed, ...at };
+    }
     return { state: 'ready', consumer, label, toFill, ...at };
   };
   const decide = (consumer: Consumer, pre: (Precondition | null)[], toFill: string[]): void => {
@@ -332,6 +385,12 @@ export function readiness(
     if (!t.photo) listingFill.push(`${who}: photo`);
   }
   decide('Listing (Luma)', [date, venue, aConfirmedSpeaker], listingFill);
+
+  // ---- Announcement post: the event itself, so what the listing needs ----
+  const announcementFill: string[] = [];
+  if (!e.startTime) announcementFill.push('start time');
+  if (!l.registrationUrl) announcementFill.push('registration link');
+  decide('Announcement post', [date, venue, aConfirmedSpeaker], announcementFill);
 
   // ---- Speaker posts: one per speaker on the record, each needing confirmation, an abstract and a photo ----
   if (talks.length === 0) decide('Speaker posts', [aConfirmedSpeaker], []);
@@ -386,6 +445,8 @@ export function readiness(
       out.push({ state: 'done', consumer, label, on: last, parts });
     } else if (parts.some((p) => p.state === 'ready'))
       out.push({ state: 'ready', consumer, label, toFill: [], parts, ...at });
+    else if (parts.some((p) => p.state === 'produced'))
+      out.push({ state: 'produced', consumer, label, changed: [], parts, ...at });
     else
       out.push({
         state: 'blocked',
@@ -399,7 +460,7 @@ export function readiness(
 
   // ---- Event deck: one part per slide (M12). A slide is blocked while anything on it is missing, also when it can be
   // made with the kit's own text in the place: such a slide is not one to publish. ----
-  const deckOn = producedOn(ctx, OUTPUT_OF['Event deck']);
+  const deckOn = producedEntry(ctx, OUTPUT_OF['Event deck'])?.on;
   if (deckOn) out.push({ state: 'done', consumer: 'Event deck', label: 'Event deck', on: deckOn });
   else {
     const parts = deckPlan(ctx).slides.map((s): Readiness => {
@@ -540,21 +601,50 @@ export function blockedOn(blockedBy: Precondition[]): string {
     : `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''}`;
 }
 
+/** "ready", or "ready for 1 of 3" when the parts differ. */
+function partly(r: Readiness, state: Readiness['state']): string {
+  const n = r.parts?.filter((p) => p.state === state).length ?? 0;
+  return r.parts && n < r.parts.length
+    ? `${state} for ${String(n)} of ${String(r.parts.length)}`
+    : state;
+}
+
+function headOf(r: Readiness): string {
+  switch (r.state) {
+    case 'done':
+      return `done (${r.on.slice(0, 10)})${r.url ? ` ${r.url}` : ''}`;
+    case 'live':
+      return `live, up to date (${r.on.slice(0, 10)}) ${r.url}`;
+    case 'outdated':
+      return `OUT OF DATE since it was last updated (${r.on.slice(0, 10)}) ${r.url}`;
+    case 'produced':
+      return `${partly(r, 'produced')}, not published yet`;
+    case 'ready':
+      return partly(r, 'ready');
+    case 'blocked':
+      return `blocked on ${blockedOn(r.blockedBy)}`;
+  }
+}
+
 function renderOne(r: Readiness, indent: string, out: string[]): void {
-  const head =
-    r.state === 'done'
-      ? `done (${r.on.slice(0, 10)})`
-      : r.state === 'ready'
-        ? r.parts && r.parts.some((p) => p.state !== 'ready')
-          ? `ready for ${String(r.parts.filter((p) => p.state === 'ready').length)} of ${String(r.parts.length)}`
-          : 'ready'
-        : `blocked on ${blockedOn(r.blockedBy)}`;
+  const head = headOf(r);
   out.push(`${indent}${r.label}: ${head}`);
   const inner = `${indent}  `;
   if (r.position) out.push(`${inner}${r.position}`);
   if (r.parts) {
     for (const p of r.parts) renderOne(p, inner, out);
     return;
+  }
+  if (r.state === 'produced' || r.state === 'outdated') {
+    for (const c of r.changed)
+      out.push(
+        `${inner}- ${r.state === 'outdated' ? 'changed' : 'changed since it was written'}: ${c}`,
+      );
+    if (r.artefact)
+      out.push(
+        `${inner}text: ${r.artefact.text}`,
+        ...(r.artefact.image ? [`${inner}image: ${r.artefact.image}`] : []),
+      );
   }
   if (r.state === 'ready')
     for (const f of r.toFill) out.push(`${inner}to fill in while producing it: ${f}`);
@@ -576,7 +666,8 @@ export function renderReadiness(list: Readiness[]): string {
 
 /**
  * A field a producer could fill, and the consumers that read it and are still waiting. "Waiting" is the same notion
- * the outputs above use: not recorded as produced, whether blocked or ready, and (for an output made before the event)
+ * the outputs above use: not recorded as produced, whether blocked, ready or produced (the Luma page goes on reading its
+ * facts while it is up, so it always waits), and (for an output made before the event)
  * the event day not yet over. An event that has happened, is cancelled or is done waits on nothing a fact could give.
  */
 export interface Want {
@@ -608,11 +699,11 @@ export interface Want {
 
 /** The pre-event outputs that read each field: the same reads as `readiness` above (activationFill, listingFill, ...). */
 const READS: Record<Exclude<Want['key'], 'speakerConfirmed'>, Consumer[]> = {
-  startTime: ['Listing (Luma)', 'Event deck', 'Run of show / MC script'],
+  startTime: ['Listing (Luma)', 'Announcement post', 'Event deck', 'Run of show / MC script'],
   endTime: ['Listing (Luma)', 'Event deck'],
   capacity: ['Activation form'],
   city: ['Activation form'],
-  venue: ['Activation form', 'Listing (Luma)', 'Event deck'],
+  venue: ['Activation form', 'Listing (Luma)', 'Announcement post', 'Event deck'],
   venueAddress: ['Activation form', 'Listing (Luma)', 'Event deck'],
   foodProvided: ['Listing (Luma)'],
   talkDuration: ['Listing (Luma)', 'Run of show / MC script'],
@@ -621,6 +712,7 @@ const READS: Record<Exclude<Want['key'], 'speakerConfirmed'>, Consumer[]> = {
 const NEEDS_A_CONFIRMED_SPEAKER: Consumer[] = [
   'Activation form',
   'Listing (Luma)',
+  'Announcement post',
   'Speaker posts',
   'Event deck',
 ];
@@ -635,11 +727,10 @@ export function wants(ctx: RecordContext, now: Date): Want[] {
   const waiting = (cs: Consumer[], speakerId?: string): Consumer[] =>
     over
       ? []
-      : cs.filter(
-          (c) =>
-            producedOn(ctx, OUTPUT_OF[c], c === 'Speaker posts' ? speakerId : undefined) ===
-            undefined,
-        );
+      : cs.filter((c) => {
+          const p = producedEntry(ctx, OUTPUT_OF[c], c === 'Speaker posts' ? speakerId : undefined);
+          return p === undefined || p.shown !== undefined;
+        });
   const out: Want[] = [];
   const add = (w: Want): void => {
     out.push(w);

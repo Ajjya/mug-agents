@@ -243,9 +243,14 @@ describe('M9 wants(): which output waits on which field', () => {
   });
   const now = new Date('2026-12-16T10:00:00Z');
 
-  it('an empty start time is waited on by the listing, the deck and the MC script, blocked or not', () => {
+  it('an empty start time is waited on by every output that says it, blocked or not', () => {
     const w = wants(ctx({}), now).find((x) => x.key === 'startTime');
-    expect(w?.consumers).toEqual(['Listing (Luma)', 'Event deck', 'Run of show / MC script']);
+    expect(w?.consumers).toEqual([
+      'Listing (Luma)',
+      'Announcement post',
+      'Event deck',
+      'Run of show / MC script',
+    ]);
     expect(w?.current).toBeUndefined();
   });
 

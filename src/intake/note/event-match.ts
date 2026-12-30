@@ -41,7 +41,7 @@ export type MatchResult =
   | { kind: 'ask'; candidates: EventCandidate[] }
   | { kind: 'none' };
 
-const MONTH_NAMES = [
+export const MONTH_NAMES = [
   'January',
   'February',
   'March',

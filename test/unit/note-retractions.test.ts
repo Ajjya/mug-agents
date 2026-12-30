@@ -267,7 +267,7 @@ describe('the three example notes and the 17:03 note: a retraction or a question
       "goes with it: the arrival time 18:00 (that venue's setup time)",
       'The venue becomes TBC.',
       'The organisation stays in the directory.',
-      'After this: Activation form and Listing are blocked on a venue.',
+      'After this: Activation form, Listing and Announcement post are blocked on a venue.',
     ]);
     // Never removed silently, never kept silently: offered, saying where it came from.
     expect(p.fields[1]).toMatchObject({ key: 'capacityRemoved', value: '50', confirmed: false });
@@ -289,7 +289,7 @@ describe('the three example notes and the 17:03 note: a retraction or a question
       '! The listing was marked produced on 2 December: it may still name them. Update it yourself.',
     );
     expect(p.fields[0]?.consequences).toContain(
-      'After this: Activation form is blocked on a venue.',
+      'After this: Activation form and Announcement post are blocked on a venue.',
     );
   });
 
@@ -320,7 +320,7 @@ describe('the three example notes and the 17:03 note: a retraction or a question
       'Their talk stays on the record, with their documents, photo and deck.',
       'They leave the brief, the listing, the speaker posts, the run of show, the MC script and the deck; readiness no longer asks for their post, abstract or photo.',
       'Their segment in the run of show stays, marked declined, and is skipped.',
-      'After this: no confirmed speaker; the Activation form, Listing, Speaker posts and Event deck are blocked on one.',
+      'After this: no confirmed speaker; the Activation form, Listing, Announcement post, Speaker posts and Event deck are blocked on one.',
       'A draft to Basil Holloway waits for approval: reject it with npm run approvals -- reject ffffffffffffffffffffff01 --reason "…"',
     ]);
   });

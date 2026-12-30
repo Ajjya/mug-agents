@@ -7,6 +7,7 @@ import { eventMailReaderFor } from '../src/events/event-mail.js';
 import { deckDay, DeckMemoryFile } from '../src/deck/deck-daily.js';
 import { DeckService } from '../src/deck/deck.service.js';
 import { utcToLocal } from '../src/events/local-time.js';
+import { Publications, waitingLine } from '../src/events/publications.js';
 import { recordContextLoader } from '../src/events/record-context.js';
 import {
   ORGANISATIONS_REPOSITORY,
@@ -317,6 +318,8 @@ async function runOnce(): Promise<{ failed: string[]; skipped?: string }> {
                 new Date(),
               );
             },
+            waiting: async () =>
+              waitingLine(await app.get(Publications, { strict: false }).waiting()),
             newestMail: () => reader.newestReceivedAt(new Date()),
             settings,
             notices: files,

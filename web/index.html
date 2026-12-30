@@ -161,6 +161,16 @@
         background: var(--mid-bg);
         color: #7a5600;
       }
+      .produced {
+        background: var(--mid-bg);
+        color: #7a5600;
+        font-weight: 600;
+      }
+      .outdated {
+        background: var(--warn-bg);
+        color: var(--warn);
+      }
+      .live,
       .done {
         background: var(--ok-bg);
         color: var(--accent);
@@ -426,6 +436,11 @@
           const parts = [];
           if (r.blocked) parts.push(h('span', { class: 'pill blocked' }, r.blocked + ' blocked'));
           if (r.ready) parts.push(h('span', { class: 'pill ready' }, r.ready + ' ready'));
+          if (r.produced)
+            parts.push(h('span', { class: 'pill produced' }, r.produced + ' to publish'));
+          if (r.outdated)
+            parts.push(h('span', { class: 'pill outdated' }, r.outdated + ' out of date'));
+          if (r.live) parts.push(h('span', { class: 'pill live' }, r.live + ' live'));
           if (r.done) parts.push(h('span', { class: 'pill done' }, r.done + ' done'));
           return parts;
         };
@@ -618,6 +633,8 @@
         if (!r) return h('p', { class: 'empty' }, 'No readiness.');
         // Only a cancelled event has no outputs to report: the text says so, as `event -- missing` does.
         if (!r.items.length) return h('p', { class: 'empty' }, r.text);
+        const word = (s) =>
+          s === 'produced' ? 'produced, not published' : s === 'outdated' ? 'out of date' : s;
         const owner = (o) => (o === 'you' ? 'your work' : o === 'the tool' ? "the tool's" : o);
         return h(
           'div',
@@ -627,7 +644,7 @@
               'div',
               { class: 'card' },
               h('strong', {}, it.consumer + ' '),
-              h('span', { class: 'pill ' + it.state }, it.state),
+              h('span', { class: 'pill ' + it.state }, word(it.state)),
               it.position ? h('div', { class: 'from' }, it.position) : '',
               it.state === 'blocked'
                 ? h(
@@ -646,11 +663,21 @@
               it.state === 'ready' && it.toFill.length
                 ? h('ul', {}, ...it.toFill.map((t) => h('li', {}, t)))
                 : '',
-              it.state === 'done'
-                ? h('div', { class: 'from' }, 'done on ' + it.on.slice(0, 10))
+              it.state === 'produced' || it.state === 'outdated'
+                ? h('ul', {}, ...it.changed.map((c) => h('li', {}, 'changed: ' + c)))
+                : '',
+              it.artefact ? h('div', { class: 'from' }, it.artefact.text) : '',
+              it.on
+                ? h(
+                    'div',
+                    { class: 'from' },
+                    (it.state === 'done' ? 'done on ' : 'last updated ') +
+                      it.on.slice(0, 10) +
+                      (it.url ? ', ' + it.url : ''),
+                  )
                 : '',
               (it.parts || []).length
-                ? h('ul', {}, ...it.parts.map((p) => h('li', {}, p.label + ': ' + p.state)))
+                ? h('ul', {}, ...it.parts.map((p) => h('li', {}, p.label + ': ' + word(p.state))))
                 : '',
             ),
           ),

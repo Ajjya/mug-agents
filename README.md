@@ -977,7 +977,8 @@ npm run event -- show <id>        # the whole record; first, the activation form
 npm run event -- brief <id>       # the record as the event document
 npm run event -- missing <id>     # each output blocked (by what, whose work), ready (timing as guidance) or done;
                                   # nothing for a cancelled event, only what is owed after one that is over
-npm run event -- produced <id> --what activation_form [--on YYYY-MM-DD]   # records an output as done
+npm run event -- produced <id> --what activation_form [--on YYYY-MM-DD]   # records an output as done (a post: --url)
+npm run event -- handover <id> --what announcement --file <text> [--image <file>]   # its text exists, not published
 npm run event -- import --file <doc.docx> --title "..."   # an event is born as a document (or --event <id> to fill one)
 npm run event -- set <id> --field <path> --value <v>
 npm run event -- venue <id> --name ... --address ... --capacity ... [--source "..."]
@@ -1183,7 +1184,7 @@ put the printed `TELEGRAM_OWNER_CHAT_ID` in `.env`. Only that chat is answered; 
 `npm run start:build` serves the event record at **http://127.0.0.1:3000**, on this machine only (to keep it running,
 see [Left running](#left-running-launchd-and-one-status-command)): the app listens on 127.0.0.1 and nowhere else
 (checked at startup), refuses any other Host name (DNS rebinding), and accepts a write only from the page itself, as
-JSON. Screens: events (past and future, readiness in one line), one event (every value beside
+JSON (a chat that calls the [one route](#from-produced-to-published) open to it sends the page's `Origin`). Screens: events (past and future, readiness in one line), one event (every value beside
 where it came from: a note, a mail, a receipt, a command you typed, an imported line; a value with **no recorded
 source** is outlined and says so), readiness by consumer, expenses (each receipt opens in place; orphans listed),
 notes and proposals in time order, and a chat.
@@ -1201,6 +1202,44 @@ notes and proposals in time order, and a chat.
   the importer records the document's paragraph and line; a note records the words of it each value came from.
   Nothing written before M7 is given a source after the fact.
 - Before the first M7 run: `npm run migrate-telegram-notes -- --write` copies M6's pending notes into the queue.
+
+## From produced to published
+
+An output that leaves the system (the announcement post, a speaker's post, the Luma page) has a stage between "can be
+produced" and "published": its text and any image exist, and nothing has gone out. That stage is `produced`, and it is
+the handover to a chat. In the record it is `handovers`; the older `produced` list still means done.
+
+```
+blocked -> ready -> produced -> done                      a post: produced once
+blocked -> ready -> produced -> live <-> outdated         the Luma page: created once, then updated
+```
+
+- **A generator hands over** with `Publications.handOver` (or `event -- handover`): the text and the image are copied to
+  `private/events/<id>/outputs/`. Refused while the output is blocked, and once a post is published. No post or listing
+  generator exists yet; this is the call it makes when it finishes.
+- **What waits, across all events**: `GET /api/waiting` answers `{ items: [...] }`, soonest event first. Each item has
+  `eventId`, `event`, `date`, `output` (`announcement`, `speaker_post`, `listing`), `speakerId`, `speaker`, `state`
+  (`produced` or `outdated`), `text`, `textPath`, `image` (absolute paths), `producedAt`, `url`, `changed`, `problem`.
+  A `produced` listing with something in `changed` was written before a fact changed: its text is stale.
+- **It is out**: `POST /api/events/<eventId>/published` with `{ output, url, speakerId?, at? }` (`speakerId` for a
+  speaker post, `at` an ISO time, now by default). It needs `Content-Type: application/json` and
+  `Origin: http://127.0.0.1:3000`, as every write does. The answer is `{ written, what, state, url, at, changed }`.
+  Calling it again changes nothing; another URL replaces a wrong one.
+- **That route is the exception, and is not to be widened.** It has no proposal because the organiser has just said yes
+  in the chat, and a wrong call can only put a bad URL on something already published. Dates, speakers, organisations
+  and venues go through a proposal.
+- **From the phone**: "the February announcement is published, https://..." to the bot does the same, at once. It is read
+  in code. If it does not name exactly one output, the bot asks and writes nothing.
+- **The daily digest** ends with a line of counts when anything waits ("2 posts waiting to publish · Luma page not created
+  yet", or "Luma page out of date"), and has no such line otherwise.
+
+**When the Luma page is out of date.** The facts its text was written from are kept with it, and compared with the record
+at every read (`src/events/listing-facts.ts`): nothing has to remember to flag it, and a fact changed back makes it
+`live` again. The facts are: title, date, start and end time; the venue (or online), its name and address; each
+co-host; the listing's headline, description, closing text, free entry, food, registered-people-only, registration
+notice, speaker form and community page links; and for each **confirmed** speaker, that they are on it, their name,
+affiliation, talk title, abstract, about the author, language, duration, LinkedIn and photo. Not the registration link
+(it is the page), capacity, city, deck titles, run of show or notes. After the event the page is `done`.
 
 ## A note can say something is no longer so (M8)
 

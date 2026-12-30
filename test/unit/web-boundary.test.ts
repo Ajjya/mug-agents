@@ -7,8 +7,9 @@ import { describe, expect, it } from 'vitest';
  *
  *  - nothing under src/web/ calls a repository's write method, EventAdmin, the note's or the receipt's write, the
  *    ledger, or declares a write;
- *  - the only service it calls is ProposalService, and only its public methods;
- *  - the Telegram bot holds no write either: it, too, only calls ProposalService.
+ *  - the only services it calls are ProposalService, and Publications for the one write that is not a proposal (an
+ *    output is published, there, then), each only by its public methods;
+ *  - the Telegram bot holds no write either: it, too, only calls those two.
  */
 
 const code = (f: string): string =>
@@ -51,9 +52,17 @@ describe('the page and the bot have no write path of their own', () => {
         'process',
       ]),
     );
-    // Its POST routes are exactly those three.
+    // The publishing chat's route is the one exception, and this is all it can call.
+    const direct = [...c.matchAll(/this\.publications\.(\w+)\(/g)].map((m) => m[1]);
+    expect(direct.sort()).toEqual(['markPublished', 'waiting']);
+    // Its POST routes are exactly those three, and that one.
     const posts = [...c.matchAll(/@Post\('([^']+)'\)/g)].map((m) => m[1]);
-    expect(posts.sort()).toEqual(['api/notes', 'api/proposals/:id/actions', 'api/receipts']);
+    expect(posts.sort()).toEqual([
+      'api/events/:id/published',
+      'api/notes',
+      'api/proposals/:id/actions',
+      'api/receipts',
+    ]);
   });
 
   it('no route takes a file path', () => {
