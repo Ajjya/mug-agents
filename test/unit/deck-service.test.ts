@@ -97,7 +97,8 @@ describe('M12: the event folder', () => {
 
   it('a late link: the next run picks it up, and the NOT-READY images go', async () => {
     await service.build(noLink);
-    expect(readdirSync(at('slides'))).toContain('02-opening-NOT-READY.png');
+    expect(readdirSync(at('slides'))).toContain('02-opening.png'); // it shows no link
+    expect(readdirSync(at('slides')).filter((n) => n.includes('NOT-READY'))).toHaveLength(1);
     const r = await service.build(complete);
     expect(r.changed).toBe(true);
     expect(readdirSync(at('slides')).filter((n) => n.includes('NOT-READY'))).toEqual([]);

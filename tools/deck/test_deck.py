@@ -153,8 +153,37 @@ class Deck(unittest.TestCase):
     def test_a_long_link_is_reported_and_the_kits_stays(self):
         plan = {**self.plan, "opening": {**self.plan["opening"], "link": "https://example.com/" + "w" * 60}}
         prs, report = deck.assemble(self.kit, plan)
-        self.assertIn("the registration link", report[1]["problems"][0])
-        self.assertIn("REGISTER AT: mdb.link/mug-location", words(prs.slides[1]))
+        self.assertEqual(report[1]["problems"], [])  # the opening has no link
+        self.assertIn("the registration link", report[2]["problems"][0])
+        self.assertIn("mdb.link/mug-location", "\n".join(words(prs.slides[2])))
+
+    def opening(self, **over):
+        prs, report = deck.assemble(self.kit, {**self.plan, "opening": {**self.plan["opening"], **over}})
+        return prs.slides[1], report[1]["problems"]
+
+    def test_the_opening_has_the_address_under_the_venue_and_no_link(self):
+        for joint in (False, True):
+            slide, problems = self.opening(joint=joint)
+            self.assertEqual(problems, [])
+            self.assertFalse([w for w in words(slide) if "register" in w.lower() or "luma" in w or "mdb.link" in w])
+            self.assertEqual([w for w in words(slide) if "Rua 1" in w], ["Works\nRua 1"])
+
+    def test_a_long_address_takes_two_lines_broken_at_a_space(self):
+        slide, problems = self.opening(address="Avenida da Liberdade 245, 4.º andar, 1250-143 Lisboa, Portugal")
+        self.assertEqual(problems, [])
+        self.assertEqual(deck.one(slide, "Works").text_frame.paragraphs[1].text.split("\v"),
+                         ["Avenida da Liberdade 245, 4.º andar,", "1250-143 Lisboa, Portugal"])
+
+    def test_an_address_missing_too_long_or_not_needed(self):
+        slide, problems = self.opening(address=None)
+        self.assertEqual(problems, [])
+        self.assertIn("Works\nAddress", words(slide))
+        slide, problems = self.opening(address="Rua " * 60)
+        self.assertIn("the venue address", problems[0])
+        self.assertIn("Works\nAddress", words(slide))
+        slide, problems = self.opening(venue="Online", address="")  # virtual
+        self.assertEqual(problems, [])
+        self.assertIn("Online", words(slide))
 
 
 if __name__ == "__main__":

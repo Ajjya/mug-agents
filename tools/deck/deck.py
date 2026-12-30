@@ -42,6 +42,7 @@ INTRO, SOLO, JOINT, FIRST_TALK, CLOSING = 0, 1, 2, 3, 6
 TALK_VARIANTS = 3
 LOCATION = "Lisbon"
 TITLE_LINES = 3
+ADDRESS_LINES = 2
 PNG_WIDTH = 1920
 # Rendered against computed ink width. Kerning, which the advance widths leave out, is under 1% on the proof's strings.
 PROOF_TOLERANCE = 0.01
@@ -185,6 +186,23 @@ def set_fitting(metrics, run, text, box, max_lines):
             f'"{text}" is {w:.0f} pt wide: {n} lines of {box:.0f} pt, and there is room for {max_lines}'
         )
     run.text = text
+
+
+def set_lines(metrics, run, text, box, max_lines):
+    """As set_fitting, with the breaks written in: a renderer would also break at a hyphen, inside a postcode."""
+    family, bold, size = style(run)
+    set_fitting(metrics, run, text, box, max_lines)
+    first, *rest = lines_of(text, lambda s: metrics.width(s, family, bold, size), box)
+    run.text = first
+    at = run._r
+    for line in rest:
+        br = etree.SubElement(at.getparent(), f"{NS_A}br")
+        br.append(copy.deepcopy(run._r.find(f"{NS_A}rPr")))
+        more = copy.deepcopy(run._r)
+        more.find(f"{NS_A}t").text = line
+        at.addnext(br)
+        br.addnext(more)
+        at = more
 
 
 def break_title(metrics, words, family, bold, size, box):
@@ -347,6 +365,9 @@ class Slide:
         line = f"{fields.get('day') or day} | {fields.get('time') or time}"
         self.attempt("the date line", lambda: set_fitting(m, run, line, inner_width(when), 1))
 
+    def registration(self, fields):
+        """The talk slides' line. The opening has none: see fill_opening."""
+        m, slide = self.metrics, self.slide
         reg = one(slide, "Register at")
         links = [r for p in reg.text_frame.paragraphs for r in p.runs if KIT_LINK.search(r.text)]
         if len(links) != 1:
@@ -374,13 +395,15 @@ def fill_opening(metrics, slide, o):
     s.attempt("the event title", title)
     venue = one(slide, "VENUE")
     name, address = (p.runs[0] for p in venue.text_frame.paragraphs)
-    box = inner_width(venue)
     if o.get("venue"):
-        s.attempt("the venue", lambda: set_fitting(metrics, name, o["venue"], box, 1))
+        s.attempt("the venue", lambda: set_fitting(metrics, name, o["venue"], inner_width(venue), 1))
+    # A deliberate change to the kit (specs/M12-deck.md, 2a): no registration link here. The address is under the venue.
+    drop(one(slide, "Register at"))
     if o.get("address") == "":
         address.text = ""
     elif o.get("address"):
-        s.attempt("the venue address", lambda: set_fitting(metrics, address, o["address"], box, 2))
+        s.attempt("the venue address",
+                  lambda: set_lines(metrics, address, o["address"], inner_width(venue), ADDRESS_LINES))
     if o.get("logo"):
         s.attempt("the co-host logo", lambda: put_logo(slide, o["logo"]))
     return s.unfit
@@ -390,6 +413,7 @@ def fill_talk(metrics, slide, fields, talk):
     s = Slide(metrics, slide)
     fill_title(metrics, slide, talk["title"])  # does not fit: no slide at all
     s.common(fields)
+    s.registration(fields)
     names = by_position(anchored(slide, "Speaker Name"))
     photos = by_position([
         p for p in slide.placeholders if p.placeholder_format.type == PP_PLACEHOLDER.PICTURE

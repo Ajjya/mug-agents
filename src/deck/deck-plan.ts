@@ -37,6 +37,7 @@ export interface PlannedOpening {
   title: string;
   day?: string;
   time?: string;
+  /** For the talk slides, which take the day and time from here too. The opening shows no link. */
   link?: string;
   venue?: string;
   address?: string;
@@ -105,15 +106,17 @@ export function deckPlan(ctx: RecordContext): DeckPlan {
   const day = e.date ? utcToLocal(e.date, ctx.timeZone).day : undefined;
   const link = e.listing?.registrationUrl;
 
-  // ---- on the opening and on every talk slide ----
-  const everywhere: Precondition[] = [];
+  // ---- on every talk slide, and not on the opening, which has no link ----
+  const onTalks: Precondition[] = [];
   if (!link)
-    everywhere.push({
+    onTalks.push({
       short: 'the registration link',
       what: "the registration link: the kit's own link shows until the Luma page has one",
       owner: 'you',
       how: set('listing.registrationUrl', 'https://...'),
     });
+  // ---- on the opening and on every talk slide ----
+  const everywhere: Precondition[] = [];
   if (!e.startTime || !e.endTime) {
     const lacking = [...(e.startTime ? [] : ['start']), ...(e.endTime ? [] : ['end'])];
     everywhere.push({
@@ -279,7 +282,7 @@ export function deckPlan(ctx: RecordContext): DeckPlan {
         number === undefined ? `unplaced-${lc(first?.speakerId ?? '')}` : `talk-${String(number)}`,
       label: `${number === undefined ? 'Talk' : `Talk ${String(number)}`}${names ? `, ${names}` : ''}`,
       needs,
-      standIns: [...standIns, ...everywhere],
+      standIns: [...standIns, ...onTalks, ...everywhere],
       ...(first ? { speakerId: first.speakerId } : {}),
       speakerIds: members.map((t) => t.speakerId),
       photos,

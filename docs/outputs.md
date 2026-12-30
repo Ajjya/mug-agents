@@ -41,8 +41,15 @@ affiliation, talk title, abstract, about the author, language, duration, LinkedI
 ## The event deck (M12)
 
 `deck.pptx` and one image per slide, made from the MongoDB design kit and the record: the intro, the opening (solo, or
-joint with the co-host's logo), one slide per talk, the closing. Nothing is designed and no model is used. Spec:
-`specs/M12-deck.md`.
+joint with the co-host's logo), one slide per talk, the closing. No model is used, and the kit is filled, not redesigned,
+with one deliberate exception, below. Spec: `specs/M12-deck.md`.
+
+**Decision (2026-12-30): the opening slide has no registration link.** The kit has "REGISTER AT: ..." at the bottom right;
+the generator takes that block off, and the venue's full address is under the venue's name, where the kit has its place.
+The slide does two jobs. In the room a registration link means nothing, because everyone has arrived; on the announcement
+post the link belongs in the post's text, and the address is the first thing a reader wants. This is the first intentional
+departure from the kit. Until then it was only ever filled. The talk slides keep the kit's registration line, so a missing
+`listing.registrationUrl` still blocks them, but no longer the opening.
 
 ```bash
 npm run deck -- check <eventId>               # what each slide is blocked on; writes nothing

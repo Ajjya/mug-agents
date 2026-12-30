@@ -1,7 +1,7 @@
 # M12: the event deck
 
-From the event record: `deck.pptx` and one PNG per slide. The MongoDB design kit is the source of every slide; nothing is
-designed, no model is used, nothing is fetched.
+From the event record: `deck.pptx` and one PNG per slide. The MongoDB design kit is the source of every slide. It is
+filled, not redesigned, with one deliberate exception (2a); no model is used, nothing is fetched.
 
 ## 1. The folder
 
@@ -27,6 +27,19 @@ fonts were measured on that file, so another one stops the run.
   Unused ones are taken off.
 - Every talk slide is a copy of the pristine kit slide. `mbd.link` is written `mdb.link`.
 - The same record gives the same bytes.
+
+## 2a. The one change to the kit: the opening has no registration link
+
+Decided 2026-12-30. On both openings the "REGISTER AT" block is taken off and nothing takes its place. The venue's full
+address is under the venue's name, in the kit's own line for it. (Tried in the block's place first: the end of it ran onto
+the dark green panel, hard to read, and far from the venue's name.)
+
+Why: the slide is projected in the room, where everyone has already arrived, and it is the image of the announcement post,
+where the link belongs in the text and the address is what a reader wants first.
+
+- Two lines at most, broken only at spaces (a renderer would break a postcode at its hyphen).
+- No address yet, or one that does not fit: the kit's "Address" shows there and the slide is blocked.
+- The talk slides keep their registration line.
 
 ## 3. What fits is measured
 
@@ -115,7 +128,7 @@ other one stored: the slide is blocked on the missing one, by name. **No version
 
 A slide lacks two kinds of thing. Without a **need** it is not made: a date; for a talk a confirmed speaker, a place in the
 run of show, a title that fits. Without the rest it is made with the kit's own text there, is reported as blocked, and
-its image is named `-NOT-READY`: the registration link, start and end time, venue, address, the co-host's logo, a
+its image is named `-NOT-READY`: the registration link (talk slides only), start and end time, venue, address, the co-host's logo, a
 speaker's affiliation and, once they are confirmed, photo. The kit has one logo place, so two co-hosts are blocked rather than one chosen.
 
 `missing` shows the Event deck in parts, one per slide, by the same rule as the speaker posts.

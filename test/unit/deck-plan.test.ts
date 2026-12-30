@@ -184,10 +184,14 @@ describe('M12: what a slide lacks', () => {
     expect(short(s.standIns)).toEqual([
       'the venue address',
       "the co-host's logo",
-      'the registration link',
       'the start and end time',
     ]);
     expect(short(slide(joint, 'talks').needs)).toEqual(['a confirmed speaker']);
+  });
+  it('no registration link blocks the talk slides, which show it, and not the opening', () => {
+    const ctx = deckContext({ listing: {} });
+    expect(slide(ctx, 'opening').standIns).toEqual([]);
+    expect(short(slide(ctx, 'talk-1').standIns)).toEqual(['the registration link']);
   });
   it('one time without the other is not put on the slide', () => {
     const ctx = deckContext({ endTime: undefined });
@@ -231,9 +235,14 @@ describe('M12: what a slide lacks', () => {
     const noLink = readiness(deckContext({ listing: {} }), NOW).find(
       (r) => r.consumer === 'Event deck',
     );
-    expect(noLink?.state).toBe('blocked');
-    expect(renderReadiness(noLink ? [noLink] : [])).toContain(
-      'Event deck: blocked on the registration link\n',
+    // The opening needs no link, so it is ready by itself; the talk slide still waits.
+    expect(noLink?.parts?.map((p) => p.state)).toEqual(['ready', 'blocked']);
+    const noTime = readiness(deckContext({ endTime: undefined }), NOW).find(
+      (r) => r.consumer === 'Event deck',
+    );
+    expect(noTime?.state).toBe('blocked');
+    expect(renderReadiness(noTime ? [noTime] : [])).toContain(
+      'Event deck: blocked on the end time\n',
     );
   });
 });
