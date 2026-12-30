@@ -44,6 +44,7 @@ const ActionSchema: z.ZodType<Action> = z.discriminatedUnion('t', [
   z.object({ t: z.literal('date'), choice: z.number().int().nonnegative() }).strict(),
   z.object({ t: z.literal('confirm'), to: z.boolean() }).strict(),
   z.object({ t: z.literal('write') }).strict(),
+  z.object({ t: z.literal('save'), background: z.enum(['light', 'dark']) }).strict(),
   z.object({ t: z.literal('cancel') }).strict(),
 ]);
 const ActBodySchema = z

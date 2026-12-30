@@ -1,5 +1,11 @@
 import { resolve } from 'node:path';
 import type { Event } from '../domain/event.schema.js';
+import {
+  OPENING_PANEL,
+  otherBackground as other,
+  storedVersions,
+  type Background,
+} from '../domain/organisation-logo.js';
 import type { Organisation } from '../domain/organisation.schema.js';
 import type { MailFactState, MailItem } from '../domain/mail.schema.js';
 import type { Want } from '../events/readiness.js';
@@ -58,16 +64,19 @@ import {
 } from './receipt/receipt.js';
 import { STALE_CLAIM_MS, WriteUnderWayError } from '../record/ledger.js';
 import type { LogoPayload } from '../domain/proposal.schema.js';
-import { imageSize, saveIncomingLogo } from '../events/material.js';
+import { LogoImageError, type LogoPreparer, type PreparedLogo } from '../events/logo-image.js';
+import { saveIncomingLogo } from '../events/material.js';
 import {
   aspectRatio,
   CAPTION_HINT,
   captionWithoutPicture,
+  fill,
   isLogoCaption,
   isRoughlySquare,
   nameInCaption,
   noneOfThem,
   pictureMissing,
+  proposeBackground,
   RECEIPT_WORDS,
   sizeOnSlide,
   squareWarning,
@@ -99,6 +108,8 @@ export type Action =
   | { t: 'date'; choice: number }
   | { t: 'confirm'; to: boolean }
   | { t: 'write' }
+  /** M12: saves a logo, as the version for that background. */
+  | { t: 'save'; background: Background }
   | { t: 'cancel' };
 
 export interface ViewAction {
@@ -165,6 +176,8 @@ export interface IntakeDeps {
     payload: ReceiptPayload,
     event: Event,
   ) => Promise<{ event: Event; path: string }>;
+  /** M12: draws a vector logo, and measures any. Throws LogoImageError. */
+  prepareLogo: LogoPreparer;
   /** M12: puts a logo on its organisation. */
   writeLogo: (proposalId: string, payload: LogoPayload, surface: Surface) => Promise<void>;
   /** M9: writes a mail proposal's ticked items, each declared with its message and sentence. */
@@ -409,12 +422,6 @@ export class ProposalService {
     if (findBankDetails(caption).length > 0) return { refusal: BANK_REFUSAL };
     const seen = await this.byOrigin(input.origin);
     if (seen) return { proposal: seen };
-    const size = imageSize(input.bytes);
-    if (!size)
-      return {
-        refusal:
-          'Not saved: a logo has to be a PNG or a JPEG (an SVG or a PDF cannot go on the slide). Export it as a PNG and send that.',
-      };
     const name = nameInCaption(caption);
     if (!name)
       return {
@@ -424,10 +431,15 @@ export class ProposalService {
     const organisations = await this.d.world.organisations();
     const which = whichOrganisation(name, organisations);
     if ('near' in which && which.near.length === 0) return { refusal: noneOfThem(name) };
-    const has =
-      'near' in which
-        ? undefined
-        : organisations.find((o) => o._id === which.organisationId)?.logo?.addedAt;
+    let logo: PreparedLogo;
+    try {
+      logo = await this.d.prepareLogo(input.bytes);
+    } catch (err) {
+      if (err instanceof LogoImageError) return { refusal: `Not saved: ${err.message}` };
+      throw err;
+    }
+    const { source, image, width, height, ink, liveText } = logo;
+    const opts = { root: this.d.root };
     return {
       proposal: await this.d.proposals.insert({
         producer: 'logo',
@@ -438,11 +450,21 @@ export class ProposalService {
           receivedAt: input.receivedAt,
           caption,
           name,
-          file: saveIncomingLogo(input.bytes, { root: this.d.root }),
-          ...size,
+          file: saveIncomingLogo(image, source === 'jpeg' ? 'jpg' : 'png', opts),
+          ...(source === 'svg' || source === 'pdf'
+            ? { original: saveIncomingLogo(input.bytes, source, opts) }
+            : {}),
+          width,
+          height,
+          ...(ink ?? {}),
+          ...(liveText ? { liveText } : {}),
           ...(input.sentAsPhoto ? { sentAsPhoto: true } : {}),
           ...which,
-          ...(has ? { replaces: has } : {}),
+          ...('near' in which
+            ? {}
+            : {
+                stored: storedVersions(organisations.find((o) => o._id === which.organisationId)),
+              }),
         },
         history: [this.entry(input.surface, `logo received, for "${name}"`)],
       }),
@@ -460,7 +482,7 @@ export class ProposalService {
       case 'yes': {
         if (!asked) return { proposal: p, refused: true };
         const { near: _n, ...rest } = l;
-        const has = (await this.d.world.organisations()).find((o) => o._id === asked.id)?.logo;
+        const has = (await this.d.world.organisations()).find((o) => o._id === asked.id);
         return {
           proposal: await this.save(
             p,
@@ -469,7 +491,7 @@ export class ProposalService {
                 ...rest,
                 organisationId: asked.id,
                 organisation: asked.name,
-                ...(has ? { replaces: has.addedAt } : {}),
+                stored: storedVersions(has),
               },
             },
             surface,
@@ -504,18 +526,24 @@ export class ProposalService {
           ),
         };
       }
-      case 'write': {
+      case 'save': {
         if (!l.organisationId)
           return { proposal: p, notice: 'Which organisation first.', refused: true };
-        const writing = await this.save(p, { state: 'writing' }, surface, 'Write pressed');
+        const chosen: LogoPayload = { ...l, background: a.background };
+        const writing = await this.save(
+          p,
+          { state: 'writing', payload: chosen },
+          surface,
+          `answered: for ${a.background} backgrounds`,
+        );
         try {
-          await this.d.writeLogo(p._id, l, surface);
+          await this.d.writeLogo(p._id, chosen, surface);
           return {
             proposal: await this.save(
               writing,
               { state: 'written' },
               surface,
-              `written: the logo of ${l.organisation ?? l.name}`,
+              `written: the logo of ${l.organisation ?? l.name}, for ${a.background} backgrounds`,
             ),
             notice: 'Saved.',
           };
@@ -547,10 +575,23 @@ export class ProposalService {
   ): View {
     const ratio = aspectRatio(l);
     const whose = l.organisation ?? l.name;
-    if (p.state === 'written')
+    if (p.state === 'written') {
+      const b = l.background ?? OPENING_PANEL;
+      const lacking = l.stored?.[other(b)] === undefined;
       return text(
-        `Saved as the logo of ${whose}${this.where(p, 'written')}. It is theirs, not one event's: every event they co-host uses it, from the next time its deck is built. On the opening slide it is ${sizeOnSlide(ratio)}.`,
+        [
+          `Saved as the logo of ${whose} for ${b} backgrounds${this.where(p, 'written')}. It is theirs, not one event's: every event they co-host uses it, from the next time its deck is built.`,
+          b === OPENING_PANEL
+            ? `On the opening slide it is ${sizeOnSlide(ratio)}.`
+            : `The opening slide takes the one for ${OPENING_PANEL} backgrounds${lacking ? ', which is not stored: it stays blocked until you send it' : ''}.`,
+          ...(lacking && b === OPENING_PANEL
+            ? [
+                `The one for ${other(b)} backgrounds is not stored. No slide needs it now; it is never made from this one.`,
+              ]
+            : []),
+        ].join(' '),
       );
+    }
     const asked = l.organisationId ? undefined : l.near?.[0];
     if (asked)
       return text(
@@ -564,11 +605,30 @@ export class ProposalService {
         ],
       );
     const lines = [
-      `Logo of ${whose}, ${String(l.width)} × ${String(l.height)} pixels.`,
-      ...(l.replaces
-        ? [`It replaces the one saved ${l.replaces.slice(0, 10)}; that file is kept.`]
+      `Logo of ${whose}, ${String(l.width)} × ${String(l.height)} pixels (${ratio.toFixed(2)} : 1)${l.original ? `, drawn from the ${l.original.endsWith('.pdf') ? 'PDF' : 'SVG'}, which is kept too` : ''}.`,
+      ...(l.liveText
+        ? [
+            "Its lettering is text, not outlines, so it was drawn with the fonts on this Mac and may not be the brand's. Check it on the slide, or send a version with outlined text.",
+          ]
         : []),
     ];
+    const proposed = proposeBackground(l);
+    const first = proposed.background ?? 'light';
+    const order: Background[] = [first, other(first)];
+    const which = [
+      proposed.why,
+      ...order.flatMap((b) => {
+        const at = l.stored?.[b];
+        return at
+          ? [
+              `Saving it for ${b} backgrounds replaces the one saved ${at.slice(0, 10)}; that file is kept.`,
+            ]
+          : [];
+      }),
+    ];
+    const saves = order.map((b): ViewAction[] => [
+      { label: `Save, for ${b} backgrounds`, action: { t: 'save', background: b } },
+    ]);
     const photo =
       'It came as a photo, which Telegram compresses, and a transparent background is lost. As a file (📎 → File) it stays as it is.';
     if (isRoughlySquare(ratio))
@@ -579,20 +639,22 @@ export class ProposalService {
           squareWarning(ratio),
           ...(l.sentAsPhoto ? ['', photo] : []),
           '',
-          'Do you have a horizontal version?',
+          ...which,
+          '',
+          'Do you have a horizontal version? If not, which background is this one for?',
         ].join('\n'),
-        [
-          [{ label: 'Yes, I will send it', action: { t: 'no', candidate: 0 } }],
-          [{ label: 'No, save this one', action: { t: 'write' } }, cancel],
-        ],
+        [[{ label: 'Yes, I will send it', action: { t: 'no', candidate: 0 } }], ...saves, [cancel]],
       );
     return text(
       [
         ...lines,
-        `On the opening slide it is ${sizeOnSlide(ratio)}.`,
+        `On the opening slide it is ${sizeOnSlide(ratio)}: ${fill(ratio)}.`,
         ...(l.sentAsPhoto ? ['', photo] : []),
+        '',
+        ...which,
+        'Which background is it for?',
       ].join('\n'),
-      [[{ label: 'Save', action: { t: 'write' } }, cancel]],
+      [...saves, [cancel]],
     );
   }
 

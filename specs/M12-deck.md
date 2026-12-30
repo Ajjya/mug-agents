@@ -66,13 +66,34 @@ unconfirmed, and that its slide will not be built until they are. A `host_talk` 
 
 ## 5a. The co-host's logo
 
-It belongs to the organisation: `logo {path, addedAt, aspectRatio}`. A picture whose caption says "logo" is one
+It belongs to the organisation, in two versions by the background each is **for**: `logoForLight` and `logoForDark`, each
+`{path, addedAt, aspectRatio, original}`. A picture whose caption says "logo" is one
 (`src/intake/logo.ts`, read in code). The name is matched exactly, by name or alias; if not, "is this X?" is asked, closest
 first, and nothing is created: "none of them" says how to add the organisation. A caption sent as a message of its own,
 or a picture with none, is answered with what to do.
 
 The kit's place is 4.61 x 1.18 in. The logo is as large as it goes whole, at the left, centred in height. Below 1.5 : 1 the
 bot says how much of the width it takes and asks for a horizontal version; it is saved as it is only when told to.
+The shape is that of the PNG that goes on the slide, never of the source file.
+
+**Vector files** (`src/events/logo-image.ts`). An SVG or a one-page PDF is drawn to a transparent sRGB PNG, 2400 px on the
+long side, and kept as `original`. The renderer is macOS's own through `osascript`: AppKit for an SVG, and for a PDF the
+PDFKit that receipts are read with. An EPS is refused: macOS no longer opens PostScript. The file is not trusted:
+
+1. Before drawing, an SVG is refused for entity declarations, scripts and event handlers, `foreignObject`, and any
+   reference that is not `#id` or an embedded PNG or JPEG. The DOCTYPE is taken out of what is drawn.
+2. AppKit's SVG drawing runs no script, resolves no external entity and loads no reference.
+3. It runs under `sandbox-exec`: no network, no file written, no user file read, no other program, an empty environment,
+   20 seconds. The file goes in on stdin and the PNG comes out on stdout. There is no unconfined fallback.
+
+AppKit ignores some CSS (`g > path`, `path.a`, `@media`, `@font-face`) and draws black instead, so an SVG that uses it is
+refused, not drawn wrong. Lettering that is still text is drawn with this machine's fonts, and the bot says so.
+
+**Which version.** The mean luminance of the pixels that are not transparent, by their opacity: at most 0.35 proposes
+"for light", at least 0.75 "for dark". Between them, or with no transparency at all, nothing is proposed. The organiser
+answers once in every case, with the button that saves. A slide takes the version for the panel its place is on
+(`src/domain/organisation-logo.ts`); the opening's counts as light, as the kit's own dark-ink logo there does. Only the
+other one stored: the slide is blocked on the missing one, by name. **No version is ever derived from the other.**
 
 ## 6. Blocked
 

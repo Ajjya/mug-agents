@@ -20,6 +20,20 @@ export const OrganisationAliasSchema = z
 export const ORGANISATION_KINDS = ['venue', 'sponsor', 'user_group', 'company'] as const;
 export const ORGANISATION_EVENT_ROLES = ['venue', 'co_host', 'sponsor'] as const;
 
+/** M12: one version of an organisation's logo, a file the organiser supplied. Paths are repository-relative. */
+export const LogoFileSchema = z
+  .object({
+    /** The PNG or JPEG that goes on a slide. */
+    path: nonEmpty,
+    addedAt: isoDate,
+    /** Width over height, of `path`. The slide fits the logo in its place; it never fills or crops. */
+    aspectRatio: z.number().positive().optional(),
+    /** The SVG or PDF that `path` was drawn from, as it came. */
+    original: nonEmpty.optional(),
+  })
+  .strict();
+export type LogoFile = z.infer<typeof LogoFileSchema>;
+
 export const ContactSchema = z
   .object({
     name: nonEmpty,
@@ -49,16 +63,12 @@ export const OrganisationInputSchema = z
     contacts: z.array(ContactSchema),
     capacity: z.number().int().positive().optional(),
     address: z.string().optional(),
-    /** M12: its logo, a file the organiser supplied, for the opening slide of a joint event. Repository-relative. */
-    logo: z
-      .object({
-        path: nonEmpty,
-        addedAt: isoDate,
-        /** Width over height, of the file as given. The slide fits the logo in its place; it never fills or crops. */
-        aspectRatio: z.number().positive().optional(),
-      })
-      .strict()
-      .optional(),
+    /**
+     * M12: its logo in the two versions a brand has, by the background each is FOR: dark ink for a light one, white for a
+     * dark one. Each is a file the organiser supplied. One is never made from the other.
+     */
+    logoForLight: LogoFileSchema.optional(),
+    logoForDark: LogoFileSchema.optional(),
     history: z.array(OrganisationHistoryItemSchema),
     notes: z.string().optional(),
   })

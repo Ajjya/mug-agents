@@ -215,8 +215,11 @@ export const LogoPayloadSchema = z
     caption: text,
     /** The organisation as the caption names it. */
     name: text,
-    /** Repository-relative, waiting for Write. */
+    /** Repository-relative, waiting for Save: what goes on the slide. */
     file: text,
+    /** The SVG or PDF `file` was drawn from, kept as it came. */
+    original: text.optional(),
+    /** Width and height are of `file`. */
     width: z.number().int().positive(),
     height: z.number().int().positive(),
     /** Sent as a photo, which Telegram recompresses. */
@@ -226,8 +229,16 @@ export const LogoPayloadSchema = z
     organisation: text.optional(),
     /** The stored ones to ask about, closest first; the ones answered No are gone. */
     near: z.array(z.object({ id: entityId, name: text }).strict()).optional(),
-    /** The organisation already had one. */
-    replaces: isoDate.optional(),
+    /** Measured on `file`: 0 is black, 1 is white. Absent when it could not be. */
+    luminance: z.number().min(0).max(1).optional(),
+    /** It has no transparency, so its background was measured with it. */
+    opaque: z.boolean().optional(),
+    /** The SVG has text set in a font, drawn with this machine's. */
+    liveText: z.boolean().optional(),
+    /** The organiser's answer: the background this version is for. */
+    background: z.enum(['light', 'dark']).optional(),
+    /** When the versions the organisation already has were saved. */
+    stored: z.object({ light: isoDate.optional(), dark: isoDate.optional() }).strict().optional(),
   })
   .strict();
 export type LogoPayload = z.infer<typeof LogoPayloadSchema>;

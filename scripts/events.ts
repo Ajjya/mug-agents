@@ -3,7 +3,9 @@ import { EVENT_PHASES, type EventPhase } from '../src/domain/event.schema.js';
 import { isEntityId } from '../src/domain/common.js';
 import { allPages } from '../src/agents/planner/plan-persistence.js';
 import type { Organisation } from '../src/domain/organisation.schema.js';
-import { imageSize, MaterialError, storeOrganisationLogo } from '../src/events/material.js';
+import { LogoImageError, prepareLogo } from '../src/events/logo-image.js';
+import { logoFor } from '../src/domain/organisation-logo.js';
+import { MaterialError, saveIncomingLogo } from '../src/events/material.js';
 import { EventAdmin, EventAdminError } from '../src/events/event-admin.js';
 import { OrganisationAdmin, unreferenced } from '../src/events/organisation-admin.js';
 import {
@@ -22,7 +24,15 @@ import { Confirmer } from './event-confirm.js';
 import { EVENTS_REPOSITORY, type EventsRepository } from '../src/repositories/events.repository.js';
 import { runCli } from './cli.js';
 import { readFileSync } from 'node:fs';
-import { aspectRatio, isRoughlySquare, sizeOnSlide, squareWarning } from '../src/intake/logo.js';
+import {
+  aspectRatio,
+  fill,
+  isRoughlySquare,
+  proposeBackground,
+  sizeOnSlide,
+  squareWarning,
+  storeLogoVersion,
+} from '../src/intake/logo.js';
 
 const USAGE = `Usage: npm run events -- <command> [options]
 
@@ -42,9 +52,11 @@ const USAGE = `Usage: npm run events -- <command> [options]
                                 Lisbon"). At least 5 characters (an event alias needs 8), and never another
                                 organisation's name or alias; one refused value refuses the whole write. Matched as a
                                 whole name, accents and case ignored, by import, intake and the Telegram intake
-  organisation-logo <orgId> --file <png|jpg>
-                                its logo, for the opening slide of an event it co-hosts. A file you give, copied to
-                                private/organisations/. Again: replaces it (the earlier file stays)
+  organisation-logo <orgId> --file <svg|pdf|png|jpg> [--for light|dark]
+                                its logo, for the opening slide of an event it co-hosts. An SVG or a one-page PDF is
+                                drawn to a transparent PNG, and kept. It has two versions, by the background each is
+                                for. Without --for nothing is stored: it says what the file measures and which one it
+                                looks like. Again: replaces that version (the earlier file stays)
   organisation-remove <orgId>   removes an organisation ONLY if nothing refers to it: no event (venue, co-host), no
                                 contact, no linked mail, no open note. Otherwise refused, naming what refers to it.
                                 The ledger keeps the whole organisation as it was. Asks first
@@ -68,6 +80,7 @@ const { values, positionals } = parseArgs({
     'remove-external-id': { type: 'string', multiple: true },
     reason: { type: 'string' },
     file: { type: 'string' },
+    for: { type: 'string' },
     help: { type: 'boolean', short: 'h' },
   },
 });
@@ -113,26 +126,47 @@ runCli(
           console.error(`No organisation ${target}: nothing was stored.`);
           return 1;
         }
-        const size = imageSize(readFileSync(values.file));
-        const { path } = storeOrganisationLogo(org._id, values.file);
-        const ratio = size ? aspectRatio(size) : undefined;
-        await orgsRepo.updateById(
-          org._id,
-          {
-            logo: {
-              path,
-              addedAt: new Date().toISOString(),
-              ...(ratio ? { aspectRatio: ratio } : {}),
-            },
-          },
-          org.version,
-        );
+        const background = values.for;
+        if (background !== undefined && background !== 'light' && background !== 'dark')
+          return usage();
+        const bytes = readFileSync(values.file);
+        const { source, image, width, height, ink, liveText } = await prepareLogo(bytes);
+        const vector = source === 'svg' || source === 'pdf';
+        const ratio = aspectRatio({ width, height });
         printOrg(org);
-        console.log(`    logo         ${path}`);
-        if (ratio)
+        console.log(
+          `    ${source.toUpperCase()}${vector ? ', drawn to a PNG' : ''}: ${String(width)} x ${String(height)} pixels, ${ratio.toFixed(2)} : 1`,
+        );
+        console.log(
+          isRoughlySquare(ratio)
+            ? squareWarning(ratio)
+            : `On the slide: ${sizeOnSlide(ratio)}: ${fill(ratio)}.`,
+        );
+        if (liveText)
           console.log(
-            isRoughlySquare(ratio) ? squareWarning(ratio) : `On the slide: ${sizeOnSlide(ratio)}.`,
+            "Its lettering is text, not outlines: drawn with this Mac's fonts, it may not be the brand's.",
           );
+        console.log(proposeBackground(ink ?? {}).why);
+        if (!background) {
+          console.log(
+            'Nothing was stored. Say which background it is for: the same command with --for light, or --for dark.',
+          );
+          return 1;
+        }
+        const root = process.cwd();
+        const patch = storeLogoVersion(
+          org._id,
+          background,
+          {
+            file: saveIncomingLogo(image, source === 'jpeg' ? 'jpg' : 'png', { root }),
+            ...(vector ? { original: saveIncomingLogo(bytes, source, { root }) } : {}),
+            width,
+            height,
+          },
+          { root, now: new Date() },
+        );
+        await orgsRepo.updateById(org._id, patch, org.version);
+        console.log(`    for ${background} backgrounds: ${logoFor(patch, background)?.path ?? ''}`);
         return 0;
       }
       case 'organisation-remove': {
@@ -248,7 +282,11 @@ runCli(
     }
   },
   (err) => {
-    if (err instanceof EventAdminError || err instanceof MaterialError) {
+    if (
+      err instanceof EventAdminError ||
+      err instanceof MaterialError ||
+      err instanceof LogoImageError
+    ) {
       console.error(err.message);
       return 1;
     }

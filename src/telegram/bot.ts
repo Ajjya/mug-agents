@@ -44,7 +44,7 @@ export const HELP = [
   'Write a note after agreeing something with a venue, a speaker or a partner: one message, any wording.',
   'Send a receipt as a photo or a file: it becomes an expense line once you confirm it.',
   'Send a speaker\'s photo with the note about them as its caption (or just "photo of ..."): it goes on their talk.',
-  'Send an organisation\'s logo with "<organisation> logo" as its caption, in the same message: it goes on the opening slide of the events they co-host.',
+  'Send an organisation\'s logo with "<organisation> logo" as its caption, in the same message, as a file (SVG, PDF, PNG or JPEG): it goes on the opening slide of the events they co-host. Send both versions, for light and for dark backgrounds, one message each.',
   'Say who gives which talk by its number: "talk 2, speakers Ana Ferreira and Bea Two".',
   'I find the event it is about, show each fact beside the words it came from, and write only what you confirm.',
   'The same notes, with the same buttons, are on the page (http://127.0.0.1:3000).',
@@ -81,6 +81,8 @@ export function encodeAction(id: string, a: Action, version: number): string {
       return `n:${id}:${v}`;
     case 'write':
       return `w:${id}:${v}`;
+    case 'save':
+      return `s:${id}:${a.background}:${v}`;
     case 'cancel':
       return `c:${id}:${v}`;
     case 'title':
@@ -122,6 +124,10 @@ export function decodeAction(
       return parts.length === 3 ? ok({ t: 'new' }) : undefined;
     case 'w':
       return parts.length === 3 ? ok({ t: 'write' }) : undefined;
+    case 's':
+      return parts.length === 4 && (parts[2] === 'light' || parts[2] === 'dark')
+        ? ok({ t: 'save', background: parts[2] })
+        : undefined;
     case 'c':
       return parts.length === 3 ? ok({ t: 'cancel' }) : undefined;
     default:

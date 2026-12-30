@@ -220,14 +220,21 @@ export function imageSize(b: Buffer): { width: number; height: number } | undefi
   return undefined;
 }
 
-/** A logo sent to the bot, waiting for its organisation and Write. Named by its bytes: the same one twice is one. */
-export function saveIncomingLogo(bytes: Buffer, opts: { root?: string } = {}): string {
+/**
+ * A logo sent to the bot, or the vector file it was drawn from, waiting for its organisation and Save. Named by its
+ * bytes: the same one twice is one.
+ */
+export function saveIncomingLogo(
+  bytes: Buffer,
+  ext: 'png' | 'jpg' | 'svg' | 'pdf',
+  opts: { root?: string } = {},
+): string {
   const root = opts.root ?? process.cwd();
   const dir = join(root, 'private', 'organisations', '_incoming');
   assertGitIgnored(dir, { cwd: root, directory: true });
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const name = createHash('sha256').update(bytes).digest('hex').slice(0, 24);
-  const abs = join(dir, `${name}.${sniffImage(bytes.subarray(0, 32)) === 'png' ? 'png' : 'jpg'}`);
+  const abs = join(dir, `${name}.${ext}`);
   writeFileSync(abs, bytes, { mode: 0o600 });
   return rel(root, abs);
 }
@@ -286,26 +293,35 @@ export function storeSpeakerPhoto(
   return storePhoto(eventId, speakerId, file, opts);
 }
 
-/** M12. An organisation's logo, for a joint event's opening slide: private/organisations/<id>/. PNG or JPEG. */
+/**
+ * M12. An organisation's logo, for a joint event's opening slide: private/organisations/<id>/. PNG or JPEG, named for the
+ * background it is for. `original`: the vector file it was drawn from, kept beside it.
+ */
 export function storeOrganisationLogo(
   organisationId: string,
+  background: 'light' | 'dark',
   file: string,
-  opts: StoreOptions = {},
-): StoredFile {
+  opts: StoreOptions & { original?: string } = {},
+): StoredFile & { original?: string } {
   const abs = mustBeLocalFile(file);
   const kind = sniffImage(readHead(abs));
   if (kind !== 'png' && kind !== 'jpeg')
     throw new MaterialError(
-      `${file} is not a PNG or a JPEG, by its contents (an SVG or a PDF cannot be placed on a slide). Nothing was stored.`,
+      `${file} is not a PNG or a JPEG, by its contents (an SVG or a PDF is drawn to a PNG first). Nothing was stored.`,
     );
   const root = opts.root ?? process.cwd();
   const dir = join(root, 'private', 'organisations', organisationId);
   assertGitIgnored(dir, { cwd: root, directory: true });
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const stamp = (opts.now ?? new Date()).toISOString().replace(/[:.]/g, '-');
-  const dest = join(dir, `logo-${stamp}.${kind === 'png' ? 'png' : 'jpg'}`);
+  const base = join(dir, `logo-for-${background}-${stamp}`);
+  const dest = `${base}.${kind === 'png' ? 'png' : 'jpg'}`;
+  const from = opts.original === undefined ? undefined : mustBeLocalFile(opts.original);
   copyFileSync(abs, dest);
-  return { path: rel(root, dest) };
+  if (!from) return { path: rel(root, dest) };
+  const original = `${base}-original${extname(from).toLowerCase()}`;
+  copyFileSync(from, original);
+  return { path: rel(root, dest), original: rel(root, original) };
 }
 
 /** §5.6. Any non-empty file: PDF, PowerPoint, Keynote. Extracting an image from it is a later milestone's job. */

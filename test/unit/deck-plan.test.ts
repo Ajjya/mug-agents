@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { logoFor } from '../../src/domain/organisation-logo.js';
 import { deckPlan, kitDay, kitTime, roleAndCompany } from '../../src/deck/deck-plan.js';
 import { folderName, folderPrefix } from '../../src/deck/deck.service.js';
 import { readiness, renderReadiness } from '../../src/events/readiness.js';
@@ -198,12 +199,30 @@ describe('M12: what a slide lacks', () => {
     const two: RecordContext = {
       ...deckContext({}),
       coHosts: [
-        { ...HOST, logo },
-        { ...HOST, _id: ANA, logo },
+        { ...HOST, logoForLight: logo },
+        { ...HOST, _id: ANA, logoForLight: logo },
       ],
     };
     expect(deckPlan(two).opening).not.toHaveProperty('logo');
     expect(short(slide(two, 'opening').standIns)).toEqual(['one co-host logo']);
+  });
+  it('the opening takes the logo for light backgrounds, and is blocked when only the other is stored', () => {
+    const at = '2027-01-01T00:00:00.000Z';
+    const light = { path: 'private/light.png', addedAt: at };
+    const dark = { path: 'private/dark.png', addedAt: at };
+    const both = {
+      ...deckContext({}),
+      coHosts: [{ ...HOST, logoForLight: light, logoForDark: dark }],
+    };
+    expect(deckPlan(both).opening.logo).toBe(light.path);
+    expect(slide(both, 'opening').standIns).toEqual([]);
+    const only = { ...deckContext({}), coHosts: [{ ...HOST, logoForDark: dark }] };
+    expect(deckPlan(only).opening).not.toHaveProperty('logo');
+    const [ask] = slide(only, 'opening').standIns;
+    expect(ask?.short).toBe("the co-host's logo for light backgrounds");
+    expect(ask?.what).toContain('only the one for dark backgrounds is stored');
+    // On a dark panel the choice flips.
+    expect(logoFor(only.coHosts[0] ?? HOST, 'dark')).toEqual(dark);
   });
   it("readiness has a part per slide, blocked while the kit's text shows", () => {
     const complete = readiness(deckContext({}), NOW).find((r) => r.consumer === 'Event deck');

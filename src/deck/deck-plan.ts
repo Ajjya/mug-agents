@@ -1,4 +1,5 @@
 import type { EventSpeaker } from '../domain/event.schema.js';
+import { logoFor, OPENING_PANEL, otherBackground } from '../domain/organisation-logo.js';
 import { utcToLocal, weekdayName } from '../events/local-time.js';
 import { numberedTalks } from '../events/talk-order.js';
 import type { Precondition } from '../events/readiness.js';
@@ -152,20 +153,24 @@ export function deckPlan(ctx: RecordContext): DeckPlan {
       owner: 'you',
       how: `npm run event -- venue ${id} --address "..."`,
     });
-  const logo = ctx.coHosts.length === 1 ? ctx.coHosts[0]?.logo?.path : undefined;
+  const host = ctx.coHosts.length === 1 ? ctx.coHosts[0] : undefined;
+  const logo = host && logoFor(host, OPENING_PANEL)?.path;
   if (ctx.coHosts.length > 1)
     own.push({
       short: 'one co-host logo',
       what: `one co-host logo: the kit has a place for one, and the event has ${String(ctx.coHosts.length)} co-hosts (${ctx.coHosts.map((o) => o.name).join(', ')})`,
       owner: 'you',
     });
-  else if (joint && !logo)
+  else if (host && !logo) {
+    // Only the other version stored: said, and never used here or made into this one.
+    const only = logoFor(host, otherBackground(OPENING_PANEL));
     own.push({
-      short: "the co-host's logo",
-      what: `the logo of ${ctx.coHosts[0]?.name ?? '?'}: the kit's stand-in, a second MongoDB logo, shows until then`,
+      short: only ? `the co-host's logo for ${OPENING_PANEL} backgrounds` : "the co-host's logo",
+      what: `the logo of ${host.name} for ${OPENING_PANEL} backgrounds${only ? ` (only the one for ${otherBackground(OPENING_PANEL)} backgrounds is stored)` : ''}: the kit's stand-in, a second MongoDB logo, shows until then`,
       owner: 'you',
-      how: `send it to the bot as a file, with the caption "${ctx.coHosts[0]?.name ?? '?'} logo"`,
+      how: `send it to the bot as a file, with the caption "${host.name} logo"`,
     });
+  }
 
   const opening: PlannedOpening = {
     joint,
