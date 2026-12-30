@@ -78,8 +78,10 @@ macOS (AppKit, and the receipts' PDFKit) in a sandbox with no network and none o
 entities or a reference out of the file is refused, and so is an EPS. A logo has **two versions**, for light and for dark
 backgrounds: send each in its own message. Add "for light background" or "for
 dark background" to the caption (or "on dark", or "для тёмного фона"): it is saved with no question unless the picture's
-own luminance says the other. A bare "dark" is read as the background, and one tap corrects it. A slide takes
-the version for its own panel; when only the other is stored it is blocked, and one is never made from the other.
+own luminance says the other. A bare "dark" is read as the background, and one tap corrects it. The
+co-host's place on the joint opening takes the version for dark backgrounds, always; which place takes which is one table,
+`LOGO_SLOTS` in `src/domain/organisation-logo.ts`. When only the other version is stored the slide is blocked and says which
+is missing, and one is never made from the other.
 
 Set up once: the kit at `private/deck/kit.pptx` (its SHA-256 is checked on every run), LibreOffice, and
 

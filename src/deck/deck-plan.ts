@@ -1,5 +1,5 @@
 import type { EventSpeaker } from '../domain/event.schema.js';
-import { logoFor, OPENING_PANEL, otherBackground } from '../domain/organisation-logo.js';
+import { LOGO_SLOTS, logoFor, otherBackground } from '../domain/organisation-logo.js';
 import { utcToLocal, weekdayName } from '../events/local-time.js';
 import { numberedTalks } from '../events/talk-order.js';
 import type { Precondition } from '../events/readiness.js';
@@ -157,7 +157,8 @@ export function deckPlan(ctx: RecordContext): DeckPlan {
       how: `npm run event -- venue ${id} --address "..."`,
     });
   const host = ctx.coHosts.length === 1 ? ctx.coHosts[0] : undefined;
-  const logo = host && logoFor(host, OPENING_PANEL)?.path;
+  const slot = LOGO_SLOTS.jointOpening;
+  const logo = host && logoFor(host, slot)?.path;
   if (ctx.coHosts.length > 1)
     own.push({
       short: 'one co-host logo',
@@ -166,12 +167,12 @@ export function deckPlan(ctx: RecordContext): DeckPlan {
     });
   else if (host && !logo) {
     // Only the other version stored: said, and never used here or made into this one.
-    const only = logoFor(host, otherBackground(OPENING_PANEL));
+    const only = logoFor(host, otherBackground(slot));
     own.push({
-      short: only ? `the co-host's logo for ${OPENING_PANEL} backgrounds` : "the co-host's logo",
-      what: `the logo of ${host.name} for ${OPENING_PANEL} backgrounds${only ? ` (only the one for ${otherBackground(OPENING_PANEL)} backgrounds is stored)` : ''}: the kit's stand-in, a second MongoDB logo, shows until then`,
+      short: only ? `the co-host's logo for ${slot} backgrounds` : "the co-host's logo",
+      what: `the logo of ${host.name} for ${slot} backgrounds${only ? ` (only the one for ${otherBackground(slot)} backgrounds is stored)` : ''}: the kit's stand-in, a second MongoDB logo, shows until then`,
       owner: 'you',
-      how: `send it to the bot as a file, with the caption "${host.name} logo for ${OPENING_PANEL} background"`,
+      how: `send it to the bot as a file, with the caption "${host.name} logo for ${slot} background"`,
     });
   }
 

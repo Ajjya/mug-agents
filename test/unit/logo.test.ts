@@ -219,6 +219,10 @@ describe('a logo sent to the bot', () => {
     expect(readFileSync(join(s.root, logo?.path ?? '')).equals(drawn)).toBe(true);
     expect(logo?.original).toMatch(/logo-for-light-.*-original\.svg$/);
     expect(readFileSync(join(s.root, logo?.original ?? '')).equals(SVG)).toBe(true);
+    // The opening takes the other version, always.
+    expect((await last(s)).view.text).toContain(
+      'takes the one for dark backgrounds, which is not stored: it stays blocked',
+    );
   });
 
   it('both versions: two fields, each asked once, neither touching the other', async () => {
@@ -229,7 +233,7 @@ describe('a logo sent to the bot', () => {
     let o = await org(s, SPROCKET);
     expect(o?.logoForDark).toBeDefined();
     expect(o?.logoForLight).toBeUndefined();
-    expect((await last(s)).view.text).toContain('which is not stored: it stays blocked');
+    expect((await last(s)).view.text).toContain('No slide needs it now'); // the opening takes this one
     // The answer decides, not the measure.
     s.clock.now = new Date(s.clock.now.getTime() + 60_000);
     await send(s, 3, `${SPROCKET} logo`, SVG, true);

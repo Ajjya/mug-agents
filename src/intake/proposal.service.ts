@@ -2,7 +2,7 @@ import { resolve } from 'node:path';
 import type { Event } from '../domain/event.schema.js';
 import {
   correctionOf,
-  OPENING_PANEL,
+  LOGO_SLOTS,
   otherBackground as other,
   storedVersions,
   type Background,
@@ -497,8 +497,12 @@ export class ProposalService {
   }
 
   /** Puts it on the organisation, as the version for `l.background`. */
-  private async saveLogo(p: Proposal, l: LogoPayload, surface: Surface): Promise<ActOutcome> {
-    const b = l.background ?? OPENING_PANEL;
+  private async saveLogo(
+    p: Proposal,
+    l: LogoPayload & { background: Background },
+    surface: Surface,
+  ): Promise<ActOutcome> {
+    const b = l.background;
     const was = p.payload as LogoPayload;
     // Already written: this corrects it, so what was saved comes off in the same write.
     const wrong =
@@ -620,8 +624,9 @@ export class ProposalService {
         ]
       : [];
     const said = reconcile(l);
-    if (p.state === 'written') {
-      const b = l.background ?? OPENING_PANEL;
+    if (p.state === 'written' && l.background) {
+      const b = l.background;
+      const slot = LOGO_SLOTS.jointOpening;
       const lacking = l.stored?.[other(b)] === undefined;
       const replaced = l.stored?.[b];
       const correct = correctionOf(l);
@@ -629,10 +634,10 @@ export class ProposalService {
         [
           [
             `Saved as the logo of ${whose} for ${b} backgrounds${this.where(p, 'written')}. It is theirs, not one event's: every event they co-host uses it, from the next time its deck is built.`,
-            b === OPENING_PANEL
+            b === slot
               ? `On the opening slide it is ${sizeOnSlide(ratio)}: ${fill(ratio)}.`
-              : `The opening slide takes the one for ${OPENING_PANEL} backgrounds${lacking ? ', which is not stored: it stays blocked until you send it' : ''}.`,
-            ...(lacking && b === OPENING_PANEL
+              : `The opening slide takes the one for ${slot} backgrounds${lacking ? ', which is not stored: it stays blocked until you send it' : ''}.`,
+            ...(lacking && b === slot
               ? [
                   `The one for ${other(b)} backgrounds is not stored. No slide needs it now; it is never made from this one.`,
                 ]

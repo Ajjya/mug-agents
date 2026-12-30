@@ -120,9 +120,11 @@ A bare word or a file name that was enough is said in the reply, with one button
 to the other version and what it had replaced is put back. It is refused if a later one was saved there since. A square logo
 is never saved without its own question.
 
-A slide takes the version for the panel its place is on
-(`src/domain/organisation-logo.ts`); the opening's counts as light, as the kit's own dark-ink logo there does. Only the
-other one stored: the slide is blocked on the missing one, by name. **No version is ever derived from the other.**
+Which place takes which version is a table, `LOGO_SLOTS` in `src/domain/organisation-logo.ts`, and a new place is a new
+row. It has one: the co-host's logo on the joint opening takes the version for **dark** backgrounds, always. It was decided by
+eye (2026-12-30) and nothing measures the background: the kit is fixed, and one with another SHA-256 stops the build, which is
+when the places are looked at again. Only the other one stored: the slide is blocked on the missing one, by name. **No
+version is ever derived from the other.**
 
 ## 6. Blocked
 
