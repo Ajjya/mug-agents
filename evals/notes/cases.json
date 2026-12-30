@@ -1,0 +1,482 @@
+[
+  {
+    "field": "event_date",
+    "typed": "23 Feb",
+    "reads": "2027-02-23",
+    "note": "Next meetup is on 23 Feb, all agreed"
+  },
+  {
+    "field": "event_date",
+    "typed": "Feb 23rd",
+    "reads": "2027-02-23",
+    "note": "Next meetup is on Feb 23rd, all agreed"
+  },
+  {
+    "field": "event_date",
+    "typed": "23Feb",
+    "reads": "2027-02-23",
+    "note": "Next meetup is on 23Feb, all agreed"
+  },
+  {
+    "field": "event_date",
+    "typed": "23feb2027",
+    "reads": "2027-02-23",
+    "note": "Next meetup is on 23feb2027, all agreed"
+  },
+  {
+    "field": "event_date",
+    "typed": "23 Feb 27",
+    "reads": "2027-02-23",
+    "note": "Next meetup is on 23 Feb 27, all agreed"
+  },
+  {
+    "field": "event_date",
+    "typed": "23 Feb '27",
+    "reads": "2027-02-23",
+    "note": "Next meetup is on 23 Feb '27, all agreed"
+  },
+  {
+    "field": "event_date",
+    "typed": "23 fev",
+    "reads": "2027-02-23",
+    "note": "Next meetup is on 23 fev, all agreed"
+  },
+  {
+    "field": "event_date",
+    "typed": "23 de fevereiro",
+    "reads": "2027-02-23",
+    "note": "Next meetup is on 23 de fevereiro, all agreed"
+  },
+  {
+    "field": "event_date",
+    "typed": "23/02",
+    "reads": "2027-02-23",
+    "note": "Next meetup is on 23/02, all agreed"
+  },
+  {
+    "field": "event_date",
+    "typed": "23-02",
+    "reads": "2027-02-23",
+    "note": "Next meetup is on 23-02, all agreed"
+  },
+  {
+    "field": "event_date",
+    "typed": "23.02.2027",
+    "reads": "2027-02-23",
+    "note": "Next meetup is on 23.02.2027, all agreed"
+  },
+  {
+    "field": "event_date",
+    "typed": "2027-02-23",
+    "reads": "2027-02-23",
+    "note": "Next meetup is on 2027-02-23, all agreed"
+  },
+  {
+    "field": "event_date",
+    "typed": "2027/02/23",
+    "reads": "2027-02-23",
+    "note": "Next meetup is on 2027/02/23, all agreed"
+  },
+  {
+    "field": "event_date",
+    "typed": "20270223",
+    "reads": "2027-02-23",
+    "note": "Next meetup is on 20270223, all agreed"
+  },
+  {
+    "field": "event_date",
+    "typed": "Tue, 23.02",
+    "reads": "2027-02-23",
+    "note": "Next meetup is on Tue, 23.02, all agreed"
+  },
+  {
+    "field": "event_date",
+    "typed": "Tuesday, 23.02",
+    "reads": "2027-02-23",
+    "note": "Next meetup is on Tuesday, 23.02, all agreed"
+  },
+  {
+    "field": "event_date",
+    "typed": "Tue 23 Feb",
+    "reads": "2027-02-23",
+    "note": "Next meetup is on Tue 23 Feb, all agreed"
+  },
+  {
+    "field": "event_date",
+    "typed": "Tuesday 23 Feb",
+    "reads": "2027-02-23",
+    "note": "Next meetup is on Tuesday 23 Feb, all agreed"
+  },
+  {
+    "field": "event_date",
+    "typed": "23 Febuary",
+    "reads": "2027-02-23",
+    "note": "Next meetup is on 23 Febuary, all agreed"
+  },
+  {
+    "field": "event_date",
+    "typed": "tomorrow",
+    "reads": "2026-12-31",
+    "note": "Next meetup is on tomorrow, all agreed"
+  },
+  {
+    "field": "event_date",
+    "typed": "this Tue",
+    "reads": "2027-01-05",
+    "note": "Next meetup is on this Tue, all agreed"
+  },
+  {
+    "field": "event_date",
+    "typed": "this Tuesday",
+    "reads": "2027-01-05",
+    "note": "Next meetup is on this Tuesday, all agreed"
+  },
+  {
+    "field": "event_date",
+    "typed": "in two weeks",
+    "reads": "2027-01-13",
+    "note": "Next meetup is on in two weeks, all agreed"
+  },
+  {
+    "field": "event_date",
+    "typed": "in 10 days",
+    "reads": "2027-01-09",
+    "note": "Next meetup is on in 10 days, all agreed"
+  },
+  {
+    "field": "event_date",
+    "typed": "in a week",
+    "reads": "2027-01-06",
+    "note": "Next meetup is on in a week, all agreed"
+  },
+  {
+    "field": "event_date",
+    "typed": "Tue",
+    "asks": ["2027-01-05", "2027-01-12"],
+    "note": "Next meetup is on Tue, all agreed"
+  },
+  {
+    "field": "event_date",
+    "typed": "Tuesday",
+    "asks": ["2027-01-05", "2027-01-12"],
+    "note": "Next meetup is on Tuesday, all agreed"
+  },
+  {
+    "field": "event_date",
+    "typed": "next Tue",
+    "asks": ["2027-01-05", "2027-01-12"],
+    "note": "Next meetup is on next Tue, all agreed"
+  },
+  {
+    "field": "event_date",
+    "typed": "next Tuesday",
+    "asks": ["2027-01-05", "2027-01-12"],
+    "note": "Next meetup is on next Tuesday, all agreed"
+  },
+  {
+    "field": "event_date",
+    "typed": "the 23rd",
+    "asks": ["2027-01-23", "2027-02-23"],
+    "note": "Next meetup is on the 23rd, all agreed"
+  },
+  {
+    "field": "event_date",
+    "typed": "Tue 23",
+    "asks": ["2027-02-23", "2027-03-23"],
+    "note": "Next meetup is on Tue 23, all agreed"
+  },
+  {
+    "field": "event_date",
+    "typed": "Tuesday 23",
+    "asks": ["2027-02-23", "2027-03-23"],
+    "note": "Next meetup is on Tuesday 23, all agreed"
+  },
+  {
+    "field": "event_date",
+    "typed": "03/04",
+    "asks": ["2027-04-03", "2027-03-04"],
+    "note": "Next meetup is on 03/04, all agreed"
+  },
+  {
+    "field": "event_date",
+    "typed": "Monday 23 Feb",
+    "refused": true,
+    "note": "Next meetup is on Monday 23 Feb, all agreed"
+  },
+  {
+    "field": "event_date",
+    "typed": "30 Feb",
+    "refused": true,
+    "note": "Next meetup is on 30 Feb, all agreed"
+  },
+  {
+    "field": "event_date",
+    "typed": "next week",
+    "refused": true,
+    "note": "Next meetup is on next week, all agreed"
+  },
+  {
+    "field": "start_time",
+    "typed": "18:00",
+    "reads": "18:00",
+    "note": "Event will start at 18:00"
+  },
+  {
+    "field": "start_time",
+    "typed": "18-00",
+    "reads": "18:00",
+    "note": "Event will start at 18-00"
+  },
+  {
+    "field": "start_time",
+    "typed": "18.00",
+    "reads": "18:00",
+    "note": "Event will start at 18.00"
+  },
+  { "field": "start_time", "typed": "18h", "reads": "18:00", "note": "Event will start at 18h" },
+  {
+    "field": "start_time",
+    "typed": "18h00",
+    "reads": "18:00",
+    "note": "Event will start at 18h00"
+  },
+  { "field": "start_time", "typed": "1800", "reads": "18:00", "note": "Event will start at 1800" },
+  { "field": "start_time", "typed": "18", "reads": "18:00", "note": "Event will start at 18" },
+  { "field": "start_time", "typed": "6pm", "reads": "18:00", "note": "Event will start at 6pm" },
+  { "field": "start_time", "typed": "6 pm", "reads": "18:00", "note": "Event will start at 6 pm" },
+  {
+    "field": "start_time",
+    "typed": "18-20",
+    "reads": "18:20",
+    "note": "Event will start at 18-20"
+  },
+  { "field": "start_time", "typed": "noon", "reads": "12:00", "note": "Event will start at noon" },
+  {
+    "field": "start_time",
+    "typed": "6:30",
+    "asks": ["18:30", "06:30"],
+    "note": "Event will start at 6:30"
+  },
+  {
+    "field": "start_time",
+    "typed": "7",
+    "asks": ["19:00", "07:00"],
+    "note": "Event will start at 7"
+  },
+  {
+    "field": "start_time",
+    "typed": "half past six",
+    "asks": ["18:30", "06:30"],
+    "note": "Event will start at half past six"
+  },
+  { "field": "start_time", "typed": "25:00", "refused": true, "note": "Event will start at 25:00" },
+  {
+    "field": "start_time",
+    "typed": "18-20",
+    "reads": "18:00 to 20:00",
+    "note": "Meetup in Lisbon, 18-20"
+  },
+  {
+    "field": "start_time",
+    "typed": "18h-20h",
+    "reads": "18:00 to 20:00",
+    "note": "Meetup in Lisbon, 18h-20h"
+  },
+  {
+    "field": "start_time",
+    "typed": "18:00-20:30",
+    "reads": "18:00 to 20:30",
+    "note": "Meetup in Lisbon, 18:00-20:30"
+  },
+  {
+    "field": "start_time",
+    "typed": "6-8pm",
+    "reads": "18:00 to 20:00",
+    "note": "Meetup in Lisbon, 6-8pm"
+  },
+  {
+    "field": "start_time",
+    "typed": "6-8",
+    "asks": ["18:00 to 20:00", "06:00 to 08:00"],
+    "note": "Meetup in Lisbon, 6-8"
+  },
+  {
+    "field": "start_time",
+    "typed": "18-20",
+    "reads": "18:00 to 20:00",
+    "note": "Meetup from 18-20"
+  },
+  {
+    "field": "start_time",
+    "typed": "18 to 20",
+    "reads": "18:00 to 20:00",
+    "note": "Meetup from 18 to 20"
+  },
+  {
+    "field": "start_time",
+    "typed": "18-20",
+    "asks": ["18:00 to 20:00", "18:20"],
+    "note": "The meetup starts on Tuesday, 18-20"
+  },
+  { "field": "end_time", "typed": "20h", "reads": "20:00", "note": "We have the room until 20h" },
+  { "field": "end_time", "typed": "20", "reads": "20:00", "note": "We have the room until 20" },
+  { "field": "end_time", "typed": "8pm", "reads": "20:00", "note": "We have the room until 8pm" },
+  {
+    "field": "capacity",
+    "typed": "50 people",
+    "reads": "50",
+    "note": "The venue has room for 50 people"
+  },
+  {
+    "field": "capacity",
+    "typed": "up to 60 people",
+    "reads": "60",
+    "note": "The venue has room for up to 60 people"
+  },
+  {
+    "field": "capacity",
+    "typed": "fifty people",
+    "reads": "50",
+    "note": "The venue has room for fifty people"
+  },
+  {
+    "field": "capacity",
+    "typed": "a hundred people",
+    "reads": "100",
+    "note": "The venue has room for a hundred people"
+  },
+  {
+    "field": "capacity",
+    "typed": "50 people in one room",
+    "reads": "50",
+    "note": "The venue has room for 50 people in one room"
+  },
+  {
+    "field": "capacity",
+    "typed": "40-50 people",
+    "asks": ["50", "40"],
+    "note": "The venue has room for 40-50 people"
+  },
+  {
+    "field": "capacity",
+    "typed": "50/60 people",
+    "asks": ["60", "50"],
+    "note": "The venue has room for 50/60 people"
+  },
+  {
+    "field": "capacity",
+    "typed": "between 40 and 50 people",
+    "asks": ["50", "40"],
+    "note": "The venue has room for between 40 and 50 people"
+  },
+  {
+    "field": "capacity",
+    "typed": "1,000 people",
+    "asks": ["1000?"],
+    "note": "The venue has room for 1,000 people"
+  },
+  {
+    "field": "capacity",
+    "typed": "1.000 people",
+    "asks": ["1000?"],
+    "note": "The venue has room for 1.000 people"
+  },
+  {
+    "field": "capacity",
+    "typed": "500 people",
+    "asks": ["500?"],
+    "note": "The venue has room for 500 people"
+  },
+  {
+    "field": "capacity",
+    "typed": "2 rooms of 30",
+    "refused": true,
+    "note": "The venue has room for 2 rooms of 30"
+  },
+  {
+    "field": "talk_duration",
+    "typed": "30 min",
+    "reads": "30",
+    "note": "Ana Two will talk for 30 min"
+  },
+  { "field": "talk_duration", "typed": "30'", "reads": "30", "note": "Ana Two will talk for 30'" },
+  {
+    "field": "talk_duration",
+    "typed": "half an hour",
+    "reads": "30",
+    "note": "Ana Two will talk for half an hour"
+  },
+  {
+    "field": "talk_duration",
+    "typed": "about 30 min",
+    "reads": "30",
+    "note": "Ana Two will talk for about 30 min"
+  },
+  {
+    "field": "talk_duration",
+    "typed": "30 minutes",
+    "reads": "30",
+    "note": "Ana Two will talk for 30 minutes"
+  },
+  {
+    "field": "talk_duration",
+    "typed": "1h30",
+    "reads": "90",
+    "note": "Ana Two will talk for 1h30"
+  },
+  {
+    "field": "talk_duration",
+    "typed": "1:30",
+    "reads": "90",
+    "note": "Ana Two will talk for 1:30"
+  },
+  {
+    "field": "talk_duration",
+    "typed": "1 h 30 min",
+    "reads": "90",
+    "note": "Ana Two will talk for 1 h 30 min"
+  },
+  {
+    "field": "talk_duration",
+    "typed": "an hour",
+    "reads": "60",
+    "note": "Ana Two will talk for an hour"
+  },
+  {
+    "field": "talk_duration",
+    "typed": "45 min.",
+    "reads": "45",
+    "note": "Ana Two will talk for 45 min."
+  },
+  {
+    "field": "talk_duration",
+    "typed": "30-45 min",
+    "asks": ["30", "45"],
+    "note": "Ana Two will talk for 30-45 min"
+  },
+  {
+    "field": "talk_duration",
+    "typed": "20+10 min",
+    "asks": ["20", "30"],
+    "note": "Ana Two will talk for 20+10 min"
+  },
+  {
+    "field": "talk_duration",
+    "typed": "20 min + 10 Q&A",
+    "asks": ["20", "30"],
+    "note": "Ana Two will talk for 20 min + 10 Q&A"
+  },
+  { "field": "money", "typed": "12", "reads": "12.00" },
+  { "field": "money", "typed": "12€", "reads": "12.00" },
+  { "field": "money", "typed": "€12", "reads": "12.00" },
+  { "field": "money", "typed": "12 EUR", "reads": "12.00" },
+  { "field": "money", "typed": "12 euros", "reads": "12.00" },
+  { "field": "money", "typed": "12,00", "reads": "12.00" },
+  { "field": "money", "typed": "12,5", "reads": "12.50" },
+  { "field": "money", "typed": "12€30", "reads": "12.30" },
+  { "field": "money", "typed": "1,234.56", "reads": "1234.56" },
+  { "field": "money", "typed": "1.234,56", "reads": "1234.56" },
+  { "field": "money", "typed": "1,234", "refused": true },
+  { "field": "money", "typed": "1.234", "refused": true },
+  { "field": "money", "typed": "~12", "refused": true }
+]

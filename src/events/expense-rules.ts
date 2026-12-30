@@ -70,6 +70,28 @@ export function printedToCents(printed: string): number | undefined {
   return whole * 100 + Number(m[2]);
 }
 
+/**
+ * An amount as the organiser TYPES it: "12", "12€", "€12", "12,5", "12€30", "1,234.56", besides every printed form.
+ * "1,234" alone is not taken: it is twelve hundred to some and a slip for 1,23 to others. A receipt's own print goes
+ * through `printedToCents`, which stays strict.
+ */
+export function typedToCents(typed: string): number | undefined {
+  const printed = printedToCents(typed);
+  if (printed !== undefined) return printed;
+  const s = typed
+    .trim()
+    .replace(/^(\d+)\s?€\s?(\d{2})$/, '$1,$2')
+    .replace(/€|\b(?:eur|euros?)\b|(?<=\d)(?:eur|euros?|e)$/gi, '')
+    .trim()
+    .replace(/[.,]-+$/, '');
+  const m =
+    /^(\d+)(?:[.,](\d{1,2}))?$/.exec(s) ??
+    /^(\d{1,3}(?:,\d{3})+)\.(\d{1,2})$/.exec(s) ??
+    /^(\d{1,3}(?:[.\s]\d{3})+),(\d{1,2})$/.exec(s);
+  if (!m?.[1]) return undefined;
+  return Number(m[1].replace(/\D/g, '')) * 100 + Number((m[2] ?? '').padEnd(2, '0'));
+}
+
 export function centsToText(cents: number): string {
   const sign = cents < 0 ? '-' : '';
   const a = Math.abs(cents);

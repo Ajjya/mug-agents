@@ -25,8 +25,26 @@ in code** and shown beside it: "23 Feb" becomes 2027-02-23, "50 people" becomes 
 
 The value is not required to be a substring of the note, and that is not a loosening of the rule: the rule was never
 on the value. Do not loosen the span check to "close enough", and do not let a value be stored without its span.
-Code never guesses: a day/month in numbers ("23/02"), a bare hour from 1 to 11 ("6:30"), a range of people ("40-50")
-or a weekday that does not match the date is refused, with the reason shown.
+Code never guesses: a day/month in numbers that reads two ways ("03/04"), a bare hour from 1 to 11 ("6:30"), a range of
+people or of minutes ("40-50"), and a day that does not say which one ("next Tuesday", "the 23rd") are asked. A weekday
+that does not match the date is refused, with the reason shown.
+
+**Strict about writing, generous about reading** (30 Dec, `src/intake/note/clock.ts`). A time is read as it is typed:
+"18:00", "18-00", "18.00", "18h", "18h00", "1800", "18", "6pm", "6 pm". A bare number is a time only when the words beside
+it say so ("at", "starts", "from", "until"). "18-20" is a range, 18:00 to 20:00; "start at 18-20" is 18:20; where the note
+leaves it open ("starts on Tuesday, 18-20"), and for "6:30", the bot asks. Something found and not taken is said to be so,
+never "nothing in this note".
+
+Dates ("23Feb", "23 de fevereiro", "tomorrow"), capacities ("1,000", "fifty"), talk lengths ("1h30", "half an hour") and
+amounts typed in the expense command ("12€") are read the same way. A receipt's own print, and a range of people in
+someone else's mail, are not: those stay strict.
+
+"Tomorrow", "in two weeks" and "this Tuesday" count from the day the note was SENT (Telegram's own time, in the event time
+zone), however late it is read. "20+10 min" is asked: the talk alone, or with its questions. The record keeps one length, so
+the question time is not stored on its own. A capacity over 200 ("1,000", "500") is asked, as more likely a slip than a
+fact, unless the venue is stored as holding that many.
+
+Every format is a case in `evals/notes/cases.json`: `npm run eval:notes` gives the number, and `npm test` runs the same cases.
 
 ## Emails and phone numbers: privacy AND the field
 

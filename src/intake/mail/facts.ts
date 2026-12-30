@@ -18,12 +18,13 @@ import type { WriteSource } from '../../record/provenance.js';
 import { findBankDetails } from '../../privacy/bank-details.js';
 import { nearOrganisations, negationCue } from '../note/guards.js';
 import {
-  parseClock,
+  isUnlikelyCapacity,
   parseCount,
   parseFood,
   parseMinutes,
   PARSER_READS,
 } from '../note/note-values.js';
+import { readTime } from '../note/clock.js';
 
 /**
  * M9, pure: from what the model pointed at in a message to a FACT (a value code parsed, with who said it), and from a
@@ -142,13 +143,17 @@ export function parseFact(
   switch (field) {
     case 'startTime':
     case 'endTime': {
-      const t = parseClock(read.span);
-      if (t.ok) return fact(t.value, `${LABEL[field]}: ${t.value}`);
-      if (t.alternatives && t.alternatives.length > 0) {
-        const [first = ''] = t.alternatives;
-        return fact(first, `${LABEL[field]}: ${first}`, { alternatives: t.alternatives });
-      }
-      return refuse(t.why);
+      const role = field === 'startTime' ? 'start' : 'end';
+      const t = readTime(read.span, read.sentence, role);
+      if ('why' in t) return refuse(t.why);
+      // The start or the end of a range; a time that is not a range is itself.
+      const values = (t.ok ? [t.reading] : t.readings).map((r) =>
+        role === 'end' ? (r.end ?? r.start) : r.start,
+      );
+      const [first = ''] = values;
+      return fact(first, `${LABEL[field]}: ${first}`, {
+        ...(values.length > 1 ? { alternatives: values } : {}),
+      });
     }
     case 'capacity': {
       const n = parseCount(read.span);
@@ -402,6 +407,9 @@ export function itemOf(
     ...(fact.subjectId ? { refId: fact.subjectId } : {}),
     ...(fact.alternatives && fact.alternatives.length > 1
       ? { alternatives: fact.alternatives.map((v) => ({ value: v, display: v })) }
+      : {}),
+    ...(fact.field === 'capacity' && isUnlikelyCapacity(Number(fact.value))
+      ? { unlikely: true }
       : {}),
   };
   if (fact.field !== 'venue') return base;

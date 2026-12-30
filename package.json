@@ -49,6 +49,7 @@
     "eval:retrieval": "npm run build:scripts --silent && node --env-file-if-exists=.env dist-scripts/evals/retrieval/run.js",
     "eval:speakers": "npm run build:scripts --silent && node --env-file-if-exists=.env dist-scripts/evals/speakers/run.js",
     "eval:triage": "npm run build:scripts --silent && node --env-file-if-exists=.env dist-scripts/evals/triage/run.js",
+    "eval:notes": "npm run build:scripts --silent && node --env-file-if-exists=.env dist-scripts/evals/notes/run.js",
     "bench:crossover": "npm run build:scripts --silent && node --env-file-if-exists=.env dist-scripts/evals/retrieval/crossover.js",
     "mail": "npm run build:scripts --silent && node --env-file-if-exists=.env dist-scripts/scripts/mail.js",
     "daily": "npm run build:scripts --silent && node --env-file-if-exists=.env dist-scripts/scripts/daily.js",

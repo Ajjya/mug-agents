@@ -204,20 +204,20 @@ export function noteIntakeSchema(text: string): z.ZodType<NoteIntake> {
 }
 
 const NOTE_FIELDS = [
-  'event_date: the date of the event as written ("23 Feb", "Tuesday 23 February").',
-  'start_time: when the event starts, as written ("18:30", "6.30pm").',
-  'end_time: when it ends, as written.',
+  'event_date: the date of the event as written ("23 Feb", "Tuesday 23 February", "next Tuesday", "the 23rd", "in two weeks").',
+  'start_time: when the event starts, as written ("18:30", "6.30pm", "18-00", "18h", "1800"); a range ("18-20") is copied whole.',
+  'end_time: when it ends, as written; a range ("18-20") is copied whole here too.',
   'city: the city of the event.',
   "venue_name: the venue's name (a company or a place).",
   "venue_address: the venue's street address.",
   'venue_contact_name: the name of the person at the venue the organiser deals with.',
   'online: the words saying the event is online or virtual, if it is.',
-  'capacity: how many people fit or are expected, as written ("50 people").',
+  'capacity: how many people fit or are expected, as written ("50 people", "40-50", "fifty").',
   'co_host: the name of a partner user group or company co-hosting the event.',
   'food: the words saying whether food or drinks are provided ("pizza and drinks on them", "no food").',
   'speaker_name: the full name of the speaker the note is about, as written.',
   'speaker_confirmed: the words saying that speaker agreed or confirmed ("Nuno confirmed", "agreed to speak").',
-  'talk_duration: the length of that speaker\'s talk, as written ("30 min").',
+  'talk_duration: the length of that speaker\'s talk, as written ("30 min", "1h30", "half an hour", "20+10 min").',
   'talk_language: the language of that talk, as written.',
 ];
 

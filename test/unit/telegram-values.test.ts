@@ -9,7 +9,6 @@ import {
 } from '../../src/events/speaker-intake.js';
 import type { StructuredCall } from '../../src/llm/structured.js';
 import {
-  parseClock,
   parseCount,
   parseFood,
   parseMinutes,
@@ -51,17 +50,6 @@ describe('a span becomes a value in code, and nothing is guessed', () => {
     if (!wrong.ok) expect(wrong.why).toContain('Tuesday');
     expect(parseNoteDay('next week', WRITTEN).ok).toBe(false);
     expect(parseNoteDay('30 Feb', WRITTEN).ok).toBe(false);
-  });
-
-  it('a time: 24-hour or with am/pm; a bare hour from 1 to 11 offers both readings, evening first', () => {
-    expect(parseClock('18:30')).toEqual({ ok: true, value: '18:30' });
-    expect(parseClock('18h30')).toEqual({ ok: true, value: '18:30' });
-    expect(parseClock('6.30pm')).toEqual({ ok: true, value: '18:30' });
-    expect(parseClock('6pm')).toEqual({ ok: true, value: '18:00' });
-    expect(parseClock('09:00')).toEqual({ ok: true, value: '09:00' });
-    expect(parseClock('12am')).toEqual({ ok: true, value: '00:00' });
-    expect(parseClock('6:30')).toMatchObject({ ok: false, alternatives: ['18:30', '06:30'] });
-    expect(parseClock('25:00').ok).toBe(false);
   });
 
   it('counts, minutes and food', () => {

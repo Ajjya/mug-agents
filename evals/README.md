@@ -49,3 +49,16 @@ that.
   Ollama Cloud currently ignores `format`, so all models run prompt-only.
 - Latency is per provider call (queueing for a concurrency slot is excluded). A p95 equal to the
   timeout (`LLM_TIMEOUT_MS`) means calls hit the limit.
+
+# How typed notes are read
+
+`evals/notes/cases.json`: the ways a date, a time, a capacity, a talk length and an amount are typed, each with what is
+expected: `reads` a value, `asks` (with the readings offered), or `refused`. Notes are written on a fixed day.
+
+```bash
+npm run eval:notes                      # the code, given the words: instant, no model. Also part of npm test
+npm run eval:notes -- --model --report  # the app's own model reads each note first; spends credits
+```
+
+A new format goes in as a case first. The cases were written along with the code, so a full score is the baseline a later
+change is held to, not an estimate of how often a new note is read right.

@@ -97,6 +97,16 @@ export function questionsFor(fields: readonly ProposedField[], offset = 0): Ques
           },
         ],
       });
+    if (f.unlikely)
+      qs.push({
+        kind: 'unlikely',
+        field: i,
+        prompt: `"${f.span}" -> ${f.display}? That is far more than a meetup usually holds. Is it right?`,
+        options: [
+          { label: `Yes, ${f.value}`, value: 'yes' },
+          { label: 'No, leave it out', value: 'no' },
+        ],
+      });
     if (f.alternatives && f.alternatives.length > 1) {
       const [first, ...rest] = f.alternatives;
       qs.push({
@@ -163,6 +173,46 @@ export function answer(
           : g,
       );
       return { fields: [...outF, ...gone], questions: outQ };
+    }
+  }
+  if (q.kind === 'unlikely') {
+    const right = value === 'yes';
+    const f = fields[q.field];
+    return {
+      fields: fields.map((g, j) =>
+        j !== q.field
+          ? g
+          : right
+            ? { ...g, confirmed: true }
+            : { ...g, dropped: true, confirmed: false },
+      ),
+      questions: outQ,
+      ...(right || !f
+        ? {}
+        : { note: `"${f.span}" not taken as the capacity. Send the right number as a new note.` }),
+    };
+  }
+  if (q.kind === 'choice') {
+    const f = fields[q.field];
+    const alt = f?.alternatives?.find((a) => a.value === value);
+    if (f?.key === 'startTime' && alt) {
+      // A reading that is a range is two facts: the end time is confirmed with the start.
+      const end: ProposedField[] = alt.end
+        ? [
+            {
+              key: 'endTime',
+              span: f.span,
+              value: alt.end.value,
+              display: `end time: ${alt.end.value}`,
+              confirmed: true,
+              ...(alt.end.replaces ? { replaces: alt.end.replaces } : {}),
+            },
+          ]
+        : [];
+      const outF = fields.map((g, j) =>
+        j === q.field ? { ...g, value, confirmed: true, display: `start time: ${value}` } : g,
+      );
+      return { fields: [...outF, ...end], questions: outQ };
     }
   }
   const outF = fields.map((f, j) => {

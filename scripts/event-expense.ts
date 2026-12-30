@@ -25,7 +25,7 @@ import {
   centsToText,
   expenseTotals,
   parsePrintedDate,
-  printedToCents,
+  typedToCents,
   type DateOrder,
 } from '../src/events/expense-rules.js';
 import { checkForm, readExpenseForm, renderExpenseForm } from '../src/events/expense-form.js';
@@ -208,8 +208,13 @@ function isoDate(v: string, flag: string): string {
 }
 
 function cents(v: string, flag: string): number {
-  const c = printedToCents(v);
-  if (c === undefined || c <= 0) throw new ExpenseUsageError(`${flag} "${v}" is not an amount`);
+  const c = typedToCents(v);
+  if (c === undefined && /^\D*\d{1,3}[.,]\d{3}\D*$/.test(v))
+    throw new ExpenseUsageError(
+      `${flag} "${v}" can be read two ways: write ${v.replace(/\D/g, '')} for the whole number, or two decimals`,
+    );
+  if (c === undefined || c <= 0)
+    throw new ExpenseUsageError(`${flag} "${v}" is not an amount (12, 12,30 and 12€ are)`);
   return c;
 }
 

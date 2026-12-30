@@ -89,7 +89,18 @@ export const ProposedFieldSchema = z
     /** Whether this value joins the others or replaces them: from the note's own words, or the organiser's button. */
     listMode: z.enum(['join', 'replace']).optional(),
     /** A span that reads more than one way ("6:30", "03/04"): the readings, the first proposed. */
-    alternatives: z.array(z.object({ value: nonEmpty, display: nonEmpty }).strict()).optional(),
+    alternatives: z
+      .array(
+        z
+          .object({
+            value: nonEmpty,
+            display: nonEmpty,
+            /** A reading that is a range: the end time that comes with it. */
+            end: z.object({ value: nonEmpty, replaces: nonEmpty.optional() }).strict().optional(),
+          })
+          .strict(),
+      )
+      .optional(),
     /**
      * 16 Dec: the word in the value's clause that says it is not so, or replaces something ("not", "only"). Held: never
      * written until the organiser answers Added; No longer or Neither drop it.
@@ -104,6 +115,8 @@ export const ProposedFieldSchema = z
     consequences: z.array(nonEmpty).optional(),
     /** M8: the ids of `listOthers`, in the same order (co-hosts): what a Replaces takes off, each as its own line. */
     listOtherIds: z.array(entityId).optional(),
+    /** A number far from what a meetup holds: asked, as it is more likely a slip. */
+    unlikely: z.boolean().optional(),
     /** 16 Dec: stored organisations whose names are close to this new one: asked before a new one is offered. */
     nearOrgs: z
       .array(z.object({ id: entityId, name: nonEmpty, already: z.boolean().optional() }).strict())
@@ -125,6 +138,8 @@ export const QUESTION_KINDS = [
   'org_kind',
   'list_mode',
   'choice',
+  /** A value more likely a slip than a fact (a capacity of 1000): is it right? */
+  'unlikely',
 ] as const;
 export const QuestionSchema = z
   .object({

@@ -13,7 +13,7 @@ import { dayMonth } from '../../events/readiness.js';
 import { findContactDetails, verbatimIn, type NoteIntake } from '../../events/speaker-intake.js';
 import {
   normaliseDetail,
-  parseClock,
+  isUnlikelyCapacity,
   parseCount,
   parseFood,
   parseMinutes,
@@ -23,6 +23,7 @@ import {
 import { numberedTalks } from '../../events/talk-order.js';
 import { isConfirmedStatus } from '../../events/record-view.js';
 import { speakerCalled, stillUnconfirmed, talkAssignments } from './talk-speakers.js';
+import { readingText, readTime, type TimeReading } from './clock.js';
 
 /**
  * M6: a note and the model's spans -> the fields proposed for ONE event (or a new one), each shown beside the part of
@@ -98,6 +99,15 @@ export const KIND_LABEL: Record<OrganisationKind, string> = {
   user_group: 'a user group',
   sponsor: 'a sponsor',
 };
+
+/** A value that reads more than one way: the readings, for the organiser to pick from. */
+const oneOf = (
+  values: readonly number[],
+  display: (v: number, i: number) => string,
+): Pick<ProposedField, 'alternatives'> =>
+  values.length > 1
+    ? { alternatives: values.map((v, i) => ({ value: String(v), display: display(v, i) })) }
+    : {};
 
 export function buildProposal(note: string, given: NoteIntake, c: ProposalContext): Proposal {
   // M8: a name the model ALSO put in a field, in words that say it is no longer so, is a retraction only: never
@@ -199,7 +209,7 @@ export function buildProposal(note: string, given: NoteIntake, c: ProposalContex
   const dateSpan = span(x.event_date);
   const currentDay = e?.date ? utcToLocal(e.date, c.timeZone).day : undefined;
   if (dateSpan) {
-    const d = parseNoteDay(dateSpan, c.writtenOn);
+    const d = parseNoteDay(dateSpan, c.writtenOn, currentDay);
     if (d.ok) {
       if (currentDay === d.value) already(`the date, ${dayMonth(d.value)}`);
       else
@@ -237,37 +247,76 @@ export function buildProposal(note: string, given: NoteIntake, c: ProposalContex
       else notes.push(`"${dateSpan}" is a month, not a day: no date taken.`);
     } else notes.push(`Date not taken: ${d.why}.`);
   }
-  for (const [key, raw, label] of [
-    ['startTime', x.start_time, 'start time'],
-    ['endTime', x.end_time, 'end time'],
-  ] as const) {
-    const s = span(raw);
-    if (!s) continue;
-    const t = parseClock(s);
+  const startSpan = span(x.start_time);
+  const endSpan = span(x.end_time);
+  const starts = startSpan ? readTime(startSpan, note, 'start') : undefined;
+  const ends = endSpan ? readTime(endSpan, note, 'end') : undefined;
+  const time = (key: 'startTime' | 'endTime', value: string, words: string): void => {
+    const label = key === 'startTime' ? 'start time' : 'end time';
     const current = e?.[key];
-    if (t.ok) {
-      if (current === t.value) already(`${label} ${t.value}`);
-      else
-        add({
-          key,
-          span: s,
-          value: t.value,
-          display: `${label}: ${t.value}`,
-          ...(current ? { replaces: current } : {}),
-        });
-    } else if (t.alternatives && t.alternatives.length > 0) {
-      if (current !== undefined && t.alternatives.includes(current))
-        already(`${label} ${current} (one reading of "${s}")`);
-      else
-        add({
-          key,
-          span: s,
-          value: t.alternatives[0] ?? '',
-          display: `${label}: ${t.alternatives[0] ?? ''}`,
-          alternatives: t.alternatives.map((v) => ({ value: v, display: v })),
-          ...(current ? { replaces: current } : {}),
-        });
-    } else notes.push(`${label[0]?.toUpperCase() ?? ''}${label.slice(1)} not taken: ${t.why}.`);
+    if (current === value) already(`${label} ${value}`);
+    else
+      add({
+        key,
+        span: words,
+        value,
+        display: `${label}: ${value}`,
+        ...(current ? { replaces: current } : {}),
+      });
+  };
+  /** Read more than one way: asked. A reading that is a range brings its end time with it. */
+  const askTime = (
+    key: 'startTime' | 'endTime',
+    r: { words: string; readings: TimeReading[] },
+  ): void => {
+    const label = key === 'startTime' ? 'start time' : 'end time';
+    const current = e?.[key];
+    const known = r.readings.find(
+      (t) => t.start === current && (t.end === undefined || t.end === e?.endTime),
+    );
+    if (known) {
+      already(`${label} ${readingText(known)} (one reading of "${r.words}")`);
+      return;
+    }
+    add({
+      key,
+      span: r.words,
+      value: r.readings[0]?.start ?? '',
+      display: `${label}: ${r.readings[0] ? readingText(r.readings[0]) : ''}`,
+      alternatives: r.readings.map((t) => ({
+        value: t.start,
+        display: readingText(t),
+        ...(t.end && t.end !== e?.endTime
+          ? { end: { value: t.end, ...(e?.endTime ? { replaces: e.endTime } : {}) } }
+          : {}),
+      })),
+      ...(current ? { replaces: current } : {}),
+    });
+  };
+  /** The end the start's own words gave ("18-20"), or left to the answer. */
+  let endFrom: number | undefined;
+  if (starts && 'why' in starts) notes.push(`Start time not taken: ${starts.why}.`);
+  else if (starts) {
+    endFrom = starts.at;
+    if (starts.ok) {
+      time('startTime', starts.reading.start, starts.words);
+      if (starts.reading.end) time('endTime', starts.reading.end, starts.words);
+      else endFrom = ends && 'at' in ends && ends.at === starts.at ? starts.at : undefined;
+    } else {
+      askTime('startTime', starts);
+      if (!starts.readings.some((t) => t.end) && !(ends && 'at' in ends && ends.at === starts.at))
+        endFrom = undefined;
+    }
+  }
+  if (ends && 'why' in ends) {
+    if (endFrom === undefined) notes.push(`End time not taken: ${ends.why}.`);
+  } else if (ends && ends.at !== endFrom) {
+    const range = ends.ok ? ends.reading.end !== undefined : ends.readings.some((t) => t.end);
+    if (!ends.ok) askTime(range ? 'startTime' : 'endTime', ends);
+    else if (ends.reading.end) {
+      if (!starts) time('startTime', ends.reading.start, ends.words);
+      time('endTime', ends.reading.end, ends.words);
+    } else time('endTime', ends.reading.start, ends.words);
   }
 
   // ---- where ----
@@ -360,14 +409,23 @@ export function buildProposal(note: string, given: NoteIntake, c: ProposalContex
   const capacity = span(x.capacity);
   if (capacity) {
     const n = parseCount(capacity);
-    if (!n.ok) notes.push(`Capacity not taken: ${n.why}.`);
-    else if (e?.capacity?.value === n.value) already(`capacity ${String(n.value)}`);
+    const values = n.ok ? [n.value] : (n.alternatives ?? []);
+    const [value] = values;
+    if (value === undefined) notes.push(`Capacity not taken: ${n.ok ? '' : n.why}.`);
+    else if (e?.capacity && values.includes(e.capacity.value))
+      already(
+        `capacity ${String(e.capacity.value)}${values.length > 1 ? ` (one reading of "${capacity}")` : ''}`,
+      );
     else
       add({
         key: 'capacity',
         span: capacity,
-        value: String(n.value),
-        display: `capacity: ${String(n.value)}`,
+        value: String(value),
+        display: `capacity: ${String(value)}`,
+        ...oneOf(values, String),
+        ...(values.length === 1 && isUnlikelyCapacity(value, venueOrg?.capacity)
+          ? { unlikely: true }
+          : {}),
         ...(e?.capacity ? { replaces: String(e.capacity.value) } : {}),
       });
   }
@@ -553,16 +611,23 @@ export function buildProposal(note: string, given: NoteIntake, c: ProposalContex
     const duration = span(x.talk_duration);
     if (duration) {
       const m = parseMinutes(duration);
-      if (!m.ok) notes.push(`Duration not taken: ${m.why}.`);
-      else if (talk?.durationMinutes === m.value) already(`a ${String(m.value)}-minute talk`);
+      const values = m.ok ? [m.value] : (m.alternatives ?? []);
+      const [value] = values;
+      const has = talk?.durationMinutes;
+      if (value === undefined) notes.push(`Duration not taken: ${m.ok ? '' : m.why}.`);
+      else if (has !== undefined && values.includes(has))
+        already(
+          `a ${String(has)}-minute talk${values.length > 1 ? ` (one reading of "${duration}")` : ''}`,
+        );
       else
         add({
           key: 'talkDuration',
           ...whose,
           ...(sp ? { refId: sp._id } : {}),
           span: duration,
-          value: String(m.value),
-          display: `talk length: ${String(m.value)} minutes`,
+          value: String(value),
+          display: `talk length: ${String(value)} minutes`,
+          ...oneOf(values, (v, i) => (m.ok ? undefined : m.labels?.[i]) ?? `${String(v)} minutes`),
           ...(talk?.durationMinutes !== undefined
             ? { replaces: `${String(talk.durationMinutes)} minutes` }
             : {}),

@@ -1954,11 +1954,21 @@ export function renderFields(n: Pick<NotePayload, 'fields' | 'notes'>): string {
   const live = n.fields.filter((f) => !f.dropped);
   const after = coHostsAfter(n.fields);
   if (after) out.push(after);
-  if (live.length === 0) out.push('Nothing in this note to write.');
+  if (live.length === 0) out.push(nothingToWrite(n));
   if (n.notes.length > 0) out.push('', ...n.notes);
   if (live.length > 0)
     out.push('', 'Tap a number to confirm it, then Write. Nothing is written until then.');
   return out.join('\n');
+}
+
+/** Why there is nothing to tick: something was found and not taken, it is all stored already, or nothing was found. */
+function nothingToWrite(n: Pick<NotePayload, 'fields' | 'notes'>): string {
+  if (n.fields.length > 0) return 'Nothing left in this note to write.';
+  if (n.notes.some((l) => / not taken\b/.test(l)))
+    return 'I found something in this note but could not use it, so there is nothing to write:';
+  if (n.notes.length > 0 && n.notes.every((l) => l.startsWith('Already on the record')))
+    return 'Nothing new in this note:';
+  return 'Nothing in this note to write.';
 }
 
 export function noteKeyboard(n: NotePayload): ViewAction[][] {
