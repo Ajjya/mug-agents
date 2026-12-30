@@ -149,3 +149,28 @@ export function nearOrganisations<
     .filter((o) => [o.name, ...(o.aliases ?? [])].some((n) => namesClose(written, n)))
     .slice(0, 3);
 }
+
+/**
+ * The stored organisations a written name may mean, closest first, at most three: for a question that is asked before
+ * anything else is offered, so wider than `nearOrganisations`. Empty when nothing names the same thing at all.
+ */
+export function closestOrganisations<
+  T extends { _id: string; name: string; aliases?: readonly string[] | undefined },
+>(organisations: readonly T[], written: string): T[] {
+  const w = tokens(written);
+  const folded = foldForName(written);
+  const score = (name: string): number => {
+    const n = tokens(name);
+    const both = [...w].filter((t) => n.has(t));
+    const words = both.some((t) => !GENERIC.has(t)) ? (2 * both.length) / (w.size + n.size) : 0;
+    const f = foldForName(name);
+    const letters = 1 - distance(folded, f) / Math.max(folded.length, f.length, 1);
+    return Math.max(words, letters >= 0.6 ? letters : 0);
+  };
+  return organisations
+    .map((o) => ({ o, s: Math.max(...[o.name, ...(o.aliases ?? [])].map(score)) }))
+    .filter((x) => x.s > 0)
+    .sort((a, b) => b.s - a.s)
+    .slice(0, 3)
+    .map((x) => x.o);
+}

@@ -164,7 +164,7 @@ export function deckPlan(ctx: RecordContext): DeckPlan {
       short: "the co-host's logo",
       what: `the logo of ${ctx.coHosts[0]?.name ?? '?'}: the kit's stand-in, a second MongoDB logo, shows until then`,
       owner: 'you',
-      how: `npm run events -- organisation-logo ${ctx.coHosts[0]?._id ?? '<orgId>'} --file <path>`,
+      how: `send it to the bot as a file, with the caption "${ctx.coHosts[0]?.name ?? '?'} logo"`,
     });
 
   const opening: PlannedOpening = {

@@ -3,7 +3,7 @@ import { EVENT_PHASES, type EventPhase } from '../src/domain/event.schema.js';
 import { isEntityId } from '../src/domain/common.js';
 import { allPages } from '../src/agents/planner/plan-persistence.js';
 import type { Organisation } from '../src/domain/organisation.schema.js';
-import { MaterialError, storeOrganisationLogo } from '../src/events/material.js';
+import { imageSize, MaterialError, storeOrganisationLogo } from '../src/events/material.js';
 import { EventAdmin, EventAdminError } from '../src/events/event-admin.js';
 import { OrganisationAdmin, unreferenced } from '../src/events/organisation-admin.js';
 import {
@@ -21,6 +21,8 @@ import { OrganisationInUseError, takeOutUnreferencedOrganisation } from './organ
 import { Confirmer } from './event-confirm.js';
 import { EVENTS_REPOSITORY, type EventsRepository } from '../src/repositories/events.repository.js';
 import { runCli } from './cli.js';
+import { readFileSync } from 'node:fs';
+import { aspectRatio, isRoughlySquare, sizeOnSlide, squareWarning } from '../src/intake/logo.js';
 
 const USAGE = `Usage: npm run events -- <command> [options]
 
@@ -111,14 +113,26 @@ runCli(
           console.error(`No organisation ${target}: nothing was stored.`);
           return 1;
         }
+        const size = imageSize(readFileSync(values.file));
         const { path } = storeOrganisationLogo(org._id, values.file);
+        const ratio = size ? aspectRatio(size) : undefined;
         await orgsRepo.updateById(
           org._id,
-          { logo: { path, addedAt: new Date().toISOString() } },
+          {
+            logo: {
+              path,
+              addedAt: new Date().toISOString(),
+              ...(ratio ? { aspectRatio: ratio } : {}),
+            },
+          },
           org.version,
         );
         printOrg(org);
         console.log(`    logo         ${path}`);
+        if (ratio)
+          console.log(
+            isRoughlySquare(ratio) ? squareWarning(ratio) : `On the slide: ${sizeOnSlide(ratio)}.`,
+          );
         return 0;
       }
       case 'organisation-remove': {

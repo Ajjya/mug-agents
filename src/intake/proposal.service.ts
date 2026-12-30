@@ -57,6 +57,22 @@ import {
   type ReceiptRead,
 } from './receipt/receipt.js';
 import { STALE_CLAIM_MS, WriteUnderWayError } from '../record/ledger.js';
+import type { LogoPayload } from '../domain/proposal.schema.js';
+import { imageSize, saveIncomingLogo } from '../events/material.js';
+import {
+  aspectRatio,
+  CAPTION_HINT,
+  captionWithoutPicture,
+  isLogoCaption,
+  isRoughlySquare,
+  nameInCaption,
+  noneOfThem,
+  pictureMissing,
+  RECEIPT_WORDS,
+  sizeOnSlide,
+  squareWarning,
+  whichOrganisation,
+} from './logo.js';
 
 /**
  * M7: THE note pipeline, and the receipt pipeline beside it. One implementation; Telegram and the page are transports
@@ -149,6 +165,8 @@ export interface IntakeDeps {
     payload: ReceiptPayload,
     event: Event,
   ) => Promise<{ event: Event; path: string }>;
+  /** M12: puts a logo on its organisation. */
+  writeLogo: (proposalId: string, payload: LogoPayload, surface: Surface) => Promise<void>;
   /** M9: writes a mail proposal's ticked items, each declared with its message and sentence. */
   applyMail: (input: {
     proposalId: string;
@@ -178,7 +196,7 @@ const BANK_REFUSAL =
 
 /** Said outright when a photo read back too little: it was a photo, and a file is what to send. */
 export const shortPhotoMessage = (lines: number): string =>
-  `This was sent as a photo, and Telegram shrinks photos: only ${String(lines)} line(s) of it could be read, too few to propose an expense line from. Send the same receipt again as a file (📎 → File), which keeps it full size. If it is a speaker's photo, send it with a caption that names them: "photo of ...".`;
+  `This was sent as a photo, and Telegram shrinks photos: only ${String(lines)} line(s) of it could be read, too few to propose an expense line from. Send the same receipt again as a file (📎 → File), which keeps it full size. ${CAPTION_HINT}`;
 
 export class ProposalService {
   constructor(private readonly d: IntakeDeps) {}
@@ -288,6 +306,10 @@ export class ProposalService {
     }
     const seen = await this.byOrigin(input.origin);
     if (seen) return { proposal: seen };
+    if (!input.photo && isLogoCaption(text)) {
+      const name = captionWithoutPicture(text, await this.d.world.organisations());
+      if (name) return { refusal: pictureMissing(name) };
+    }
     const proposal = await this.d.proposals.insert({
       producer: 'note',
       state: 'reading',
@@ -372,12 +394,214 @@ export class ProposalService {
   }
 
   /**
+   * M12: a picture whose caption says it is a logo. Nothing is read by a model: the caption names the organisation, or
+   * the closest stored ones are asked about.
+   */
+  async submitLogo(input: {
+    bytes: Buffer;
+    caption: string;
+    surface: Surface;
+    origin: Origin;
+    receivedAt: string;
+    sentAsPhoto?: boolean;
+  }): Promise<{ proposal?: Proposal; refusal?: string }> {
+    const caption = input.caption.trim();
+    if (findBankDetails(caption).length > 0) return { refusal: BANK_REFUSAL };
+    const seen = await this.byOrigin(input.origin);
+    if (seen) return { proposal: seen };
+    const size = imageSize(input.bytes);
+    if (!size)
+      return {
+        refusal:
+          'Not saved: a logo has to be a PNG or a JPEG (an SVG or a PDF cannot go on the slide). Export it as a PNG and send that.',
+      };
+    const name = nameInCaption(caption);
+    if (!name)
+      return {
+        refusal:
+          'Not saved: the caption does not say whose logo it is. Send the picture again with "<organisation> logo" as its caption.',
+      };
+    const organisations = await this.d.world.organisations();
+    const which = whichOrganisation(name, organisations);
+    if ('near' in which && which.near.length === 0) return { refusal: noneOfThem(name) };
+    const has =
+      'near' in which
+        ? undefined
+        : organisations.find((o) => o._id === which.organisationId)?.logo?.addedAt;
+    return {
+      proposal: await this.d.proposals.insert({
+        producer: 'logo',
+        state: 'pending',
+        origin: input.origin,
+        payload: {
+          kind: 'logo',
+          receivedAt: input.receivedAt,
+          caption,
+          name,
+          file: saveIncomingLogo(input.bytes, { root: this.d.root }),
+          ...size,
+          ...(input.sentAsPhoto ? { sentAsPhoto: true } : {}),
+          ...which,
+          ...(has ? { replaces: has } : {}),
+        },
+        history: [this.entry(input.surface, `logo received, for "${name}"`)],
+      }),
+    };
+  }
+
+  private async actOnLogo(
+    p: Proposal,
+    l: LogoPayload,
+    a: Action,
+    surface: Surface,
+  ): Promise<ActOutcome> {
+    const asked = l.organisationId ? undefined : l.near?.[0];
+    switch (a.t) {
+      case 'yes': {
+        if (!asked) return { proposal: p, refused: true };
+        const { near: _n, ...rest } = l;
+        const has = (await this.d.world.organisations()).find((o) => o._id === asked.id)?.logo;
+        return {
+          proposal: await this.save(
+            p,
+            {
+              payload: {
+                ...rest,
+                organisationId: asked.id,
+                organisation: asked.name,
+                ...(has ? { replaces: has.addedAt } : {}),
+              },
+            },
+            surface,
+            `answered: it is ${asked.name}`,
+          ),
+        };
+      }
+      case 'no': {
+        if (!asked) {
+          const name = l.organisation ?? l.name;
+          return {
+            proposal: await this.save(
+              p,
+              {
+                state: 'cancelled',
+                error: `Not saved. Send the horizontal one as a file (📎 → File), with "${name} logo" as its caption.`,
+              },
+              surface,
+              'a horizontal version will be sent',
+            ),
+          };
+        }
+        const near = (l.near ?? []).slice(1);
+        return {
+          proposal: await this.save(
+            p,
+            near.length > 0
+              ? { payload: { ...l, near } }
+              : { state: 'cancelled', error: noneOfThem(l.name) },
+            surface,
+            `answered: not ${asked.name}`,
+          ),
+        };
+      }
+      case 'write': {
+        if (!l.organisationId)
+          return { proposal: p, notice: 'Which organisation first.', refused: true };
+        const writing = await this.save(p, { state: 'writing' }, surface, 'Write pressed');
+        try {
+          await this.d.writeLogo(p._id, l, surface);
+          return {
+            proposal: await this.save(
+              writing,
+              { state: 'written' },
+              surface,
+              `written: the logo of ${l.organisation ?? l.name}`,
+            ),
+            notice: 'Saved.',
+          };
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : 'an error';
+          return {
+            proposal: await this.save(
+              writing,
+              { state: 'pending' },
+              surface,
+              `not written: ${msg}`,
+            ),
+            ...notSaved(err, msg),
+          };
+        }
+      }
+      case 'cancel':
+        return await this.cancel(p, surface);
+      default:
+        return { proposal: p, refused: true };
+    }
+  }
+
+  private logoView(
+    p: Proposal,
+    l: LogoPayload,
+    text: (t: string, a?: ViewAction[][]) => View,
+    cancel: ViewAction,
+  ): View {
+    const ratio = aspectRatio(l);
+    const whose = l.organisation ?? l.name;
+    if (p.state === 'written')
+      return text(
+        `Saved as the logo of ${whose}${this.where(p, 'written')}. It is theirs, not one event's: every event they co-host uses it, from the next time its deck is built. On the opening slide it is ${sizeOnSlide(ratio)}.`,
+      );
+    const asked = l.organisationId ? undefined : l.near?.[0];
+    if (asked)
+      return text(
+        `Logo of "${l.name}": no organisation is stored under that name. Is this ${asked.name}?`,
+        [
+          [
+            { label: `Yes, ${asked.name}`, action: { t: 'yes', candidate: 0 } },
+            { label: 'No', action: { t: 'no', candidate: 0 } },
+          ],
+          [cancel],
+        ],
+      );
+    const lines = [
+      `Logo of ${whose}, ${String(l.width)} × ${String(l.height)} pixels.`,
+      ...(l.replaces
+        ? [`It replaces the one saved ${l.replaces.slice(0, 10)}; that file is kept.`]
+        : []),
+    ];
+    const photo =
+      'It came as a photo, which Telegram compresses, and a transparent background is lost. As a file (📎 → File) it stays as it is.';
+    if (isRoughlySquare(ratio))
+      return text(
+        [
+          ...lines,
+          '',
+          squareWarning(ratio),
+          ...(l.sentAsPhoto ? ['', photo] : []),
+          '',
+          'Do you have a horizontal version?',
+        ].join('\n'),
+        [
+          [{ label: 'Yes, I will send it', action: { t: 'no', candidate: 0 } }],
+          [{ label: 'No, save this one', action: { t: 'write' } }, cancel],
+        ],
+      );
+    return text(
+      [
+        ...lines,
+        `On the opening slide it is ${sizeOnSlide(ratio)}.`,
+        ...(l.sentAsPhoto ? ['', photo] : []),
+      ].join('\n'),
+      [[{ label: 'Save', action: { t: 'write' } }, cancel]],
+    );
+  }
+
+  /**
    * M12: whether a picture's caption makes it a speaker's photo rather than a receipt: it says so, or names a stored
    * speaker, and has no word of a receipt. Decided in code; with no caption a picture is a receipt, as before.
    */
   async isSpeakerPhoto(caption: string): Promise<boolean> {
-    if (/€|\b(eur|receipt|invoice|recibo|fatura|expense|paid|dinner|lunch|taxi)\b/i.test(caption))
-      return false;
+    if (RECEIPT_WORDS.test(caption)) return false;
     if (/\b(photo of|headshot|portrait|speakers?|speaks?|speaking|talk)\b/i.test(caption))
       return true;
     return (await this.d.world.speakers()).some((s) => verbatimIn(s.name, caption));
@@ -399,7 +623,7 @@ export class ProposalService {
       return await withLock(this.d.lock, `proposal:${id}`, async () => {
         const p = await this.d.proposals.findById(id);
         if (!p || p.state !== 'reading') return p;
-        if (p.payload.kind === 'mail') return p;
+        if (p.payload.kind === 'mail' || p.payload.kind === 'logo') return p;
         return p.payload.kind === 'note'
           ? await this.readNote(p)
           : await this.readReceiptProposal(p);
@@ -658,7 +882,7 @@ export class ProposalService {
         {
           state: 'cancelled',
           payload: next,
-          error: `This receipt was not read: ${r.flags.join('; ')}. Nothing is written.`,
+          error: `This receipt was not read: ${r.flags.join('; ')}. Nothing is written.${payload.mime.startsWith('image/') ? ` ${CAPTION_HINT}` : ''}`,
         },
         'system',
         'could not be read',
@@ -784,7 +1008,7 @@ export class ProposalService {
         refused: true,
       };
     if (this.expired(p)) {
-      const what = p.producer === 'note' ? 'note' : 'receipt';
+      const what = p.producer === 'mail' ? 'receipt' : p.producer;
 
       const cancelled = await this.save(
         p,
@@ -808,7 +1032,9 @@ export class ProposalService {
         ? await this.actOnNote(p, p.payload, action, surface)
         : p.payload.kind === 'mail'
           ? await this.actOnMail(p, p.payload, action, surface)
-          : await this.actOnReceipt(p, p.payload, action, surface);
+          : p.payload.kind === 'logo'
+            ? await this.actOnLogo(p, p.payload, action, surface)
+            : await this.actOnReceipt(p, p.payload, action, surface);
     } catch (err) {
       if (err instanceof VersionConflictError)
         return {
@@ -1281,6 +1507,7 @@ export class ProposalService {
           ].join('\n'),
         );
       case 'written': {
+        if (p.payload.kind === 'logo') return this.logoView(p, p.payload, text, cancel);
         const r = p.result;
         const label = r ? this.label(await this.d.world.event(r.eventId)) : '?';
         return text(
@@ -1301,6 +1528,7 @@ export class ProposalService {
     }
     // pending
     if (p.payload.kind === 'mail') return await this.mailView(p, p.payload, text);
+    if (p.payload.kind === 'logo') return this.logoView(p, p.payload, text, cancel);
     if (p.payload.choosingEvent) return await this.askEventView(p, text, cancel);
     if (p.payload.kind === 'note') {
       const n = p.payload;
@@ -1340,7 +1568,7 @@ export class ProposalService {
     cancel: ViewAction,
   ): Promise<View> {
     const payload = p.payload;
-    if (payload.kind === 'mail') return text('');
+    if (payload.kind === 'mail' || payload.kind === 'logo') return text('');
     const at = payload.candidateAt ?? 0;
     const c = payload.candidates[at];
     const isNote = payload.kind === 'note';
@@ -1366,7 +1594,7 @@ export class ProposalService {
   }
 
   private async head(p: Proposal): Promise<string> {
-    const why = p.payload.matchedBy;
+    const why = p.payload.kind === 'logo' ? undefined : p.payload.matchedBy;
     if (p.eventId && !(p.payload.kind === 'note' && p.payload.forNewEvent))
       return `Event: ${this.label(await this.d.world.event(p.eventId))}${why ? `\nMatched by ${why}.` : ''}`;
     const title = p.payload.kind === 'note' ? (p.payload.newEventTitle ?? '') : '';

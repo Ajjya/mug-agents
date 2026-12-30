@@ -35,6 +35,7 @@ import { applyFields, applyNote } from './note/apply.js';
 import { ProposalService, type IntakeWorld } from './proposal.service.js';
 import { MongoProposalsRepository } from './proposals.repository.js';
 import { readReceiptFile, writeReceipt } from './receipt/receipt.js';
+import { writeLogo } from './logo.js';
 
 /**
  * M7: the intake as a Nest provider. The app (the page) and the Telegram bot's process both get THIS
@@ -189,6 +190,8 @@ export function intakeWorld(
             settleMailFacts(new MongoMailFactsRepository(db), outcomes, () => new Date()),
           readReceipt: (abs, opts) => readReceiptFile(abs, call, opts),
           writeReceipt: (id, payload, event) => writeReceipt(id, payload, event, { admin, root }),
+          writeLogo: (id, payload, surface) =>
+            writeLogo(id, payload, surface, { organisations, root, now: () => new Date() }),
           lock: new MongoThreadLock(db),
           timeZone,
           now: () => new Date(),

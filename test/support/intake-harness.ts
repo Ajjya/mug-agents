@@ -27,6 +27,7 @@ import {
   InMemoryTelegramCursorRepository,
   InMemoryTelegramMessagesRepository,
 } from './in-memory.repositories.js';
+import { writeLogo } from '../../src/intake/logo.js';
 
 /**
  * M7: the intake service with in-memory stores, and the Telegram transport over it. The record's fakes are built
@@ -221,6 +222,8 @@ export async function buildIntake(o: IntakeOptions = {}) {
         now: () => clock.now,
       }),
     settleMailFacts: (outcomes) => settleMailFacts(facts, outcomes, () => clock.now),
+    writeLogo: (id, payload, surface) =>
+      writeLogo(id, payload, surface, { organisations, root, now: () => clock.now }),
     lock: new InMemoryThreadLock(),
     timeZone: TZ,
     now: () => clock.now,

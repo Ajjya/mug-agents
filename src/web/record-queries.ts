@@ -775,7 +775,9 @@ function proposalEntry(p: Proposal): FeedEntry {
       ? p.payload.text
       : p.payload.kind === 'mail'
         ? `from your mail: ${p.payload.items.map((i) => i.display).join('; ')}`
-        : `receipt${p.payload.originalName ? ` ${p.payload.originalName}` : ''}${p.payload.row ? `: ${p.payload.row.date ?? '?'} ${p.payload.row.merchant ?? '?'} ${p.payload.row.amountCents !== undefined ? centsToText(p.payload.row.amountCents) : '?'}` : ''}`;
+        : p.payload.kind === 'logo'
+          ? `a logo: ${p.payload.caption}`
+          : `receipt${p.payload.originalName ? ` ${p.payload.originalName}` : ''}${p.payload.row ? `: ${p.payload.row.date ?? '?'} ${p.payload.row.merchant ?? '?'} ${p.payload.row.amountCents !== undefined ? centsToText(p.payload.row.amountCents) : '?'}` : ''}`;
   return {
     kind: 'proposal',
     at: p.payload.receivedAt,

@@ -257,7 +257,12 @@ export class WebController {
       view,
       origin: p.origin.surface,
       receivedAt: p.payload.receivedAt,
-      note: p.payload.kind === 'note' ? p.payload.text : null,
+      note:
+        p.payload.kind === 'note'
+          ? p.payload.text
+          : p.payload.kind === 'logo'
+            ? p.payload.caption
+            : null,
       receipt: p.payload.kind === 'receipt' ? `/api/proposals/${p._id}/receipt` : null,
       receiptName: p.payload.kind === 'receipt' ? (p.payload.originalName ?? null) : null,
     };

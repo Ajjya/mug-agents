@@ -1275,7 +1275,7 @@ npm run deck -- check <eventId>               # what each slide is blocked on; w
 npm run deck -- build <eventId>               # the event's folder under DECK_OUTPUT_DIR (a private local one by default)
 npm run deck -- build <eventId> --out <root>  # under another assets root, for this run
 npm run deck -- prove                         # does LibreOffice draw the kit's fonts at their measured width?
-npm run events -- organisation-logo <orgId> --file <png|jpg>
+npm run events -- organisation-logo <orgId> --file <png|jpg>   # or send it to the bot, below
 npm run event -- set <eventId> --field speakers.<id>.displayTitle --value "..."   # when a title does not fit
 ```
 
@@ -1287,6 +1287,10 @@ upcoming deck and reports what is blocked; a missing photo is reported once, not
 
 The folder is `YYYYMMDD MUG - partners - venue`, named from the record and found by its date alone, so it can be renamed.
 A speaker's photo comes from you: send it to the bot with the note about them as its caption. Nothing is fetched.
+
+An organisation's logo is sent the same way, with "<organisation> logo" as the caption of the same message; as a file it
+stays as it is. A name that is not stored exactly is asked about, closest first, and no organisation is created from it.
+The logo is fitted whole in its place, never stretched or cropped; a square one is said not to fill it.
 
 Set up once: the kit at `private/deck/kit.pptx` (its SHA-256 is checked on every run), LibreOffice, and
 

@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   closeSync,
   copyFileSync,
@@ -194,6 +195,40 @@ export function saveIncomingPhoto(
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const abs = join(dir, `${proposalId}.${kind === 'jpeg' ? 'jpg' : kind}`);
   writeFileSync(abs, bytes, { mode: 0o600, flag: 'wx' });
+  return rel(root, abs);
+}
+
+/** Width and height in pixels, from the header of a PNG or a JPEG. */
+export function imageSize(b: Buffer): { width: number; height: number } | undefined {
+  const kind = sniffImage(b.subarray(0, 32));
+  const size = (width: number, height: number) =>
+    width > 0 && height > 0 ? { width, height } : undefined;
+  if (kind === 'png' && b.length >= 24) return size(b.readUInt32BE(16), b.readUInt32BE(20));
+  if (kind !== 'jpeg') return undefined;
+  for (let i = 2; i + 9 < b.length;) {
+    if (b[i] !== 0xff) return undefined;
+    const marker = b[i + 1] ?? 0;
+    if (marker === 0xff) {
+      i += 1;
+      continue;
+    }
+    // A frame header (SOF0-15), which C4, C8 and CC are not.
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker))
+      return size(b.readUInt16BE(i + 7), b.readUInt16BE(i + 5));
+    i += 2 + b.readUInt16BE(i + 2);
+  }
+  return undefined;
+}
+
+/** A logo sent to the bot, waiting for its organisation and Write. Named by its bytes: the same one twice is one. */
+export function saveIncomingLogo(bytes: Buffer, opts: { root?: string } = {}): string {
+  const root = opts.root ?? process.cwd();
+  const dir = join(root, 'private', 'organisations', '_incoming');
+  assertGitIgnored(dir, { cwd: root, directory: true });
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const name = createHash('sha256').update(bytes).digest('hex').slice(0, 24);
+  const abs = join(dir, `${name}.${sniffImage(bytes.subarray(0, 32)) === 'png' ? 'png' : 'jpg'}`);
+  writeFileSync(abs, bytes, { mode: 0o600 });
   return rel(root, abs);
 }
 

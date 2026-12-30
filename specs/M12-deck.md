@@ -64,6 +64,16 @@ has no `runBy` until one is assigned, which `missing` says.
 Giving a talk confirms nobody. The bot says so with the proposal and again when it is written: who on that talk is still
 unconfirmed, and that its slide will not be built until they are. A `host_talk` has no title on the record and gets no slide.
 
+## 5a. The co-host's logo
+
+It belongs to the organisation: `logo {path, addedAt, aspectRatio}`. A picture whose caption says "logo" is one
+(`src/intake/logo.ts`, read in code). The name is matched exactly, by name or alias; if not, "is this X?" is asked, closest
+first, and nothing is created: "none of them" says how to add the organisation. A caption sent as a message of its own,
+or a picture with none, is answered with what to do.
+
+The kit's place is 4.61 x 1.18 in. The logo is as large as it goes whole, at the left, centred in height. Below 1.5 : 1 the
+bot says how much of the width it takes and asks for a horizontal version; it is saved as it is only when told to.
+
 ## 6. Blocked
 
 A slide lacks two kinds of thing. Without a **need** it is not made: a date; for a talk a confirmed speaker, a place in the

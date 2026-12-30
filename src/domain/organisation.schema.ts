@@ -50,7 +50,15 @@ export const OrganisationInputSchema = z
     capacity: z.number().int().positive().optional(),
     address: z.string().optional(),
     /** M12: its logo, a file the organiser supplied, for the opening slide of a joint event. Repository-relative. */
-    logo: z.object({ path: nonEmpty, addedAt: isoDate }).strict().optional(),
+    logo: z
+      .object({
+        path: nonEmpty,
+        addedAt: isoDate,
+        /** Width over height, of the file as given. The slide fits the logo in its place; it never fills or crops. */
+        aspectRatio: z.number().positive().optional(),
+      })
+      .strict()
+      .optional(),
     history: z.array(OrganisationHistoryItemSchema),
     notes: z.string().optional(),
   })

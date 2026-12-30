@@ -90,6 +90,22 @@ class Deck(unittest.TestCase):
         self.assertEqual(len(again), 6)
         self.assertFalse([w for s in again for w in words(s) if "TALK" in w or "Speaker Name" in w])
 
+    def test_a_logo_is_fitted_whole_in_its_place(self):
+        plain = deck.assemble(self.kit, {**self.plan, "opening": {**self.plan["opening"], "joint": True}})[0].slides[1]
+        pictures = lambda s: [x for x in s.shapes if x.shape_type == MSO_SHAPE_TYPE.PICTURE]
+        place = max((x for x in pictures(plain) if x.top < 2 * 914400), key=lambda x: x.left)
+        for size in ((640, 640), (800, 200), (200, 600), (1600, 100)):
+            p = Path(self.tmp.name) / "logo.png"
+            Image.new("RGB", size, "navy").save(p)
+            opening = {**self.plan["opening"], "joint": True, "logo": str(p)}
+            slide = deck.assemble(self.kit, {**self.plan, "opening": opening})[0].slides[1]
+            pic = max((x for x in pictures(slide) if x.top < 2 * 914400), key=lambda x: x.left)
+            self.assertAlmostEqual(pic.width / pic.height, size[0] / size[1], 1)
+            self.assertLessEqual(pic.width, place.width)
+            self.assertLessEqual(pic.height, place.height)
+            self.assertTrue(abs(pic.width - place.width) < 2 or abs(pic.height - place.height) < 2)
+            self.assertEqual((pic.crop_left, pic.crop_right, pic.crop_top, pic.crop_bottom), (0, 0, 0, 0))
+
     def test_only_the_run_that_changes_is_touched(self):
         logo = deck.one(self.prs.slides[1], "User Group,")
         self.assertEqual([r.text for r in logo.text_frame.paragraphs[0].runs], ["User Group,", " ", "Lisbon"])

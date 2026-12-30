@@ -11,6 +11,7 @@ import type {
   TgMessage,
   TgUpdate,
 } from './telegram-api.js';
+import { isLogoCaption } from '../intake/logo.js';
 
 /**
  * M6, as a transport (M7). The note pipeline is the intake's ProposalService (src/intake/): this class polls Telegram,
@@ -43,6 +44,7 @@ export const HELP = [
   'Write a note after agreeing something with a venue, a speaker or a partner: one message, any wording.',
   'Send a receipt as a photo or a file: it becomes an expense line once you confirm it.',
   'Send a speaker\'s photo with the note about them as its caption (or just "photo of ..."): it goes on their talk.',
+  'Send an organisation\'s logo with "<organisation> logo" as its caption, in the same message: it goes on the opening slide of the events they co-host.',
   'Say who gives which talk by its number: "talk 2, speakers Ana Ferreira and Bea Two".',
   'I find the event it is about, show each fact beside the words it came from, and write only what you confirm.',
   'The same notes, with the same buttons, are on the page (http://127.0.0.1:3000).',
@@ -377,7 +379,13 @@ export class TelegramBot {
     const caption = m.caption?.trim() ?? '';
     const picture = m.photo !== undefined || /^image\//.test(m.document?.mime_type ?? '');
     const speaker = picture && caption !== '' && (await this.d.intake.isSpeakerPhoto(caption));
-    if (!speaker && m.photo !== undefined && (await this.d.cursor.firstPhotoHint(this.d.now())))
+    const logo = isLogoCaption(caption);
+    if (
+      !logo &&
+      !speaker &&
+      m.photo !== undefined &&
+      (await this.d.cursor.firstPhotoHint(this.d.now()))
+    )
       await this.say(PHOTO_HINT);
     let bytes: Buffer;
     try {
@@ -385,6 +393,20 @@ export class TelegramBot {
     } catch (err) {
       this.d.log(`telegram: a file could not be fetched: ${errorName(err)}`);
       await this.say('I could not fetch that file from Telegram. Send it again.');
+      return;
+    }
+    if (logo) {
+      const r = await this.d.intake.submitLogo({
+        bytes,
+        caption,
+        surface: 'telegram',
+        origin,
+        receivedAt: new Date(m.date * 1000).toISOString(),
+        ...(m.photo !== undefined ? { sentAsPhoto: true } : {}),
+      });
+      if (r.refusal) await this.say(r.refusal);
+      else if (r.proposal && !(await this.d.messages.forProposal(r.proposal._id)))
+        await this.show(r.proposal);
       return;
     }
     if (speaker) {
@@ -431,7 +453,7 @@ export class TelegramBot {
   private withOrigin(p: Proposal, text: string): string {
     if (p.origin.surface !== 'web') return text;
     const at = new Date(p.payload.receivedAt).toISOString().slice(0, 16).replace('T', ' ');
-    if (p.payload.kind === 'mail') return text;
+    if (p.payload.kind === 'mail' || p.payload.kind === 'logo') return text;
     const what =
       p.payload.kind === 'note'
         ? `Note from the page, ${at} UTC: «${p.payload.text}»`

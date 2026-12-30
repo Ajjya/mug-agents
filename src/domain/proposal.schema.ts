@@ -40,7 +40,7 @@ export type ProposalState = (typeof PROPOSAL_STATES)[number];
 export const SURFACES = ['telegram', 'web'] as const;
 export type Surface = (typeof SURFACES)[number];
 
-export const PRODUCERS = ['note', 'receipt', 'mail'] as const;
+export const PRODUCERS = ['note', 'receipt', 'mail', 'logo'] as const;
 export type Producer = (typeof PRODUCERS)[number];
 
 export const OriginSchema = z.discriminatedUnion('surface', [
@@ -207,10 +207,36 @@ export const MailPayloadSchema = z
   .strict();
 export type MailPayload = z.infer<typeof MailPayloadSchema>;
 
+/** M12: an organisation's logo, sent with its name as the caption. Not about an event. */
+export const LogoPayloadSchema = z
+  .object({
+    kind: z.literal('logo'),
+    receivedAt: isoDate,
+    caption: text,
+    /** The organisation as the caption names it. */
+    name: text,
+    /** Repository-relative, waiting for Write. */
+    file: text,
+    width: z.number().int().positive(),
+    height: z.number().int().positive(),
+    /** Sent as a photo, which Telegram recompresses. */
+    sentAsPhoto: z.boolean().optional(),
+    /** Known from the caption, or from the answer. */
+    organisationId: entityId.optional(),
+    organisation: text.optional(),
+    /** The stored ones to ask about, closest first; the ones answered No are gone. */
+    near: z.array(z.object({ id: entityId, name: text }).strict()).optional(),
+    /** The organisation already had one. */
+    replaces: isoDate.optional(),
+  })
+  .strict();
+export type LogoPayload = z.infer<typeof LogoPayloadSchema>;
+
 export const PayloadSchema = z.discriminatedUnion('kind', [
   NotePayloadSchema,
   ReceiptPayloadSchema,
   MailPayloadSchema,
+  LogoPayloadSchema,
 ]);
 export type Payload = z.infer<typeof PayloadSchema>;
 
