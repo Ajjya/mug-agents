@@ -5,6 +5,7 @@ import { join, resolve, sep } from 'node:path';
 import { Body, Controller, Get, Inject, Param, Post, Query, Req, Res } from '@nestjs/common';
 import { MongoNetworkError, MongoServerSelectionError } from 'mongodb';
 import { z } from 'zod';
+import { PURPOSES } from '../domain/organisation-logo.js';
 import { isSettled, type Proposal } from '../domain/proposal.schema.js';
 import { PublicationError, Publications, PublishBodySchema } from '../events/publications.js';
 import { whyGone } from '../events/staging.js';
@@ -50,7 +51,7 @@ const ActionSchema: z.ZodType<Action> = z.discriminatedUnion('t', [
   z.object({ t: z.literal('date'), choice: z.number().int().nonnegative() }).strict(),
   z.object({ t: z.literal('confirm'), to: z.boolean() }).strict(),
   z.object({ t: z.literal('write') }).strict(),
-  z.object({ t: z.literal('save'), background: z.enum(['light', 'dark']) }).strict(),
+  z.object({ t: z.literal('save'), purpose: z.enum(PURPOSES) }).strict(),
   z.object({ t: z.literal('cancel') }).strict(),
 ]);
 const ActBodySchema = z

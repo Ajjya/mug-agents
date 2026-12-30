@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { findBankDetails } from '../privacy/bank-details.js';
 import { documentShape, entityId, isoDate, nonEmpty } from './common.js';
 import { EXPENSE_CATEGORIES, IsoDaySchema, ReceiptLineSchema } from './event.schema.js';
-import { LogoFileSchema } from './organisation.schema.js';
+import { PURPOSES } from './organisation-logo.js';
 import { MailItemSchema } from './mail.schema.js';
 import { EventCandidateSchema, ProposedFieldSchema, QuestionSchema } from './telegram.schema.js';
 
@@ -230,30 +230,22 @@ export const LogoPayloadSchema = z
     organisation: text.optional(),
     /** The stored ones to ask about, closest first; the ones answered No are gone. */
     near: z.array(z.object({ id: entityId, name: text }).strict()).optional(),
-    /** Measured on `file`: 0 is black, 1 is white. Absent when it could not be. */
-    luminance: z.number().min(0).max(1).optional(),
-    /** It has no transparency, so its background was measured with it. */
-    opaque: z.boolean().optional(),
     /** The SVG has text set in a font, drawn with this machine's. */
     liveText: z.boolean().optional(),
-    /** The background the caption, or the file's name, says it is for. */
-    claim: z
-      .object({
-        background: z.enum(['light', 'dark']),
-        from: z.enum(['caption', 'filename']),
-        words: text,
-        bare: z.boolean(),
-      })
-      .strict()
-      .optional(),
-    /** The background this version is saved for: the organiser's answer, or a claim nothing speaks against. */
-    background: z.enum(['light', 'dark']).optional(),
-    /** Saved on the claim, without asking. */
-    unasked: z.boolean().optional(),
-    /** What Save put on the organisation, and what was there before: a correction takes the one off, puts the other back. */
-    saved: z.object({ path: text, before: LogoFileSchema.optional() }).strict().optional(),
-    /** When the versions the organisation already has were saved. */
-    stored: z.object({ light: isoDate.optional(), dark: isoDate.optional() }).strict().optional(),
+    /** What it is for: the caption's word, or the answer. */
+    purpose: z.enum(PURPOSES).optional(),
+    /** The words of a purpose the caption names and the table does not have. */
+    unknownPurpose: text.optional(),
+    /** When the logos the organisation already has were saved. */
+    held: z.partialRecord(z.enum(PURPOSES), isoDate).optional(),
+    /** Written before purposes (2026-12-30), when a logo was for a light or a dark background. Never read. */
+    luminance: z.unknown().optional(),
+    opaque: z.unknown().optional(),
+    claim: z.unknown().optional(),
+    background: z.unknown().optional(),
+    unasked: z.unknown().optional(),
+    saved: z.unknown().optional(),
+    stored: z.unknown().optional(),
   })
   .strict();
 export type LogoPayload = z.infer<typeof LogoPayloadSchema>;

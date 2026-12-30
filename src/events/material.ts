@@ -10,6 +10,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { extname, join, relative, resolve } from 'node:path';
+import type { LogoPurpose } from '../domain/organisation-logo.js';
 import { assertGitIgnored } from '../privacy/git-ignored.js';
 import { stageFile, takeFile, whyGone } from './staging.js';
 
@@ -274,12 +275,12 @@ export function storeSpeakerPhoto(
 }
 
 /**
- * M12. An organisation's logo, for a joint event's opening slide: private/organisations/<id>/. PNG or JPEG, named for the
- * background it is for. `original`: the vector file it was drawn from, kept beside it.
+ * M12. An organisation's logo for one purpose: private/organisations/<id>/. PNG or JPEG, named for the purpose
+ * (`logo-for-main-slide-...`). `original`: the vector file it was drawn from, kept beside it.
  */
 export function storeOrganisationLogo(
   organisationId: string,
-  background: 'light' | 'dark',
+  purpose: LogoPurpose,
   file: string,
   opts: StoreOptions & { original?: string } = {},
 ): TakenFile & { original?: string } {
@@ -294,7 +295,10 @@ export function storeOrganisationLogo(
   assertGitIgnored(dir, { cwd: root, directory: true });
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const stamp = (opts.now ?? new Date()).toISOString().replace(/[:.]/g, '-');
-  const base = join(dir, `logo-for-${background}-${stamp}`);
+  const base = join(
+    dir,
+    `logo-for-${purpose.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}-${stamp}`,
+  );
   const dest = `${base}.${kind === 'png' ? 'png' : 'jpg'}`;
   const from = opts.original === undefined ? undefined : mustBeLocalFile(opts.original, root);
   const imageBack = takeFile(abs, dest, root);

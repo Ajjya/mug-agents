@@ -4,7 +4,7 @@ import { imageSize, sniffImage } from './material.js';
 
 /**
  * M12: a logo as it arrives (SVG, PDF, PNG or JPEG) made ready for a slide. A vector one is drawn to a transparent PNG;
- * a PNG or a JPEG is kept byte for byte. All are measured, to propose which background they are for.
+ * a PNG or a JPEG is kept byte for byte, and no renderer is started for it.
  *
  * The renderer is macOS's own, driven by `osascript` as receipts are (receipt-text.ts): PDFKit, the receipts' own
  * reader, for a PDF, and AppKit for an SVG. No new dependency.
@@ -77,11 +77,7 @@ function run(argv) {
 export type LogoSource = 'svg' | 'pdf' | 'png' | 'jpeg';
 
 /** Draws the file and returns the script's JSON. */
-export type LogoRunner = (
-  kind: 'svg' | 'pdf' | 'image',
-  bytes: Buffer,
-  longSide: number,
-) => Promise<string>;
+export type LogoRunner = (kind: 'svg' | 'pdf', bytes: Buffer, longSide: number) => Promise<string>;
 
 /** osascript, inside the sandbox. Rejects when it cannot start, fails or takes too long. */
 export const sandboxed: LogoRunner = (kind, bytes, longSide) =>
@@ -185,17 +181,10 @@ export function svgRefusal(svg: string): string | undefined {
 /** Text still set in a font: it is drawn with this machine's fonts, which may not be the brand's. */
 const hasLiveText = (svg: string): boolean => /<(?:\w+:)?text[\s>]/i.test(withoutComments(svg));
 
-// ---- measuring ---------------------------------------------------------------------------------------------
+// ---- its pixels --------------------------------------------------------------------------------------------
 
-export interface Ink {
-  /** Mean luminance of what is not transparent, each pixel by its opacity: 0 is black, 1 is white. */
-  luminance: number;
-  /** Nothing in it is see-through: the background is part of the picture, and was measured with it. */
-  opaque: boolean;
-}
-
-/** Measures a PNG as the renderer writes it: 8-bit RGBA, not interlaced. Undefined: nothing visible in it. */
-export function measureInk(png: Buffer): Ink | undefined {
+/** The pixels of a PNG as the renderer writes it: 8-bit RGBA, not interlaced. */
+export function pixelsOf(png: Buffer): Uint8Array {
   const width = png.readUInt32BE(16);
   const height = png.readUInt32BE(20);
   if (png[24] !== 8 || png[25] !== 6 || png[28] !== 0) throw new Error('not an 8-bit RGBA PNG');
@@ -209,9 +198,7 @@ export function measureInk(png: Buffer): Ink | undefined {
   const row = width * 4;
   const raw = inflateSync(Buffer.concat(parts), { maxOutputLength: (row + 1) * height });
   if (raw.length !== (row + 1) * height) throw new Error('a PNG cut short');
-  let light = 0;
-  let cover = 0;
-  let clear = 0;
+  const out = new Uint8Array(row * height);
   let above = new Uint8Array(row);
   for (let y = 0; y < height; y++) {
     const from = y * (row + 1);
@@ -233,23 +220,18 @@ export function measureInk(png: Buffer): Ink | undefined {
       }
       line[x] = (line[x] ?? 0) + add;
     }
-    for (let x = 0; x < row; x += 4) {
-      const alpha = (line[x + 3] ?? 0) / 255;
-      if (alpha < 0.98) clear++;
-      cover += alpha;
-      light +=
-        (alpha *
-          (0.2126 * (line[x] ?? 0) + 0.7152 * (line[x + 1] ?? 0) + 0.0722 * (line[x + 2] ?? 0))) /
-        255;
-    }
+    out.set(line, y * row);
     above = line;
   }
-  const pixels = width * height;
-  if (cover < pixels * 0.0005) return undefined;
-  return {
-    luminance: Math.round((light / cover) * 1000) / 1000,
-    opaque: clear < pixels * 0.002,
-  };
+  return out;
+}
+
+/** Whether next to nothing in it is visible. */
+function isBlank(png: Buffer): boolean {
+  const rgba = pixelsOf(png);
+  let cover = 0;
+  for (let i = 3; i < rgba.length; i += 4) cover += (rgba[i] ?? 0) / 255;
+  return cover < (rgba.length / 4) * 0.0005;
 }
 
 // ---- the whole of it ---------------------------------------------------------------------------------------
@@ -260,8 +242,6 @@ export interface PreparedLogo {
   image: Buffer;
   width: number;
   height: number;
-  /** Absent: it could not be measured, and no background is proposed. */
-  ink?: Ink;
   liveText?: boolean;
 }
 
@@ -272,7 +252,7 @@ const NOT_A_LOGO =
 
 async function drawn(
   run: LogoRunner,
-  kind: 'svg' | 'pdf' | 'image',
+  kind: 'svg' | 'pdf',
   bytes: Buffer,
   longSide: number,
 ): Promise<Buffer> {
@@ -303,11 +283,7 @@ export async function prepareLogo(
   if (source === 'png' || source === 'jpeg') {
     const size = imageSize(bytes);
     if (!size) throw new LogoImageError(NOT_A_LOGO);
-    // Kept as it is: drawn small only to be measured, and a failure there costs the proposal, not the logo.
-    const ink = await drawn(run, 'image', bytes, 512)
-      .then(measureInk)
-      .catch(() => undefined);
-    return { source, image: bytes, ...size, ...(ink ? { ink } : {}) };
+    return { source, image: bytes, ...size };
   }
   if (bytes.length > MAX_VECTOR_BYTES)
     throw new LogoImageError(`the ${source.toUpperCase()} is larger than 5 MB.`);
@@ -325,8 +301,7 @@ export async function prepareLogo(
   }
   const image = await drawn(run, source, input, VECTOR_LONG_SIDE);
   const size = imageSize(image);
-  const ink = size && measureInk(image);
-  if (!ink)
+  if (!size || isBlank(image))
     throw new LogoImageError(`the ${source.toUpperCase()} draws nothing: the picture is empty.`);
-  return { source, image, ...size, ink, ...(liveText ? { liveText } : {}) };
+  return { source, image, ...size, ...(liveText ? { liveText } : {}) };
 }

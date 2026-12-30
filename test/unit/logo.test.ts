@@ -2,7 +2,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { imageSize } from '../../src/events/material.js';
-import { fitted, isLogoCaption, nameInCaption, SLOT } from '../../src/intake/logo.js';
+import { LOGO_PURPOSES } from '../../src/domain/organisation-logo.js';
+import { fitted, isLogoCaption, nameInCaption, readCaption } from '../../src/intake/logo.js';
 import { closestOrganisations } from '../../src/intake/note/guards.js';
 import { buildIntake, message, msg, seed, type IntakeOptions } from '../support/intake-harness.js';
 import { halfInk } from '../support/png.js';
@@ -43,14 +44,7 @@ const setup = async (o: IntakeOptions = {}): Promise<Harness> => {
     );
   return s;
 };
-const send = async (
-  s: Harness,
-  id: number,
-  caption: string,
-  bytes: Buffer,
-  asFile = false,
-  fileName?: string,
-) => {
+const send = async (s: Harness, id: number, caption: string, bytes: Buffer, asFile = false) => {
   s.api.files.set(`p${String(id)}`, bytes);
   await s.bot.handle({
     update_id: id,
@@ -60,7 +54,6 @@ const send = async (
             document: {
               file_id: `p${String(id)}`,
               mime_type: 'image/png',
-              ...(fileName ? { file_name: fileName } : {}),
             },
           }
         : { photo: [{ file_id: `p${String(id)}` }] }),
@@ -102,9 +95,10 @@ describe('the shape', () => {
     expect(imageSize(Buffer.from('<svg/>'))).toBeUndefined();
   });
   it.each([0.5, 1, 2, 3.9, 8])('ratio %d fits inside the place and keeps its shape', (r) => {
-    const f = fitted(r);
-    expect(f.width).toBeLessThanOrEqual(SLOT.width);
-    expect(f.height).toBeLessThanOrEqual(SLOT.height + 1e-9);
+    const f = fitted(r, 'mainSlide');
+    const { place } = LOGO_PURPOSES.mainSlide;
+    expect(f.width).toBeLessThanOrEqual(place.width);
+    expect(f.height).toBeLessThanOrEqual(place.height + 1e-9);
     expect(f.width / f.height).toBeCloseTo(r);
   });
 });
@@ -113,16 +107,16 @@ describe('a logo sent to the bot', () => {
   it('named exactly, or by an alias, and wide: one tap, then it is on the organisation', async () => {
     const s = await setup();
     await send(s, 1, 'sprocket ug logo', png(800, 200), true);
-    expect(await labels(s)).toEqual(['For light background', 'For dark background', 'Cancel']);
-    expect((await org(s, SPROCKET))?.logoForLight).toBeUndefined();
-    await s.tap(2, (await last(s)).id, { t: 'save', background: 'light' });
+    expect(await labels(s)).toEqual(['The main slide', 'Cancel']);
+    expect((await org(s, SPROCKET))?.logos?.mainSlide).toBeUndefined();
+    await s.tap(2, (await last(s)).id, { t: 'save', purpose: 'mainSlide' });
     const o = await org(s, SPROCKET);
-    expect(o?.logoForLight?.aspectRatio).toBe(4);
-    expect(readFileSync(join(s.root, o?.logoForLight?.path ?? '')).equals(png(800, 200))).toBe(
+    expect(o?.logos?.mainSlide?.aspectRatio).toBe(4);
+    expect(readFileSync(join(s.root, o?.logos?.mainSlide?.path ?? '')).equals(png(800, 200))).toBe(
       true,
     );
     expect((await last(s)).view.text).toContain(
-      `Saved as the logo of ${SPROCKET} for light backgrounds on Telegram.`,
+      `Saved as the logo of ${SPROCKET} for the main slide on Telegram.`,
     );
     expect(s.organisations.ledger.entries.at(-1)?.changes[0]?.source).toMatchObject({
       kind: 'note',
@@ -138,7 +132,7 @@ describe('a logo sent to the bot', () => {
     expect((await last(s)).view.text).toContain(`Is this ${SPROCKET}?`);
     expect(await labels(s)).toEqual([`Yes, ${SPROCKET}`, 'No', 'Cancel']);
     // Write is refused while it is open which one it is.
-    await s.tap(2, (await last(s)).id, { t: 'save', background: 'light' });
+    await s.tap(2, (await last(s)).id, { t: 'save', purpose: 'mainSlide' });
     expect((await last(s)).state).toBe('pending');
     // No: the next closest, then an end that says what to do.
     await s.tap(3, (await last(s)).id, { t: 'no', candidate: 0 });
@@ -150,8 +144,8 @@ describe('a logo sent to the bot', () => {
     // Yes: that one.
     await send(s, 10, 'Sprocket Lisbon User Group logo', png(800, 200), true);
     await s.tap(11, (await last(s)).id, { t: 'yes', candidate: 0 });
-    await s.tap(12, (await last(s)).id, { t: 'save', background: 'light' });
-    expect((await org(s, SPROCKET))?.logoForLight).toBeDefined();
+    await s.tap(12, (await last(s)).id, { t: 'save', purpose: 'mainSlide' });
+    expect((await org(s, SPROCKET))?.logos?.mainSlide).toBeDefined();
     expect(await s.organisations.count()).toBe(before);
   });
 
@@ -166,19 +160,19 @@ describe('a logo sent to the bot', () => {
     expect(view.text).toContain('As a file');
     await s.tap(2, (await last(s)).id, { t: 'no', candidate: 0 });
     expect((await last(s)).view.text).toContain(`"${SPROCKET} logo" as its caption`);
-    expect((await org(s, SPROCKET))?.logoForLight).toBeUndefined();
+    expect((await org(s, SPROCKET))?.logos?.mainSlide).toBeUndefined();
     await send(s, 3, `${SPROCKET} logo`, jpeg(640, 640));
-    await s.tap(4, (await last(s)).id, { t: 'save', background: 'light' });
-    const first = (await org(s, SPROCKET))?.logoForLight;
+    await s.tap(4, (await last(s)).id, { t: 'save', purpose: 'mainSlide' });
+    const first = (await org(s, SPROCKET))?.logos?.mainSlide;
     expect(first?.aspectRatio).toBe(1);
     // A later one says what it replaces, and leaves the first file.
     s.clock.now = new Date(s.clock.now.getTime() + 60_000);
     await send(s, 5, `${SPROCKET} logo`, png(800, 200), true);
     expect((await last(s)).view.text).toContain(
-      'Saving it for light backgrounds replaces the one saved',
+      'Saving it for the main slide replaces the one saved',
     );
-    await s.tap(6, (await last(s)).id, { t: 'save', background: 'light' });
-    expect((await org(s, SPROCKET))?.logoForLight?.aspectRatio).toBe(4);
+    await s.tap(6, (await last(s)).id, { t: 'save', purpose: 'mainSlide' });
+    expect((await org(s, SPROCKET))?.logos?.mainSlide?.aspectRatio).toBe(4);
     expect(existsSync(join(s.root, first?.path ?? ''))).toBe(true);
   });
 
@@ -213,165 +207,113 @@ describe('a logo sent to the bot', () => {
     const { view, id } = await last(s);
     expect(view.text).toContain('800 × 200 pixels (4.00 : 1), drawn from the SVG');
     expect(view.text).toContain('it fills its place');
-    expect(view.text).toContain('it looks made for a light background');
-    await s.tap(2, id, { t: 'save', background: 'light' });
-    const logo = (await org(s, SPROCKET))?.logoForLight;
+    await s.tap(2, id, { t: 'save', purpose: 'mainSlide' });
+    const logo = (await org(s, SPROCKET))?.logos?.mainSlide;
     expect(readFileSync(join(s.root, logo?.path ?? '')).equals(drawn)).toBe(true);
-    expect(logo?.original).toMatch(/logo-for-light-.*-original\.svg$/);
+    expect(logo?.original).toMatch(/logo-for-main-slide-.*-original\.svg$/);
     expect(readFileSync(join(s.root, logo?.original ?? '')).equals(SVG)).toBe(true);
-    // The opening takes the other version, always.
-    expect((await last(s)).view.text).toContain(
-      'takes the one for dark backgrounds, which is not stored: it stays blocked',
-    );
   });
 
-  it('both versions: two fields, each asked once, neither touching the other', async () => {
-    const s = await setup(drawing(halfInk(800, 200, [255, 255, 255])));
-    await send(s, 1, `${SPROCKET} logo`, SVG, true);
-    expect((await labels(s))[0]).toBe('For dark background'); // proposed, so first
-    await s.tap(2, (await last(s)).id, { t: 'save', background: 'dark' });
-    let o = await org(s, SPROCKET);
-    expect(o?.logoForDark).toBeDefined();
-    expect(o?.logoForLight).toBeUndefined();
-    expect((await last(s)).view.text).toContain('No slide needs it now'); // the opening takes this one
-    // The answer decides, not the measure.
-    s.clock.now = new Date(s.clock.now.getTime() + 60_000);
-    await send(s, 3, `${SPROCKET} logo`, SVG, true);
-    await s.tap(4, (await last(s)).id, { t: 'save', background: 'light' });
-    const dark = o?.logoForDark;
-    o = await org(s, SPROCKET);
-    expect(o?.logoForLight).toBeDefined();
-    expect(o?.logoForDark).toEqual(dark);
-  });
+  const GREEN = halfInk(800, 200, [10, 200, 10]);
 
-  it('a mid-tone is asked about with no proposal, and a square SVG by what was drawn', async () => {
-    const blue = await setup(drawing(halfInk(800, 200, [55, 118, 171])));
-    await send(blue, 1, `${SPROCKET} logo`, SVG, true);
-    expect((await last(blue)).view.text).toContain('could go on either background');
-    // The old button, with no background, saves nothing.
-    await blue.tap(2, (await last(blue)).id, { t: 'write' });
-    expect((await last(blue)).state).toBe('pending');
-    const square = await setup(drawing(halfInk(300, 300, [0, 0, 0])));
-    await send(square, 1, `${SPROCKET} logo`, SVG, true);
-    expect((await last(square)).view.text).toContain('Do you have a horizontal version?');
-  });
-
-  const DARK_INK = halfInk(800, 200, [10, 10, 10]);
-  const WHITE_INK = halfInk(800, 200, [255, 255, 255]);
-  const BLUE = halfInk(800, 200, [55, 118, 171]);
-
-  it('a caption that agrees with the picture: saved, nothing asked, nothing to correct', async () => {
+  it('the caption says whose and what for: saved, nothing asked', async () => {
     for (const caption of [
-      `${SPROCKET} logo for dark background`,
-      `${SPROCKET} logo on dark`,
-      `${SPROCKET} logo для тёмного фона`,
+      `${SPROCKET} logo for the main slide`,
+      `${SPROCKET} logo, main slide`,
+      `Logo of the ${SPROCKET} for the opening slide`,
+      `${SPROCKET} logo для главного слайда`,
     ]) {
-      const s = await setup(drawing(WHITE_INK));
+      const s = await setup(drawing(GREEN));
       await send(s, 1, caption, SVG, true);
       const { state, view } = await last(s);
       expect(state).toBe('written');
       expect(view.actions).toEqual([]);
-      expect(view.text).toContain('for dark backgrounds');
-      expect(view.text).not.toContain('I read');
-      expect((await org(s, SPROCKET))?.logoForDark).toBeDefined();
-      expect((await org(s, SPROCKET))?.logoForLight).toBeUndefined();
+      expect(view.text).toContain('for the main slide');
+      expect((await org(s, SPROCKET))?.logos?.mainSlide).toBeDefined();
       expect(s.api.sent).toHaveLength(1);
     }
   });
 
-  it('a caption that disagrees: both are shown, nothing is saved until it is answered', async () => {
-    const s = await setup(drawing(DARK_INK));
-    await send(s, 1, `${SPROCKET} logo for dark background`, SVG, true);
+  it('no purpose: which slide, with the list, and one tap', async () => {
+    const s = await setup(drawing(GREEN));
+    await send(s, 1, `${SPROCKET} logo`, SVG, true);
     const { state, view, id } = await last(s);
     expect(state).toBe('pending');
-    expect(view.text).toContain('You said for a dark background, but this is mostly dark ink');
-    expect(view.text).toContain('Which is it?');
-    expect(await labels(s)).toEqual(['For light background', 'For dark background', 'Cancel']);
-    expect((await org(s, SPROCKET))?.logoForDark).toBeUndefined();
-    await s.tap(2, id, { t: 'save', background: 'light' });
-    expect((await org(s, SPROCKET))?.logoForLight).toBeDefined();
-    expect((await last(s)).view.actions).toEqual([]);
+    expect(view.text).toContain('does not say what it is for. The ones there are: the main slide.');
+    expect(view.text).toContain('Which slide is it for?');
+    expect(await labels(s)).toEqual(['The main slide', 'Cancel']);
+    // The old button, with no purpose, saves nothing.
+    await s.tap(2, id, { t: 'write' });
+    expect((await last(s)).state).toBe('pending');
+    await s.tap(3, id, { t: 'save', purpose: 'mainSlide' });
+    expect((await last(s)).state).toBe('written');
   });
 
-  it('a mid-tone: the caption is enough, and it says it could not be checked', async () => {
-    const s = await setup(drawing(BLUE));
-    await send(s, 1, `${SPROCKET} logo for light background`, SVG, true);
-    const { state, view } = await last(s);
-    expect(state).toBe('written');
-    expect(view.text).toContain('I went by your caption, which I could not check');
+  it('a purpose that is not one: said, listed and asked, never taken for another', async () => {
+    for (const [words, caption] of [
+      ['closing slide', `${SPROCKET} logo for the closing slide`],
+      ['dark background', `${SPROCKET} logo for dark background`],
+      ['stickers', `${SPROCKET} logo for stickers`],
+    ] as const) {
+      const s = await setup(drawing(GREEN));
+      await send(s, 1, caption, SVG, true);
+      const { state, view } = await last(s);
+      expect(state).toBe('pending');
+      expect(view.text).toContain(`is for "${words}", which is not a purpose I know`);
+      expect(view.text).toContain('The ones there are: the main slide.');
+      expect((await org(s, SPROCKET))?.logos).toBeUndefined();
+    }
   });
 
-  it('a bare word is the background, said, and corrected in one tap, which puts back what it replaced', async () => {
-    const s = await setup(drawing(BLUE));
-    await send(s, 1, `${SPROCKET} logo for dark background`, SVG, true);
-    const before = (await org(s, SPROCKET))?.logoForDark;
-    s.clock.now = new Date(s.clock.now.getTime() + 60_000);
-    await send(s, 2, `${SPROCKET} logo dark`, SVG, true);
-    const { view, id } = await last(s);
-    expect(view.text).toContain('You wrote "dark", which I read as for a dark background');
-    expect(await labels(s)).toEqual(['No, for light background']);
-    expect(s.api.sent.at(-1)?.keyboard).toBeDefined();
-    expect((await org(s, SPROCKET))?.logoForDark?.path).not.toBe(before?.path);
-    await s.tap(3, id, { t: 'save', background: 'light' });
-    const o = await org(s, SPROCKET);
-    expect(o?.logoForDark).toEqual(before);
-    expect(o?.logoForLight?.path).toContain('logo-for-light-');
-    expect((await last(s)).view.text).toContain('for light backgrounds');
-    // Once: there is no button left, and an old one does nothing.
-    expect((await last(s)).view.actions).toEqual([]);
-    await s.tap(4, id, { t: 'save', background: 'dark' });
-    expect((await org(s, SPROCKET))?.logoForDark).toEqual(before);
+  it('two slides, or "not for" one: asked', async () => {
+    for (const caption of [
+      `${SPROCKET} logo for the main slide and for the closing slide`,
+      `${SPROCKET} logo, not for the main slide`,
+    ]) {
+      const s = await setup(drawing(GREEN));
+      await send(s, 1, caption, SVG, true);
+      expect((await org(s, SPROCKET))?.logos).toBeUndefined();
+      expect((await last(s)).state).toBe('pending');
+    }
   });
 
-  it('a correction with nothing replaced leaves that version empty, and never undoes a later one', async () => {
-    const s = await setup(drawing(BLUE));
-    await send(s, 1, `${SPROCKET} logo, light`, SVG, true);
-    const first = (await last(s)).id;
-    await s.tap(2, first, { t: 'save', background: 'dark' });
-    expect((await org(s, SPROCKET))?.logoForLight).toBeUndefined();
-    expect((await org(s, SPROCKET))?.logoForDark).toBeDefined();
-    const later = await setup(drawing(BLUE));
-    await send(later, 1, `${SPROCKET} logo light`, SVG, true);
-    const old = (await last(later)).id;
-    later.clock.now = new Date(later.clock.now.getTime() + 60_000);
-    await send(later, 2, `${SPROCKET} logo for light background`, SVG, true);
-    const kept = await org(later, SPROCKET);
-    await later.tap(3, old, { t: 'save', background: 'dark' });
-    expect(await org(later, SPROCKET)).toEqual(kept);
-    expect((await later.intake.get(old))?.state).toBe('written');
-  });
-
-  it("the file's name is a hint: enough only with the measure, and never over the caption", async () => {
-    const agrees = await setup(drawing(WHITE_INK));
-    await send(agrees, 1, `${SPROCKET} logo`, SVG, true, 'x-logo-reverse.svg');
-    expect((await last(agrees)).view.text).toContain('The file\'s name says "-reverse"');
-    expect(await labels(agrees)).toEqual(['No, for light background']);
-    const unsure = await setup(drawing(BLUE));
-    await send(unsure, 1, `${SPROCKET} logo`, SVG, true, 'x-logo-horizontal-dark.svg');
-    expect((await last(unsure)).state).toBe('pending');
-    expect((await labels(unsure))[0]).toBe('For dark background');
-    const against = await setup(drawing(DARK_INK));
-    await send(against, 1, `${SPROCKET} logo`, SVG, true, 'x-logo-horizontal-dark.svg');
-    expect((await last(against)).view.text).toContain('but this is mostly dark ink');
-    const caption = await setup(drawing(DARK_INK));
-    await send(caption, 1, `${SPROCKET} logo on light`, SVG, true, 'x-dark.svg');
-    expect((await org(caption, SPROCKET))?.logoForLight).toBeDefined();
+  it('whose it is and what it is for are not mixed up', () => {
+    const orgs = ['Marmalade Works', 'Main Slide Club', 'Lisbon Sprocket User Group'].map(
+      (name, i) => ({ _id: String(i), name }) as never,
+    );
+    expect(readCaption('Logo for Marmalade Works', orgs)).toEqual({ name: 'Marmalade Works' });
+    expect(readCaption('Main Slide Club logo', orgs)).toEqual({ name: 'Main Slide Club' });
+    expect(readCaption('Logo for Marmalade Works for the main slide', orgs)).toEqual({
+      name: 'Marmalade Works',
+      purpose: 'mainSlide',
+    });
+    expect(readCaption('Sprocket Lisbon User Group logo for the main slide', orgs)).toEqual({
+      name: 'Sprocket Lisbon User Group',
+      purpose: 'mainSlide',
+    });
   });
 
   it('a name to confirm, then saved with no second question; a square one still asks for its shape', async () => {
-    const s = await setup(drawing(DARK_INK));
-    await send(s, 1, 'Sprocket Lisbon User Group logo for light background', SVG, true);
+    const s = await setup(drawing(GREEN));
+    await send(s, 1, 'Sprocket Lisbon User Group logo for the main slide', SVG, true);
     expect((await last(s)).view.text).toContain(`Is this ${SPROCKET}?`);
     await s.tap(2, (await last(s)).id, { t: 'yes', candidate: 0 });
     expect((await last(s)).state).toBe('written');
     const square = await setup(drawing(halfInk(300, 300, [0, 0, 0])));
-    await send(square, 1, `${SPROCKET} logo for light background`, SVG, true);
+    await send(square, 1, `${SPROCKET} logo for the main slide`, SVG, true);
     expect((await last(square)).state).toBe('pending');
+    expect((await last(square)).view.text).not.toContain('Which slide');
     expect(await labels(square)).toEqual([
       'Yes, I will send it',
-      'Save this one, for light background',
+      'Save this one, for the main slide',
       'Cancel',
     ]);
+  });
+
+  it('the text with no picture is still told so, purpose and all', async () => {
+    const s = await setup();
+    await s.bot.handle(msg(1, `${SPROCKET} logo for the main slide`));
+    expect(s.api.sent.at(-1)?.text).toContain('No picture came with this');
   });
 
   it('the 16 Dec name finds the group that was there', () => {

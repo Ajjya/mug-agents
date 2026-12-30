@@ -146,7 +146,7 @@ export interface IntakeOptions {
   now?: Date;
   /** What reading a receipt file returns (no model, no osascript). */
   receipt?: ReceiptRead;
-  /** What draws and measures a logo. None by default: a PNG or a JPEG is then kept, unmeasured. */
+  /** What draws a vector logo. None by default: a PNG or a JPEG needs none. */
   logoRunner?: LogoRunner;
 }
 
@@ -228,8 +228,8 @@ export async function buildIntake(o: IntakeOptions = {}) {
     settleMailFacts: (outcomes) => settleMailFacts(facts, outcomes, () => clock.now),
     prepareLogo: (bytes) =>
       prepareLogo(bytes, o.logoRunner ?? (() => Promise.reject(new Error('no renderer here')))),
-    writeLogo: (id, payload, surface, wrong) =>
-      writeLogo(id, payload, surface, { organisations, root, now: () => clock.now }, wrong),
+    writeLogo: (id, payload, surface) =>
+      writeLogo(id, payload, surface, { organisations, root, now: () => clock.now }),
     lock: new InMemoryThreadLock(),
     timeZone: TZ,
     now: () => clock.now,

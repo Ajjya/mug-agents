@@ -14,7 +14,6 @@ import {
 } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { newEntityId } from '../domain/common.js';
-import { correctionOf } from '../domain/organisation-logo.js';
 import { isSettled, PROPOSAL_LIFETIME_MS, type Proposal } from '../domain/proposal.schema.js';
 import { assertGitIgnored } from '../privacy/git-ignored.js';
 
@@ -150,14 +149,10 @@ const filesOf = (p: Proposal): string[] => {
 const lapsesAt = (p: Proposal): number =>
   new Date(p.payload.receivedAt).getTime() + PROPOSAL_LIFETIME_MS;
 
-/** Whether an answer can still use its files: open, or a saved logo whose background one tap still corrects. */
+/** Whether an answer can still use its files. */
 function inUse(p: Proposal, now: Date): boolean {
   if (p.state === 'writing') return true;
-  if (now.getTime() > lapsesAt(p)) return false;
-  return (
-    !isSettled(p) ||
-    (p.state === 'written' && p.payload.kind === 'logo' && !!correctionOf(p.payload))
-  );
+  return now.getTime() <= lapsesAt(p) && !isSettled(p);
 }
 
 /** Since when nothing can use its files. */

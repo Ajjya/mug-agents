@@ -69,19 +69,18 @@ upcoming deck and reports what is blocked; a missing photo is reported once, not
 The folder is `YYYYMMDD MUG - partners - venue`, named from the record and found by its date alone, so it can be renamed.
 A speaker's photo comes from you: send it to the bot with the note about them as its caption. Nothing is fetched.
 
-An organisation's logo is sent the same way, with "<organisation> logo" as the caption of the same message; as a file it
+An organisation's logo is sent the same way, with "<organisation> logo for the main slide" as the caption of the same message; as a file it
 stays as it is. A name that is not stored exactly is asked about, closest first, and no organisation is created from it.
 The logo is fitted whole in its place, never stretched or cropped; a square one is said not to fill it.
 
 An SVG, or a PDF of one page, is drawn to a transparent PNG 2400 pixels on its long side, and kept beside it. It is drawn by
 macOS (AppKit, and the receipts' PDFKit) in a sandbox with no network and none of your files. An SVG with a script, XML
-entities or a reference out of the file is refused, and so is an EPS. A logo has **two versions**, for light and for dark
-backgrounds: send each in its own message. Add "for light background" or "for
-dark background" to the caption (or "on dark", or "для тёмного фона"): it is saved with no question unless the picture's
-own luminance says the other. A bare "dark" is read as the background, and one tap corrects it. The
-co-host's place on the joint opening takes the version for dark backgrounds, always; which place takes which is one table,
-`LOGO_SLOTS` in `src/domain/organisation-logo.ts`. When only the other version is stored the slide is blocked and says which
-is missing, and one is never made from the other.
+entities or a reference out of the file is refused, and so is an EPS.
+
+An organisation has **one logo per purpose**: what it is for, in the caption's words. There is one purpose now, **the main
+slide** (the opening, also accepted as "opening slide"). With no purpose in the caption the bot asks which slide, one tap; one
+it does not know is said back, with the list, and never guessed. A slide whose purpose has no logo is blocked, and another
+purpose's logo is never used for it. Purposes are one table, `LOGO_PURPOSES` in `src/domain/organisation-logo.ts`.
 
 Set up once: the kit at `private/deck/kit.pptx` (its SHA-256 is checked on every run), LibreOffice, and
 

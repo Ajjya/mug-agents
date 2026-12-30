@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { documentShape, entityId, isoDate, nonEmpty } from './common.js';
+import { PURPOSES } from './organisation-logo.js';
 import { findBankDetails } from '../privacy/bank-details.js';
 
 /**
@@ -20,7 +21,7 @@ export const OrganisationAliasSchema = z
 export const ORGANISATION_KINDS = ['venue', 'sponsor', 'user_group', 'company'] as const;
 export const ORGANISATION_EVENT_ROLES = ['venue', 'co_host', 'sponsor'] as const;
 
-/** M12: one version of an organisation's logo, a file the organiser supplied. Paths are repository-relative. */
+/** M12: an organisation's logo for one purpose, a file the organiser supplied. Paths are repository-relative. */
 export const LogoFileSchema = z
   .object({
     /** The PNG or JPEG that goes on a slide. */
@@ -63,12 +64,8 @@ export const OrganisationInputSchema = z
     contacts: z.array(ContactSchema),
     capacity: z.number().int().positive().optional(),
     address: z.string().optional(),
-    /**
-     * M12: its logo in the two versions a brand has, by the background each is FOR: dark ink for a light one, white for a
-     * dark one. Each is a file the organiser supplied. One is never made from the other.
-     */
-    logoForLight: LogoFileSchema.optional(),
-    logoForDark: LogoFileSchema.optional(),
+    /** M12: its logos, one per purpose (organisation-logo.ts). Each is a file the organiser supplied for it. */
+    logos: z.partialRecord(z.enum(PURPOSES), LogoFileSchema).optional(),
     history: z.array(OrganisationHistoryItemSchema),
     notes: z.string().optional(),
   })

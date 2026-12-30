@@ -1,5 +1,5 @@
 import type { EventSpeaker } from '../domain/event.schema.js';
-import { LOGO_SLOTS, logoFor, otherBackground } from '../domain/organisation-logo.js';
+import { logoFor, purposeName } from '../domain/organisation-logo.js';
 import { utcToLocal, weekdayName } from '../events/local-time.js';
 import { numberedTalks } from '../events/talk-order.js';
 import type { Precondition } from '../events/readiness.js';
@@ -157,24 +157,21 @@ export function deckPlan(ctx: RecordContext): DeckPlan {
       how: `npm run event -- venue ${id} --address "..."`,
     });
   const host = ctx.coHosts.length === 1 ? ctx.coHosts[0] : undefined;
-  const slot = LOGO_SLOTS.jointOpening;
-  const logo = host && logoFor(host, slot)?.path;
+  const logo = host && logoFor(host, 'mainSlide')?.path;
+  const purpose = purposeName('mainSlide');
   if (ctx.coHosts.length > 1)
     own.push({
       short: 'one co-host logo',
       what: `one co-host logo: the kit has a place for one, and the event has ${String(ctx.coHosts.length)} co-hosts (${ctx.coHosts.map((o) => o.name).join(', ')})`,
       owner: 'you',
     });
-  else if (host && !logo) {
-    // Only the other version stored: said, and never used here or made into this one.
-    const only = logoFor(host, otherBackground(slot));
+  else if (host && !logo)
     own.push({
-      short: only ? `the co-host's logo for ${slot} backgrounds` : "the co-host's logo",
-      what: `the logo of ${host.name} for ${slot} backgrounds${only ? ` (only the one for ${otherBackground(slot)} backgrounds is stored)` : ''}: the kit's stand-in, a second MongoDB logo, shows until then`,
+      short: `the co-host's logo for ${purpose}`,
+      what: `the logo of ${host.name} for ${purpose}: the kit's stand-in, a second MongoDB logo, shows until then`,
       owner: 'you',
-      how: `send it to the bot as a file, with the caption "${host.name} logo for ${slot} background"`,
+      how: `send it to the bot as a file, with the caption "${host.name} logo for ${purpose}"`,
     });
-  }
 
   const opening: PlannedOpening = {
     joint,

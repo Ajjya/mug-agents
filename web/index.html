@@ -1003,8 +1003,7 @@
                 ),
               )
             : '',
-          // A settled one has none, but for a logo whose background was read from one word.
-          ...(v.settled && v.actions.length === 0
+          ...(v.settled
             ? []
             : v.actions.map((row) =>
                 h(

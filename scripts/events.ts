@@ -4,7 +4,7 @@ import { isEntityId } from '../src/domain/common.js';
 import { allPages } from '../src/agents/planner/plan-persistence.js';
 import type { Organisation } from '../src/domain/organisation.schema.js';
 import { LogoImageError, prepareLogo } from '../src/events/logo-image.js';
-import { logoFor } from '../src/domain/organisation-logo.js';
+import { purposeList, purposeName } from '../src/domain/organisation-logo.js';
 import { MaterialError } from '../src/events/material.js';
 import { EventAdmin, EventAdminError } from '../src/events/event-admin.js';
 import { OrganisationAdmin, unreferenced } from '../src/events/organisation-admin.js';
@@ -28,13 +28,13 @@ import { MongoProposalsRepository } from '../src/intake/proposals.repository.js'
 import { readFileSync } from 'node:fs';
 import {
   aspectRatio,
-  fill,
   isRoughlySquare,
-  proposeBackground,
-  sizeOnSlide,
+  onSlide,
   squareWarning,
-  storeLogoVersion,
+  storeLogo,
+  withLogo,
 } from '../src/intake/logo.js';
+import { purposeInCaption } from '../src/intake/logo-purpose.js';
 
 const USAGE = `Usage: npm run events -- <command> [options]
 
@@ -54,11 +54,10 @@ const USAGE = `Usage: npm run events -- <command> [options]
                                 Lisbon"). At least 5 characters (an event alias needs 8), and never another
                                 organisation's name or alias; one refused value refuses the whole write. Matched as a
                                 whole name, accents and case ignored, by import, intake and the Telegram intake
-  organisation-logo <orgId> --file <svg|pdf|png|jpg> [--for light|dark]
-                                its logo, for the opening slide of an event it co-hosts. An SVG or a one-page PDF is
-                                drawn to a transparent PNG, and kept. It has two versions, by the background each is
-                                for. Without --for nothing is stored: it says what the file measures and which one it
-                                looks like. Again: replaces that version (the earlier file stays)
+  organisation-logo <orgId> --file <svg|pdf|png|jpg> [--for "main slide"]
+                                its logo for one purpose. An SVG or a one-page PDF is drawn to a transparent PNG, and
+                                kept. Without --for, or with a purpose that is not one, nothing is stored and the
+                                purposes are listed. Again: replaces the one for that purpose (the earlier file stays)
   organisation-remove <orgId>   removes an organisation ONLY if nothing refers to it: no event (venue, co-host), no
                                 contact, no linked mail, no open note. Otherwise refused, naming what refers to it.
                                 The ledger keeps the whole organisation as it was. Asks first
@@ -131,37 +130,32 @@ runCli(
           console.error(`No organisation ${target}: nothing was stored.`);
           return 1;
         }
-        const background = values.for;
-        if (background !== undefined && background !== 'light' && background !== 'dark')
-          return usage();
+        const purpose = values.for && purposeInCaption(values.for).purpose;
         const bytes = readFileSync(values.file);
-        const { source, image, width, height, ink, liveText } = await prepareLogo(bytes);
+        const { source, image, width, height, liveText } = await prepareLogo(bytes);
         const vector = source === 'svg' || source === 'pdf';
         const ratio = aspectRatio({ width, height });
         printOrg(org);
         console.log(
           `    ${source.toUpperCase()}${vector ? ', drawn to a PNG' : ''}: ${String(width)} x ${String(height)} pixels, ${ratio.toFixed(2)} : 1`,
         );
-        console.log(
-          isRoughlySquare(ratio)
-            ? squareWarning(ratio)
-            : `On the slide: ${sizeOnSlide(ratio)}: ${fill(ratio)}.`,
-        );
         if (liveText)
           console.log(
             "Its lettering is text, not outlines: drawn with this Mac's fonts, it may not be the brand's.",
           );
-        console.log(proposeBackground(ink ?? {}).why);
-        if (!background) {
+        if (!purpose) {
           console.log(
-            'Nothing was stored. Say which background it is for: the same command with --for light, or --for dark.',
+            `Nothing was stored. ${values.for ? `"${values.for}" is not a purpose I know. ` : ''}${purposeList()} Say it with --for.`,
           );
           return 1;
         }
+        console.log(
+          isRoughlySquare(ratio) ? squareWarning(ratio, purpose) : onSlide(ratio, purpose),
+        );
         const root = process.cwd();
-        const { patch, putBack } = storeLogoVersion(
+        const { logo, putBack } = storeLogo(
           org._id,
-          background,
+          purpose,
           {
             file: stageFile('logo', image, source === 'jpeg' ? 'jpg' : 'png', { root }),
             ...(vector ? { original: stageFile('logo', bytes, source, { root }) } : {}),
@@ -170,11 +164,13 @@ runCli(
           },
           { root, now: new Date() },
         );
-        await orgsRepo.updateById(org._id, patch, org.version).catch((err: unknown) => {
-          putBack();
-          throw err;
-        });
-        console.log(`    for ${background} backgrounds: ${logoFor(patch, background)?.path ?? ''}`);
+        await orgsRepo
+          .updateById(org._id, withLogo(org, purpose, logo), org.version)
+          .catch((err: unknown) => {
+            putBack();
+            throw err;
+          });
+        console.log(`    for ${purposeName(purpose)}: ${logo.path}`);
         return 0;
       }
       case 'organisation-remove': {

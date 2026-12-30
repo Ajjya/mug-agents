@@ -76,9 +76,9 @@ describe('written: the file moves, and nothing is left in staging', () => {
     const s = await setup();
     const p = await logo(s, 1);
     expect(inDir(s, 'logo')).toHaveLength(1);
-    await s.tap(2, p._id, { t: 'save', background: 'light' });
+    await s.tap(2, p._id, { t: 'save', purpose: 'mainSlide' });
     expect(inDir(s, 'logo')).toEqual([]);
-    const stored = (await org(s))?.logoForLight?.path ?? '';
+    const stored = (await org(s))?.logos?.mainSlide?.path ?? '';
     expect(existsSync(join(s.root, stored))).toBe(true);
     expect(fileOf((await s.intake.get(p._id)) as Proposal)).toBe(stored);
   });
@@ -88,9 +88,9 @@ describe('written: the file moves, and nothing is left in staging', () => {
     const a = await logo(s, 1);
     const b = await logo(s, 2);
     expect(inDir(s, 'logo')).toHaveLength(2);
-    await s.tap(3, a._id, { t: 'save', background: 'light' });
-    await s.tap(4, b._id, { t: 'save', background: 'dark' });
-    expect((await org(s))?.logoForDark).toBeDefined();
+    await s.tap(3, a._id, { t: 'save', purpose: 'mainSlide' });
+    await s.tap(4, b._id, { t: 'save', purpose: 'mainSlide' });
+    expect((await org(s))?.logos?.mainSlide).toBeDefined();
     expect(inDir(s, 'logo')).toEqual([]);
   });
 
@@ -99,12 +99,12 @@ describe('written: the file moves, and nothing is left in staging', () => {
     const p = await logo(s, 1);
     const real = s.organisations.updateWithRetry.bind(s.organisations);
     s.organisations.updateWithRetry = () => Promise.reject(new Error('the database went away'));
-    await s.tap(2, p._id, { t: 'save', background: 'light' });
+    await s.tap(2, p._id, { t: 'save', purpose: 'mainSlide' });
     expect((await s.intake.get(p._id))?.state).toBe('pending');
     expect(inDir(s, 'logo')).toHaveLength(1);
     s.organisations.updateWithRetry = real;
-    await s.tap(3, p._id, { t: 'save', background: 'light' });
-    expect((await org(s))?.logoForLight).toBeDefined();
+    await s.tap(3, p._id, { t: 'save', purpose: 'mainSlide' });
+    expect((await org(s))?.logos?.mainSlide).toBeDefined();
   });
 
   const writeNote = async (s: Harness, id: string, only?: string): Promise<void> => {
@@ -206,21 +206,17 @@ describe('what was staged before files were moved', () => {
 
   it('written, and the record has the same bytes: removed now', async () => {
     const s = await setup();
-    const path = await legacy(s, 1, `${ORG} logo for light background`);
+    const path = await legacy(s, 1, `${ORG} logo for the main slide`);
     const r = await sweep(s, s.clock.now);
     expect(r.removed.map((f) => f.path)).toEqual([path]);
     expect(r.lines.join('\n')).toContain('is the same file');
-    expect(existsSync(join(s.root, (await org(s))?.logoForLight?.path ?? ''))).toBe(true);
+    expect(existsSync(join(s.root, (await org(s))?.logos?.mainSlide?.path ?? ''))).toBe(true);
   });
 
-  it('not while its correction button works, nor when the stored copy is not the same', async () => {
-    const s = await setup();
-    await legacy(s, 1, `${ORG} logo light`);
-    expect((await sweep(s, s.clock.now)).removed).toEqual([]);
-    expect((await sweep(s, later(s, 1.1))).removed).toHaveLength(1);
+  it('not when the stored copy is not the same', async () => {
     const other = await setup();
-    await legacy(other, 1, `${ORG} logo for light background`);
-    writeFileSync(join(other.root, (await org(other))?.logoForLight?.path ?? ''), 'other');
+    await legacy(other, 1, `${ORG} logo for the main slide`);
+    writeFileSync(join(other.root, (await org(other))?.logos?.mainSlide?.path ?? ''), 'other');
     expect((await sweep(other, other.clock.now)).removed).toEqual([]);
   });
 });
@@ -242,8 +238,8 @@ describe('afterwards', () => {
     const s = await setup();
     const p = await logo(s, 1);
     await sweep(s, later(s, 40)); // a clock that jumped: the proposal itself is still within its day
-    await s.tap(2, p._id, { t: 'save', background: 'light' });
-    expect((await org(s))?.logoForLight).toBeUndefined();
+    await s.tap(2, p._id, { t: 'save', purpose: 'mainSlide' });
+    expect((await org(s))?.logos?.mainSlide).toBeUndefined();
     expect((await s.intake.get(p._id))?.history.at(-1)?.what).toContain('by the staging policy');
   });
 

@@ -1,11 +1,11 @@
 import { resolve } from 'node:path';
 import type { Event } from '../domain/event.schema.js';
 import {
-  correctionOf,
-  LOGO_SLOTS,
-  otherBackground as other,
-  storedVersions,
-  type Background,
+  heldLogos,
+  purposeList,
+  purposeName,
+  PURPOSES,
+  type LogoPurpose,
 } from '../domain/organisation-logo.js';
 import type { Organisation } from '../domain/organisation.schema.js';
 import type { MailFactState, MailItem } from '../domain/mail.schema.js';
@@ -68,22 +68,18 @@ import { STALE_CLAIM_MS, WriteUnderWayError } from '../record/ledger.js';
 import type { LogoPayload } from '../domain/proposal.schema.js';
 import { LogoImageError, type LogoPreparer, type PreparedLogo } from '../events/logo-image.js';
 import { stageFile, whyGone } from '../events/staging.js';
-import { backgroundInFilename } from './logo-background.js';
 import {
   aspectRatio,
   CAPTION_HINT,
   captionWithoutPicture,
-  fill,
   isLogoCaption,
   isRoughlySquare,
   noneOfThem,
+  onSlide,
   pictureMissing,
   readCaption,
-  reconcile,
-  type SavedLogo,
   type WrittenLogo,
   RECEIPT_WORDS,
-  sizeOnSlide,
   squareWarning,
   whichOrganisation,
 } from './logo.js';
@@ -110,8 +106,8 @@ export type Action =
   | { t: 'date'; choice: number }
   | { t: 'confirm'; to: boolean }
   | { t: 'write' }
-  /** M12: saves a logo, as the version for that background. */
-  | { t: 'save'; background: Background }
+  /** M12: saves a logo, for that purpose. */
+  | { t: 'save'; purpose: LogoPurpose }
   | { t: 'cancel' };
 
 export interface ViewAction {
@@ -178,15 +174,10 @@ export interface IntakeDeps {
     payload: ReceiptPayload,
     event: Event,
   ) => Promise<{ event: Event; path: string }>;
-  /** M12: draws a vector logo, and measures any. Throws LogoImageError. */
+  /** M12: draws a vector logo, and gives the shape of any. Throws LogoImageError. */
   prepareLogo: LogoPreparer;
   /** M12: puts a logo on its organisation. */
-  writeLogo: (
-    proposalId: string,
-    payload: LogoPayload,
-    surface: Surface,
-    wrong?: { background: Background } & SavedLogo,
-  ) => Promise<WrittenLogo>;
+  writeLogo: (proposalId: string, payload: LogoPayload, surface: Surface) => Promise<WrittenLogo>;
   /** M9: writes a mail proposal's ticked items, each declared with its message and sentence. */
   applyMail: (input: {
     proposalId: string;
@@ -414,8 +405,8 @@ export class ProposalService {
   }
 
   /**
-   * M12: a picture whose caption says it is a logo. Nothing is read by a model: the caption names the organisation, or
-   * the closest stored ones are asked about.
+   * M12: a picture whose caption says it is a logo. Nothing is read by a model: the caption names the organisation and
+   * what the logo is for, or it is asked.
    */
   async submitLogo(input: {
     bytes: Buffer;
@@ -424,19 +415,17 @@ export class ProposalService {
     origin: Origin;
     receivedAt: string;
     sentAsPhoto?: boolean;
-    /** The file's name: a hint of the background, when the caption says nothing of it. Not kept. */
-    fileName?: string;
   }): Promise<{ proposal?: Proposal; refusal?: string; notSaved?: string }> {
     const caption = input.caption.trim();
     if (findBankDetails(caption).length > 0) return { refusal: BANK_REFUSAL };
     const seen = await this.byOrigin(input.origin);
     if (seen) return { proposal: seen };
     const organisations = await this.d.world.organisations();
-    const { name, claim: said } = readCaption(caption, organisations);
+    const { name, purpose, unknown } = readCaption(caption, organisations);
     if (!name)
       return {
         refusal:
-          'Not saved: the caption does not say whose logo it is. Send the picture again with "<organisation> logo" as its caption.',
+          'Not saved: the caption does not say whose logo it is. Send the picture again with "<organisation> logo for the main slide" as its caption.',
       };
     const which = whichOrganisation(name, organisations);
     if ('near' in which && which.near.length === 0) return { refusal: noneOfThem(name) };
@@ -447,8 +436,7 @@ export class ProposalService {
       if (err instanceof LogoImageError) return { refusal: `Not saved: ${err.message}` };
       throw err;
     }
-    const { source, image, width, height, ink, liveText } = logo;
-    const claim = said ?? (input.fileName ? backgroundInFilename(input.fileName) : undefined);
+    const { source, image, width, height, liveText } = logo;
     const opts = { root: this.d.root };
     const proposal = await this.d.proposals.insert({
       producer: 'logo',
@@ -465,15 +453,15 @@ export class ProposalService {
           : {}),
         width,
         height,
-        ...(ink ?? {}),
         ...(liveText ? { liveText } : {}),
-        ...(claim ? { claim } : {}),
+        ...(purpose ? { purpose } : {}),
+        ...(unknown ? { unknownPurpose: unknown } : {}),
         ...(input.sentAsPhoto ? { sentAsPhoto: true } : {}),
         ...which,
         ...('near' in which
           ? {}
           : {
-              stored: storedVersions(organisations.find((o) => o._id === which.organisationId)),
+              held: heldLogos(organisations.find((o) => o._id === which.organisationId)),
             }),
       },
       history: [this.entry(input.surface, `logo received, for "${name}"`)],
@@ -486,44 +474,33 @@ export class ProposalService {
   }
 
   /**
-   * Saves a logo without asking, when the organisation is known and what was said of the background agrees with what was
-   * measured. A square one still waits: whether there is a horizontal version is a question of its own.
+   * Saves a logo without asking, when the caption said whose it is and what for. A square one still waits: whether there is
+   * a horizontal version is a question of its own.
    */
   private async saveUnasked(p: Proposal, surface: Surface): Promise<ActOutcome | undefined> {
-    if (p.payload.kind !== 'logo' || !p.payload.organisationId) return undefined;
-    const { save } = reconcile(p.payload);
-    if (!save || isRoughlySquare(aspectRatio(p.payload))) return undefined;
-    return await this.saveLogo(p, { ...p.payload, background: save, unasked: true }, surface);
+    const l = p.payload;
+    if (l.kind !== 'logo' || !l.organisationId || !l.purpose) return undefined;
+    if (isRoughlySquare(aspectRatio(l))) return undefined;
+    return await this.saveLogo(p, l, l.purpose, surface);
   }
 
-  /** Puts it on the organisation, as the version for `l.background`. */
+  /** Puts it on the organisation, for that purpose. */
   private async saveLogo(
     p: Proposal,
-    l: LogoPayload & { background: Background },
+    logo: LogoPayload,
+    purpose: LogoPurpose,
     surface: Surface,
   ): Promise<ActOutcome> {
-    const b = l.background;
-    const was = p.payload as LogoPayload;
-    // Already written: this corrects it, so what was saved comes off in the same write.
-    const wrong =
-      p.state === 'written' && was.background && was.saved
-        ? { background: was.background, ...was.saved }
-        : undefined;
-    const how = wrong ? 'corrected' : l.unasked ? 'read' : 'answered';
-    const writing = await this.save(
-      p,
-      { state: 'writing' },
-      surface,
-      `${how}: for ${b} backgrounds`,
-    );
+    const l = { ...logo, purpose };
+    const what = `for ${purposeName(purpose)}`;
+    const writing = await this.save(p, { state: 'writing' }, surface, what);
     let written: WrittenLogo;
     try {
-      written = await this.d.writeLogo(p._id, l, surface, wrong);
+      written = await this.d.writeLogo(p._id, l, surface);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'an error';
-      const back = p.state === 'written' ? 'written' : 'pending';
       return {
-        proposal: await this.save(writing, { state: back }, surface, `not written: ${msg}`),
+        proposal: await this.save(writing, { state: 'pending' }, surface, `not written: ${msg}`),
         ...notSaved(err, msg),
         refused: true,
       };
@@ -533,9 +510,9 @@ export class ProposalService {
         writing,
         { state: 'written', payload: { ...l, ...written } },
         surface,
-        `written: the logo of ${l.organisation ?? l.name}, for ${b} backgrounds`,
+        `written: the logo of ${l.organisation ?? l.name}, ${what}`,
       ),
-      notice: wrong ? 'Corrected.' : 'Saved.',
+      notice: 'Saved.',
     };
   }
 
@@ -558,7 +535,7 @@ export class ProposalService {
               ...rest,
               organisationId: asked.id,
               organisation: asked.name,
-              stored: storedVersions(has),
+              held: heldLogos(has),
             },
           },
           surface,
@@ -574,7 +551,7 @@ export class ProposalService {
               p,
               {
                 state: 'cancelled',
-                error: `Not saved. Send the horizontal one as a file (📎 → File), with "${name} logo" as its caption.`,
+                error: `Not saved. Send the horizontal one as a file (📎 → File), with "${name} logo${l.purpose ? ` for ${purposeName(l.purpose)}` : ''}" as its caption.`,
               },
               surface,
               'a horizontal version will be sent',
@@ -596,7 +573,7 @@ export class ProposalService {
       case 'save': {
         if (!l.organisationId)
           return { proposal: p, notice: 'Which organisation first.', refused: true };
-        return await this.saveLogo(p, { ...l, background: a.background }, surface);
+        return await this.saveLogo(p, l, a.purpose, surface);
       }
       case 'cancel':
         return await this.cancel(p, surface);
@@ -623,42 +600,22 @@ export class ProposalService {
           'It came as a photo, which Telegram compresses, and a transparent background is lost. As a file (📎 → File) it stays as it is.',
         ]
       : [];
-    const said = reconcile(l);
-    if (p.state === 'written' && l.background) {
-      const b = l.background;
-      const slot = LOGO_SLOTS.jointOpening;
-      const lacking = l.stored?.[other(b)] === undefined;
-      const replaced = l.stored?.[b];
-      const correct = correctionOf(l);
+    if (p.state === 'written') {
+      // Saved before purposes: what it was for is not said again.
+      if (!l.purpose) return text(`Saved as a logo of ${whose}${this.where(p, 'written')}.`);
+      const replaced = l.held?.[l.purpose];
       return text(
         [
           [
-            `Saved as the logo of ${whose} for ${b} backgrounds${this.where(p, 'written')}. It is theirs, not one event's: every event they co-host uses it, from the next time its deck is built.`,
-            b === slot
-              ? `On the opening slide it is ${sizeOnSlide(ratio)}: ${fill(ratio)}.`
-              : `The opening slide takes the one for ${slot} backgrounds${lacking ? ', which is not stored: it stays blocked until you send it' : ''}.`,
-            ...(lacking && b === slot
-              ? [
-                  `The one for ${other(b)} backgrounds is not stored. No slide needs it now; it is never made from this one.`,
-                ]
-              : []),
+            `Saved as the logo of ${whose} for ${purposeName(l.purpose)}${this.where(p, 'written')}. It is theirs, not one event's: every event they co-host uses it, from the next time its deck is built.`,
+            onSlide(ratio, l.purpose),
             ...(replaced
               ? [`It replaces the one saved ${replaced.slice(0, 10)}; that file is kept.`]
               : []),
           ].join(' '),
-          // Saved on what was written: how it was read, and what could not be checked.
-          ...(l.unasked ? [...(said.say ? [said.say] : []), ...lettering, ...photo] : []),
+          ...lettering,
+          ...photo,
         ].join('\n\n'),
-        correct
-          ? [
-              [
-                {
-                  label: `No, for ${correct} background`,
-                  action: { t: 'save', background: correct },
-                },
-              ],
-            ]
-          : [],
       );
     }
     const asked = l.organisationId ? undefined : l.near?.[0];
@@ -678,52 +635,52 @@ export class ProposalService {
       ...lettering,
     ];
     const square = isRoughlySquare(ratio);
-    // Said in full and not contradicted: a square one asks only about its shape.
-    const settled = square && said.save && !l.claim?.bare;
-    const order: Background[] = settled ? [said.first] : [said.first, other(said.first)];
-    const which = [
-      ...(said.say ? [said.say] : settled ? [] : [`You said for a ${said.first} background.`]),
-      ...order.flatMap((b) => {
-        const at = l.stored?.[b];
-        return at
+    const offered = l.purpose ? [l.purpose] : PURPOSES;
+    const about = offered.flatMap((x) => {
+      const at = l.held?.[x];
+      return [
+        square ? squareWarning(ratio, x) : onSlide(ratio, x),
+        ...(at
           ? [
-              `Saving it for ${b} backgrounds replaces the one saved ${at.slice(0, 10)}; that file is kept.`,
+              `Saving it for ${purposeName(x)} replaces the one saved ${at.slice(0, 10)}; that file is kept.`,
             ]
-          : [];
-      }),
-    ];
-    const saves = order.map((b): ViewAction[] => [
-      {
-        label: `${square ? 'Save this one, for' : 'For'} ${b} background`,
-        action: { t: 'save', background: b },
-      },
-    ]);
-    if (square)
-      return text(
-        [
-          ...lines,
-          '',
-          squareWarning(ratio),
-          ...photo.flatMap((x) => ['', x]),
-          '',
-          ...which,
-          '',
-          settled
-            ? 'Do you have a horizontal version?'
-            : 'Do you have a horizontal version? If not, is this one for a light background or a dark background?',
-        ].join('\n'),
-        [[{ label: 'Yes, I will send it', action: { t: 'no', candidate: 0 } }], ...saves, [cancel]],
-      );
+          : []),
+      ];
+    });
+    const which = l.purpose
+      ? []
+      : [
+          l.unknownPurpose
+            ? `The caption says it is for "${l.unknownPurpose}", which is not a purpose I know. ${purposeList()}`
+            : `The caption does not say what it is for. ${purposeList()}`,
+          'Which slide is it for?',
+        ];
+    const saves = offered.map((x): ViewAction[] => {
+      const name = purposeName(x);
+      return [
+        {
+          label: square
+            ? `Save this one, for ${name}`
+            : `${name[0]?.toUpperCase() ?? ''}${name.slice(1)}`,
+          action: { t: 'save', purpose: x },
+        },
+      ];
+    });
     return text(
       [
         ...lines,
-        `On the opening slide it is ${sizeOnSlide(ratio)}: ${fill(ratio)}.`,
+        ...about,
         ...photo.flatMap((x) => ['', x]),
-        '',
-        ...which,
-        'Is it for a light background or a dark background?',
+        ...(which.length > 0 ? ['', ...which] : []),
+        ...(square ? ['', 'Do you have a horizontal version?'] : []),
       ].join('\n'),
-      [...saves, [cancel]],
+      [
+        ...(square
+          ? [[{ label: 'Yes, I will send it', action: { t: 'no', candidate: 0 } as const }]]
+          : []),
+        ...saves,
+        [cancel],
+      ],
     );
   }
 
@@ -1125,27 +1082,6 @@ export class ProposalService {
   ): Promise<ActOutcome> {
     const p = await this.d.proposals.findById(id);
     if (!p) return { proposal: null, notice: 'Unknown note.', refused: true };
-    // The one thing a written proposal still takes: a logo's background, when a word was read the wrong way round.
-    if (
-      p.state === 'written' &&
-      p.payload.kind === 'logo' &&
-      action.t === 'save' &&
-      action.background === correctionOf(p.payload) &&
-      p.version === expectedVersion &&
-      !this.expired(p)
-    ) {
-      try {
-        const { unasked: _u, ...l } = p.payload;
-        return await this.saveLogo(p, { ...l, background: action.background }, surface);
-      } catch (err) {
-        if (!(err instanceof VersionConflictError)) throw err;
-        return {
-          proposal: await this.d.proposals.findById(id),
-          notice: 'This changed elsewhere: here it is as it is now.',
-          refused: true,
-        };
-      }
-    }
     if (p.state === 'written')
       return { proposal: p, notice: `Already written${this.where(p, 'written')}.`, refused: true };
     if (p.state === 'cancelled' || p.state === 'failed')

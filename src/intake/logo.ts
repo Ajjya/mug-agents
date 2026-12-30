@@ -1,18 +1,23 @@
 import { join } from 'node:path';
 import { organisationNamed } from '../domain/event-identity.js';
-import { LOGO_FIELD, logoFor, type Background } from '../domain/organisation-logo.js';
-import type { LogoFile, Organisation, OrganisationPatch } from '../domain/organisation.schema.js';
+import {
+  LOGO_PURPOSES,
+  logoFor,
+  purposeName,
+  PURPOSES,
+  type LogoPurpose,
+} from '../domain/organisation-logo.js';
+import type { LogoFile, Organisation } from '../domain/organisation.schema.js';
 import type { LogoPayload, Surface } from '../domain/proposal.schema.js';
 import { storeOrganisationLogo } from '../events/material.js';
 import { declareWrite } from '../record/provenance.js';
 import type { OrganisationsRepository } from '../repositories/organisations.repository.js';
-import { withUnset } from '../repositories/base.repository.js';
-import { backgroundInCaption, type BackgroundClaim } from './logo-background.js';
+import { PREPOSITION, purposeInCaption, type CaptionPurpose } from './logo-purpose.js';
 import { closestOrganisations } from './note/guards.js';
 
 /**
- * M12: a picture whose caption says it is an organisation's logo ("Lisbon JUG logo"). The caption is read in code, no
- * model. The logo is the organisation's, not an event's.
+ * M12: a picture whose caption says it is an organisation's logo and what it is for ("Lisbon JUG logo for the main
+ * slide"). The caption is read in code, no model. The logo is the organisation's, not an event's.
  *
  * A name that is not a stored one is asked about ("is this X?"), closest first. Nothing here creates an organisation:
  * that is how a duplicate was made on 16 Dec.
@@ -23,7 +28,7 @@ export const RECEIPT_WORDS =
   /€|\b(eur|receipt|invoice|recibo|fatura|expense|paid|dinner|lunch|taxi)\b/i;
 const LOGO = /\blogo(?:tipo|s)?\b/i;
 const LEAD =
-  /^(?:(?:here(?:['’]s| is)|this is|attached|new|updated|the|a|an|our|their|of|for|from|do|da|de)\s+)+/i;
+  /^(?:(?:here(?:['’]s| is)|this is|attached|new|updated|the|a|an|our|their|of|for|from|do|da|de)(?:\s+|$))+/i;
 
 export const isLogoCaption = (caption: string): boolean =>
   LOGO.test(caption) &&
@@ -47,19 +52,34 @@ export function nameInCaption(caption: string): string | undefined {
   return /\p{L}/u.test(name) ? name : undefined;
 }
 
+/** "<whose> logo for <something>": after the word, with whose it is already said, it is what the logo is for. */
+const TAIL = new RegExp(
+  String.raw`^(.*\blogo(?:tipo|s)?)\b[\s.,:;–—-]*${PREPOSITION}(.{1,60}?)[\s.!?]*$`,
+  'isu',
+);
+
 /**
- * Whose logo it is, and the background it is said to be for. A stored name that has the word in it ("Bright Light") is a
- * name, not a background.
+ * Whose logo it is, and what for. A stored name that has the words of a purpose in it is a name. "Logo for Marmalade
+ * Works" names whose it is, not a purpose.
  */
 export function readCaption(
   caption: string,
   organisations: readonly Organisation[],
-): { name?: string; claim?: BackgroundClaim } {
-  const { claim, rest } = backgroundInCaption(caption);
+): { name?: string } & Omit<CaptionPurpose, 'rest'> {
   const whole = nameInCaption(caption);
+  // "Main Slide Club logo": the words are the name's own.
+  if (whole && purposeInCaption(whole).rest !== whole && organisationNamed(organisations, whole))
+    return { name: whole };
+  const { rest, ...said } = purposeInCaption(caption);
+  const tail = TAIL.exec(rest);
+  const whose = tail && nameInCaption(tail[1] ?? '');
+  if (whose && closestOrganisations(organisations, whose).length > 0)
+    return {
+      name: whose,
+      ...(said.purpose || said.unknown ? said : { unknown: (tail[2] ?? '').trim() }),
+    };
   const name = nameInCaption(rest);
-  if (whole && whole !== name && organisationNamed(organisations, whole)) return { name: whole };
-  return { ...(name ? { name } : {}), ...(claim ? { claim } : {}) };
+  return { ...(name ? { name } : {}), ...said };
 }
 
 /**
@@ -70,7 +90,7 @@ export function captionWithoutPicture(
   message: string,
   organisations: readonly Organisation[],
 ): string | undefined {
-  const text = backgroundInCaption(message.trim())
+  const text = purposeInCaption(message.trim())
     .rest.replace(/[\s,;:()–—-]+$/, '')
     .trim();
   if (!isLogoCaption(text) || text.includes('\n')) return undefined;
@@ -87,16 +107,13 @@ export function captionWithoutPicture(
 }
 
 export const pictureMissing = (name: string): string =>
-  `No picture came with this, so nothing was saved. I cannot tell which picture a separate message is about. Send the picture again, with "${name} logo" as its caption, in one message.`;
+  `No picture came with this, so nothing was saved. I cannot tell which picture a separate message is about. Send the picture again, with "${name} logo for ${purposeName(PURPOSES[0])}" as its caption, in one message.`;
 
 /** What to say when a picture with no caption was not a receipt. */
-export const CAPTION_HINT =
-  'If it was a logo or a speaker\'s photo, send it again with a caption in the same message: "<organisation> logo", or "photo of <speaker>".';
+export const CAPTION_HINT = `If it was a logo or a speaker's photo, send it again with a caption in the same message: "<organisation> logo for ${purposeName(PURPOSES[0])}", or "photo of <speaker>".`;
 
 // ---- the shape -------------------------------------------------------------------------------------------
 
-/** The second logo's place on the kit's joint opening slide, in inches. */
-export const SLOT = { width: 4.61, height: 1.18 };
 /** Narrower than this it is a square mark, not a lockup: it covers little more than a third of the place, or less. */
 const ROUGHLY_SQUARE = 1.5;
 
@@ -104,104 +121,40 @@ export const aspectRatio = (s: { width: number; height: number }): number =>
   Math.round((s.width / s.height) * 1000) / 1000;
 
 /** How the logo sits in its place: as large as it goes whole, never stretched, never cropped. */
-export function fitted(ratio: number): { width: number; height: number; share: number } {
-  const width = Math.min(SLOT.width, SLOT.height * ratio);
-  return { width, height: width / ratio, share: width / SLOT.width };
+export function fitted(
+  ratio: number,
+  purpose: LogoPurpose,
+): { width: number; height: number; share: number } {
+  const { place } = LOGO_PURPOSES[purpose];
+  const width = Math.min(place.width, place.height * ratio);
+  return { width, height: width / ratio, share: width / place.width };
 }
 
 export const isRoughlySquare = (ratio: number): boolean => ratio < ROUGHLY_SQUARE;
 
 const inches = (n: number): string => n.toFixed(2);
-export function sizeOnSlide(ratio: number): string {
-  const f = fitted(ratio);
-  return `${inches(f.width)} × ${inches(f.height)} in, in a place ${inches(SLOT.width)} × ${inches(SLOT.height)} in`;
-}
-
-/** Whether it fills its place, in a few words. */
-export function fill(ratio: number): string {
-  const { share, height } = fitted(ratio);
-  const wide = Math.round(share * 100);
-  const high = Math.round((height / SLOT.height) * 100);
-  if (wide >= 98 && high >= 98) return 'it fills its place';
-  return wide < 98
-    ? `it fills the height of its place and ${String(wide)}% of the width`
-    : `it fills the width of its place and ${String(high)}% of the height`;
-}
-
-export const squareWarning = (ratio: number): string =>
-  `It is ${ratio > 0.8 ? 'roughly square' : 'taller than it is wide'}, so it will not fill its place on the opening slide: it takes up ${String(Math.round(fitted(ratio).share * 100))}% of the width (${sizeOnSlide(ratio)}). It is never stretched or cropped.`;
-
-// ---- which background ------------------------------------------------------------------------------------
-
-/** At most this is mostly dark ink; at least that is mostly white. Between them it is not known, and only asked. */
-const DARK_INK = 0.35;
-const WHITE_INK = 0.75;
-
-/** Which background it looks made for, and why. A proposal: the organiser always answers. */
-export function proposeBackground(m: Measured): { background?: Background; why: string } {
-  const l = m.luminance;
-  if (l === undefined) return { why: 'Its colours could not be measured.' };
-  const mean = `mean luminance ${l.toFixed(2)}, where 0 is black and 1 is white`;
-  if (m.opaque)
-    return {
-      why: `It has no transparent background: its own will show as a box on the slide, and I cannot tell its ink from it (${mean}).`,
-    };
-  if (l <= DARK_INK) return { background: 'light', why: `mostly dark ink (${mean})` };
-  if (l >= WHITE_INK) return { background: 'dark', why: `mostly white (${mean})` };
-  return { why: `It is a mid-tone (${mean}), which could go on either background.` };
-}
-interface Measured {
-  luminance?: number | undefined;
-  opaque?: boolean | undefined;
-}
-
-/** How a claim was read, as the start of a sentence. */
-const reading = (c: BackgroundClaim): string => {
-  const read = `which I read as for a ${c.background} background`;
-  if (c.from === 'filename') return `The file's name says "${c.words}", ${read}`;
-  return c.bare ? `You wrote "${c.words}", ${read}` : `You said for a ${c.background} background`;
+const size = (ratio: number, purpose: LogoPurpose): string => {
+  const f = fitted(ratio, purpose);
+  const { place } = LOGO_PURPOSES[purpose];
+  return `${inches(f.width)} × ${inches(f.height)} in, in a place ${inches(place.width)} × ${inches(place.height)} in`;
 };
 
-export interface Reconciled {
-  /** Nothing speaks against it: saved without asking. */
-  save?: Background;
-  /** The button to put first when it is asked. */
-  first: Background;
-  /** What was said and what was measured, where the organiser has something to learn from it. */
-  say?: string;
+/** "On the main slide it is 3.67 × 1.18 in, in a place ...: it fills the height of its place and 80% of the width." */
+export function onSlide(ratio: number, purpose: LogoPurpose): string {
+  const { share, height } = fitted(ratio, purpose);
+  const wide = Math.round(share * 100);
+  const high = Math.round((height / LOGO_PURPOSES[purpose].place.height) * 100);
+  const fill =
+    wide >= 98 && high >= 98
+      ? 'it fills its place'
+      : wide < 98
+        ? `it fills the height of its place and ${String(wide)}% of the width`
+        : `it fills the width of its place and ${String(high)}% of the height`;
+  return `On ${purposeName(purpose)} it is ${size(ratio, purpose)}: ${fill}.`;
 }
 
-/**
- * What was written against what was measured. They agree: saved. They disagree: both are shown and it is asked. Where the
- * measure cannot tell, the caption is enough; a file's name is only a hint, and is not.
- */
-export function reconcile(l: Measured & { claim?: BackgroundClaim | undefined }): Reconciled {
-  const m = proposeBackground(l);
-  const c = l.claim;
-  if (!c)
-    return {
-      first: m.background ?? 'light',
-      say: m.background
-        ? `This is ${m.why}: it looks made for a ${m.background} background.`
-        : m.why,
-    };
-  if (m.background && m.background !== c.background)
-    return {
-      first: m.background,
-      say: `${reading(c)}, but this is ${m.why}, which goes on a ${m.background} one. Which is it?`,
-    };
-  if (!m.background && c.from === 'filename')
-    return { first: c.background, say: `${reading(c)}. That is only a hint. ${m.why}` };
-  const said = [
-    ...(c.bare || c.from === 'filename' ? [`${reading(c)}.`] : []),
-    ...(m.background ? [] : [`I went by your caption, which I could not check. ${m.why}`]),
-  ];
-  return {
-    save: c.background,
-    first: c.background,
-    ...(said.length > 0 ? { say: said.join(' ') } : {}),
-  };
-}
+export const squareWarning = (ratio: number, purpose: LogoPurpose): string =>
+  `It is ${ratio > 0.8 ? 'roughly square' : 'taller than it is wide'}, so it will not fill its place on ${purposeName(purpose)}: it takes up ${String(Math.round(fitted(ratio, purpose).share * 100))}% of the width (${size(ratio, purpose)}). It is never stretched or cropped.`;
 
 // ---- which organisation ----------------------------------------------------------------------------------
 
@@ -222,19 +175,22 @@ export function whichOrganisation(
 export const noneOfThem = (name: string): string =>
   `Not saved: no stored organisation is "${name}". I do not create one from a logo. If it is stored under another name, send the picture again with that name; if it is new, add it with a note first ("${name} is co-hosting ..."), then send the logo.`;
 
+/** What Save did: where the files are now. They were moved out of staging. */
+export type WrittenLogo = Pick<LogoPayload, 'file' | 'original'>;
+
 /**
- * Puts one version of the logo, and the vector file it was drawn from, in the organisation's own folder. Returns the field
- * to set (that version's only, so the other is never touched), and what puts staged files back if it is then not set.
+ * Puts a logo, and the vector file it was drawn from, in the organisation's own folder, for one purpose. Returns what goes
+ * on the record for it, and what puts staged files back if it is then not set.
  */
-export function storeLogoVersion(
+export function storeLogo(
   organisationId: string,
-  background: Background,
+  purpose: LogoPurpose,
   logo: { file: string; original?: string; width: number; height: number },
   opts: { root: string; now: Date },
-): { patch: OrganisationPatch; path: string; original?: string; putBack: () => void } {
+): { logo: LogoFile; putBack: () => void } {
   const { putBack, ...stored } = storeOrganisationLogo(
     organisationId,
-    background,
+    purpose,
     join(opts.root, logo.file),
     {
       ...opts,
@@ -242,22 +198,17 @@ export function storeLogoVersion(
     },
   );
   return {
-    patch: {
-      [LOGO_FIELD[background]]: {
-        ...stored,
-        addedAt: opts.now.toISOString(),
-        aspectRatio: aspectRatio(logo),
-      },
-    },
-    ...stored,
+    logo: { ...stored, addedAt: opts.now.toISOString(), aspectRatio: aspectRatio(logo) },
     putBack,
   };
 }
 
-export type SavedLogo = NonNullable<LogoPayload['saved']>;
-
-/** What Save did, and where the files are now: they were moved, and a correction reads them from there. */
-export type WrittenLogo = Pick<LogoPayload, 'file' | 'original'> & { saved: SavedLogo };
+/** The organisation's logos with this one in its place: the others are as they were. */
+export const withLogo = (
+  o: Pick<Organisation, 'logos'>,
+  purpose: LogoPurpose,
+  logo: LogoFile,
+): Required<Pick<Organisation, 'logos'>> => ({ logos: { ...o.logos, [purpose]: logo } });
 
 /** Save: the files are stored, and the organisation points at them. */
 export async function writeLogo(
@@ -269,34 +220,23 @@ export async function writeLogo(
     root: string;
     now: () => Date;
   },
-  /** The version saved a moment ago under the wrong background: taken off, and what it replaced put back. */
-  wrong?: { background: Background } & SavedLogo,
 ): Promise<WrittenLogo> {
-  const { organisationId: id, background, file, original, width, height } = payload;
+  const { organisationId: id, purpose, file, original, width, height } = payload;
   if (!id) throw new Error('which organisation is not answered yet');
-  if (!background) throw new Error('which background it is for is not answered yet');
-  const { patch, putBack, ...at } = storeLogoVersion(
+  if (!purpose) throw new Error('which slide it is for is not answered yet');
+  const { logo, putBack } = storeLogo(
     id,
-    background,
+    purpose,
     { file, width, height, ...(original ? { original } : {}) },
     { root: deps.root, now: deps.now() },
   );
-  let before: LogoFile | undefined;
   const org = await declareWrite(
     {
       via: 'note',
       proposalId,
       source: { kind: 'note', proposalId, quote: payload.caption, surface },
     },
-    () =>
-      deps.organisations.updateWithRetry(id, (o) => {
-        before = logoFor(o, background);
-        if (!wrong) return patch;
-        if (logoFor(o, wrong.background)?.path !== wrong.path)
-          throw new Error(`another one was saved for ${wrong.background} backgrounds since`);
-        const field = LOGO_FIELD[wrong.background];
-        return wrong.before ? { ...patch, [field]: wrong.before } : withUnset(patch, [field]);
-      }),
+    () => deps.organisations.updateWithRetry(id, (o) => withLogo(o, purpose, logo)),
   ).catch((err: unknown) => {
     putBack();
     throw err;
@@ -305,11 +245,6 @@ export async function writeLogo(
     putBack();
     throw new Error('the organisation is no longer stored');
   }
-  const path = logoFor(org, background)?.path;
-  if (!path) throw new Error('it is not on the organisation');
-  return {
-    saved: { path, ...(before ? { before } : {}) },
-    file: at.path,
-    ...(at.original ? { original: at.original } : {}),
-  };
+  if (logoFor(org, purpose)?.path !== logo.path) throw new Error('it is not on the organisation');
+  return { file: logo.path, ...(logo.original ? { original: logo.original } : {}) };
 }

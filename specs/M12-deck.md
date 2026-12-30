@@ -79,7 +79,7 @@ unconfirmed, and that its slide will not be built until they are. A `host_talk` 
 
 ## 5a. The co-host's logo
 
-It belongs to the organisation, in two versions by the background each is **for**: `logoForLight` and `logoForDark`, each
+It belongs to the organisation, which has one per **purpose**: `logos.<purpose>`, each
 `{path, addedAt, aspectRatio, original}`. A picture whose caption says "logo" is one
 (`src/intake/logo.ts`, read in code). The name is matched exactly, by name or alias; if not, "is this X?" is asked, closest
 first, and nothing is created: "none of them" says how to add the organisation. A caption sent as a message of its own,
@@ -102,29 +102,22 @@ PDFKit that receipts are read with. An EPS is refused: macOS no longer opens Pos
 AppKit ignores some CSS (`g > path`, `path.a`, `@media`, `@font-face`) and draws black instead, so an SVG that uses it is
 refused, not drawn wrong. Lettering that is still text is drawn with this machine's fonts, and the bot says so.
 
-**Which version.** The mean luminance of the pixels that are not transparent, by their opacity: at most 0.35 proposes
-"for light", at least 0.75 "for dark". Between them, or with no transparency at all, it cannot tell.
+**What it is for.** The caption says it: "Lisbon JUG logo for the main slide" (`src/intake/logo-purpose.ts`, read in code). The
+purposes are one table, `LOGO_PURPOSES` in `src/domain/organisation-logo.ts`: the organiser's name for it, how a caption writes
+it, and its place in the kit. A new one is a new row. There is one, because the kit has one place for such a logo:
 
-The caption can say it (`src/intake/logo-background.ts`, read in code): "for dark background", "on dark", "для тёмного
-фона", "для темного тла", and the same for light. A bare "dark" is ambiguous, because brand packs use it for the ink too:
-it is read as the **background**. With nothing in the caption, the file's name is a hint (`-dark`, `-light`, `-white`,
-`-reverse`, `-on-dark`). A word that is part of a stored organisation's name is the name.
+| Purpose     | In the organiser's words                                                | Where it goes                      |
+| ----------- | ----------------------------------------------------------------------- | ---------------------------------- |
+| `mainSlide` | the main slide; also "opening slide", "главный слайд", "головний слайд" | the co-host's place, joint opening |
 
-| Said by         | Measure agrees                | Measure cannot tell         | Measure disagrees      |
-| --------------- | ----------------------------- | --------------------------- | ---------------------- |
-| caption         | saved                         | saved, and said so          | asked, with both shown |
-| the file's name | saved, said so                | asked, the hint's one first | asked, with both shown |
-| nothing         | asked, the measured one first | asked                       |                        |
+- Whose and what for both said: saved, with no question. A square one still waits for its own.
+- No purpose: "which slide is it for?", with the list. One tap.
+- A purpose that is not in the table, "not for ..." or two slides at once: said back with the list and asked. Never guessed,
+  no default.
+- A slide whose purpose has no logo is blocked, and says which purpose. **Another purpose's logo is never used for it.**
 
-A bare word or a file name that was enough is said in the reply, with one button, for a day, that corrects it: the logo moves
-to the other version and what it had replaced is put back. It is refused if a later one was saved there since. A square logo
-is never saved without its own question.
-
-Which place takes which version is a table, `LOGO_SLOTS` in `src/domain/organisation-logo.ts`, and a new place is a new
-row. It has one: the co-host's logo on the joint opening takes the version for **dark** backgrounds, always. It was decided by
-eye (2026-12-30) and nothing measures the background: the kit is fixed, and one with another SHA-256 stops the build, which is
-when the places are looked at again. Only the other one stored: the slide is blocked on the missing one, by name. **No
-version is ever derived from the other.**
+Decided 2026-12-30, in place of a version for light and one for dark backgrounds: "dark" is both the dark version of a mark and
+the version for a dark background, and that put a wrong logo on a slide. Nothing about colour is measured or asked any more.
 
 ## 6. Blocked
 

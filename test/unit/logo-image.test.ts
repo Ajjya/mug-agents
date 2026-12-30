@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import {
   confined,
   LogoImageError,
-  measureInk,
+  pixelsOf,
   prepareLogo,
   sandboxed,
   sniffLogo,
@@ -16,7 +16,6 @@ import {
   type LogoRunner,
 } from '../../src/events/logo-image.js';
 import { imageSize } from '../../src/events/material.js';
-import { proposeBackground } from '../../src/intake/logo.js';
 import { halfInk, realPng } from '../support/png.js';
 
 const NS = 'xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"';
@@ -110,26 +109,10 @@ describe('an SVG is refused before anything is drawn', () => {
   });
 });
 
-describe('the ink', () => {
-  it('is measured where it is not transparent, by its opacity', () => {
-    expect(measureInk(halfInk(40, 10, [0, 0, 0]))).toEqual({ luminance: 0, opaque: false });
-    expect(measureInk(halfInk(40, 10, [255, 255, 255]))).toEqual({ luminance: 1, opaque: false });
-    const faint = realPng(10, 10, (x) => (x < 5 ? [255, 255, 255, 51] : [0, 0, 0, 255]));
-    expect(measureInk(faint)?.luminance).toBeCloseTo(1 / 6, 2);
-    expect(measureInk(realPng(10, 10, () => [0, 0, 0, 0]))).toBeUndefined();
-    expect(measureInk(realPng(10, 10, () => [255, 255, 255, 255]))?.opaque).toBe(true);
-  });
-  it('dark is proposed for light, white for dark, and a blue is only asked about', () => {
-    const of = (rgb: number[]) => proposeBackground(measureInk(halfInk(40, 10, rgb)) ?? {});
-    expect(of([20, 20, 30]).background).toBe('light');
-    expect(of([250, 250, 250]).background).toBe('dark');
-    const blue = of([55, 118, 171]);
-    expect(blue.background).toBeUndefined();
-    expect(blue.why).toContain('could go on either');
-    const boxed = proposeBackground({ luminance: 0.95, opaque: true });
-    expect(boxed.background).toBeUndefined();
-    expect(boxed.why).toContain('no transparent background');
-    expect(proposeBackground({}).background).toBeUndefined();
+describe('the pixels', () => {
+  it('are read as they were written', () => {
+    const px = pixelsOf(realPng(2, 1, (x) => (x === 0 ? [55, 118, 171, 255] : [1, 2, 3, 51])));
+    expect([...px]).toEqual([55, 118, 171, 255, 1, 2, 3, 51]);
   });
 });
 
@@ -141,12 +124,11 @@ describe('the renderer', () => {
       prepareLogo(buf(svg('')), () => Promise.resolve(JSON.stringify({ png: blank }))),
     ).rejects.toThrow('draws nothing');
   });
-  it('a PNG is kept byte for byte, even when it cannot be measured', async () => {
+  it('a PNG is kept byte for byte, and no renderer is started', async () => {
     const given = halfInk(40, 10, [0, 0, 0]);
     const r = await prepareLogo(given, never);
     expect(r.image.equals(given)).toBe(true);
     expect(r).toMatchObject({ source: 'png', width: 40, height: 10 });
-    expect(r.ink).toBeUndefined();
   });
 });
 
@@ -157,8 +139,9 @@ describe.runIf(process.platform === 'darwin')('the real renderer, in its sandbox
     );
     expect(r).toMatchObject({ source: 'svg', width: VECTOR_LONG_SIDE, height: 600 });
     expect(VECTOR_LONG_SIDE).toBeGreaterThanOrEqual(1600);
-    // The blue exactly: 0.2126 * 55 + 0.7152 * 118 + 0.0722 * 171, over 255.
-    expect(r.ink).toEqual({ luminance: 0.425, opaque: false });
+    const px = pixelsOf(r.image);
+    expect([...px.subarray(0, 4)]).toEqual([55, 118, 171, 255]);
+    expect(px.at(-1)).toBe(0);
   });
   it('the long side is the tall one when it is taller', async () => {
     const r = await prepareLogo(buf(svg('<rect width="50" height="99"/>', 'viewBox="0 0 50 100"')));
@@ -167,16 +150,12 @@ describe.runIf(process.platform === 'darwin')('the real renderer, in its sandbox
   it("draws a PDF with the receipts' reader, to its crop box, transparent", async () => {
     const r = await prepareLogo(pdf());
     expect(r).toMatchObject({ source: 'pdf', width: 2400, height: 600 });
-    expect(r.ink?.opaque).toBe(false);
+    expect(pixelsOf(r.image).some((v, i) => i % 4 === 3 && v === 0)).toBe(true);
     await expect(prepareLogo(pdf(2))).rejects.toThrow('2 pages');
   });
   it('says when the lettering is not outlines', async () => {
     const r = await prepareLogo(buf(svg('<text y="80" font-size="80">Abc</text>')));
     expect(r.liveText).toBe(true);
-  });
-  it('measures a PNG and a white one is white', async () => {
-    const r = await prepareLogo(halfInk(60, 20, [255, 255, 255]));
-    expect(r.ink?.luminance).toBeGreaterThan(0.98);
   });
   it('a hostile SVG handed straight to it, past every check, reaches nothing', async () => {
     let hits = 0;
@@ -196,7 +175,11 @@ describe.runIf(process.platform === 'darwin')('the real renderer, in its sandbox
     const drawn = Buffer.from(out.png, 'base64');
     expect(imageSize(drawn)).toEqual({ width: 400, height: 100 });
     // The secret's green is nowhere in it: the renderer marks a missing image in red.
-    expect(measureInk(drawn)?.luminance ?? 0).toBeLessThan(0.4);
+    const px = pixelsOf(drawn);
+    const green = px.some(
+      (g, i) => i % 4 === 1 && g > 200 && (px[i - 1] ?? 0) < 60 && (px[i + 1] ?? 0) < 60,
+    );
+    expect(green).toBe(false);
 
     // The sandbox itself, with a program that does try.
     const probe = `ObjC.import('Foundation'); function run(argv) {
