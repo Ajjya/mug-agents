@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RunnerRefSchema, type Event } from '../../src/domain/event.schema.js';
+import { RunnerRefSchema, type Event, type ExpenseLine } from '../../src/domain/event.schema.js';
 import type { Organisation } from '../../src/domain/organisation.schema.js';
 import type { Speaker } from '../../src/domain/speaker.schema.js';
 import {
@@ -14,6 +14,7 @@ import {
   personName,
   renderBrief,
   type RecordContext,
+  renderShow,
 } from '../../src/events/record-view.js';
 
 const EVENT_ID = 'eeeeeeeeeeeeeeeeeeeeeee1';
@@ -268,9 +269,18 @@ describe('missing: each output by its preconditions, never by a date', () => {
           amountCents: 1000,
           currency: 'EUR',
           reimbursable: true,
+          noReceiptReason: 'paid cash, no receipt issued',
         },
       ],
     });
+    const { noReceiptReason: _why, ...bare } = (filled.expenses ?? [])[0] as ExpenseLine;
+    const unexplained = readiness(
+      ctx({ ...filled, expenses: [bare] }),
+      new Date('2027-03-05T00:00:00Z'),
+    );
+    expect(blockers(of(unexplained, 'Expense report')).join()).toContain('have no receipt');
+    expect(renderShow(ctx({ ...filled, expenses: [bare] }))).toContain('(NO RECEIPT, and');
+    expect(renderShow(ctx(filled))).toContain('(no receipt: paid cash, no receipt issued)');
     const done = readiness(ctx(filled), new Date('2027-03-05T00:00:00Z'));
     expect(of(done, 'Closing form').state).toBe('ready');
     expect(of(done, 'Expense report').state).toBe('ready');

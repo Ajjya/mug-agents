@@ -309,6 +309,11 @@ export const ExpenseLineSchema = z
       })
       .strict()
       .optional(),
+    /**
+     * Why there is no receipt, in the organiser's words ("paid cash, no receipt issued"). Without a receipt or this, the
+     * report is refused (src/events/expense-guards.ts); the schema lets such a line be read, so it can be put right.
+     */
+    noReceiptReason: text.optional(),
   })
   .strict();
 export type ExpenseLine = z.infer<typeof ExpenseLineSchema>;

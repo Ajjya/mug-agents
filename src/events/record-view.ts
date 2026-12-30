@@ -1,5 +1,6 @@
 import type { ContactLite } from './people.js';
 import type {
+  ExpenseLine,
   Event,
   EventSpeaker,
   FieldSource,
@@ -10,6 +11,7 @@ import type {
 import type { Organisation } from '../domain/organisation.schema.js';
 import type { Speaker, SpeakerStatus } from '../domain/speaker.schema.js';
 import { utcToLocal, weekdayName } from './local-time.js';
+import { noReceiptNote } from './expense-guards.js';
 import { centsToText, expenseTotals } from './expense-rules.js';
 import { isSkipped, segmentSpeakers } from './talk-order.js';
 
@@ -204,9 +206,13 @@ export function renderShow(ctx: RecordContext): string {
   out.push('');
   out.push('== Expenses (C) ==');
   const ex = e.expenses ?? [];
+  const noReceipt = (x: ExpenseLine): string => {
+    const note = noReceiptNote(x);
+    return note ? `  (${note})` : '';
+  };
   for (const x of ex)
     out.push(
-      `  ${x.date}  ${x.merchant}  "${x.description}"  ${x.category}  ${centsToText(x.amountCents)} ${x.currency}${x.reimbursable ? '' : '  NOT reimbursable'}`,
+      `  ${x.date}  ${x.merchant}  "${x.description}"  ${x.category}  ${centsToText(x.amountCents)} ${x.currency}${x.reimbursable ? '' : '  NOT reimbursable'}${noReceipt(x)}`,
     );
   if (ex.length === 0) out.push('  (none yet: filled after the event, from receipts)');
   else {

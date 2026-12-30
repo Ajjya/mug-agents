@@ -503,6 +503,29 @@ describe('M7: the page over the intake service, on 127.0.0.1', () => {
     );
   });
 
+  it('an expense line with no receipt shows why, or that no reason is recorded', async () => {
+    const e = await seedEvent(mongo, { title: 'Cash' });
+    const line: ExpenseLine = {
+      date: '2027-02-23',
+      merchant: 'X LDA',
+      description: 'pizzas',
+      category: 'food_beverage',
+      currency: 'EUR',
+      amountCents: 100,
+      reimbursable: true,
+    };
+    await declareWrite(SEED, () =>
+      new EventAdmin(new MongoEventsRepository(mongo.db), 'Europe/Lisbon').patch(e._id, {
+        expenses: [{ ...line, noReceiptReason: 'paid cash, no receipt issued' }, line],
+      }),
+    );
+    const text = (await renderPage(r, `#/event/${e._id}/expenses`))
+      .map((el) => el.textContent)
+      .join('\n');
+    expect(text).toContain('paid cash, no receipt issued');
+    expect(text).toContain('no reason recorded');
+  });
+
   it('a receipt cancelled or failed stays in private/events/_inbox/ and is listed with the orphans, never one still in the queue', async () => {
     const e = await seedEvent(mongo, { title: 'Inbox receipts' });
     const other = await seedEvent(mongo, { title: 'Not this one' });

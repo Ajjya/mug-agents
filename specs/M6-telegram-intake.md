@@ -156,8 +156,10 @@ retyped.
 ### The expense report, as a filled copy of your own template
 
 - **Totals:** `expenseTotals(lines)` already computes reimbursable, non-reimbursable and per-category totals from the
-  record's lines, in cents. Nothing new is computed. Every line has its receipt (from M7: arrived through the bot or
-  the page).
+  record's lines, in cents. Nothing new is computed.
+- **Refused, by the shared checks in `src/events/expense-guards.ts`,** the same ones `expense form` uses. Built (30 Dec):
+  a row with neither its receipt nor a recorded reason. To add there with `produce`: a receipt with no row; the merged
+  PDF's page order not matching the row order; the rows not summing to the stated total.
 - **The copy:** `event expense <id> produce --template <blank.xlsx>` writes
   `private/events/<id>/Non-Employee Expense Report <event date>.xlsx`. It is a byte copy of the template with only
   the expense-row cells, the "EXPENSE DATES" From and To, and the two totals rewritten in the sheet XML. Styles,

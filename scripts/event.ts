@@ -133,12 +133,14 @@ the proposals are printed and nothing is written.
                                 day and month are never guessed (Portuguese invoices: dmy)
   expense <id> accept           writes the last receipts draft, exactly as shown, to the record
   expense <id> [list]           the lines, their receipts and the computed totals
-  expense <id> form             the lines as the expense form's rows (MM/DD/YY) and totals
+  expense <id> form             the lines as the expense form's rows (MM/DD/YY) and totals. Refused while a line has
+                                neither its receipt nor a recorded reason why there is none
   expense <id> check --form <filled.xlsx>
                                 the filled form against the record: spellings, dates, split lines, sample rows, totals
   expense <id> add --date YYYY-MM-DD --merchant "as printed" --description "..." --amount 12,30
                    --category travel|food_beverage|other [--currency EUR]
-  expense <id> set --at <n> --field date|merchant|description|category|amount|currency --value "..."
+                   --no-receipt-reason "paid cash, no receipt issued"   a line with a receipt is made from the receipt
+  expense <id> set --at <n> --field date|merchant|description|category|amount|currency|no-receipt-reason --value "..."
   expense <id> remove --at <n>
 
 Run-of-show kinds: ${RUN_OF_SHOW_KINDS.join(', ')}. Positions are 1-based.`;
@@ -152,6 +154,7 @@ const { values, positionals } = parseArgs({
     phase: { type: 'string' },
     field: { type: 'string' },
     value: { type: 'string' },
+    'no-receipt-reason': { type: 'string' },
     clear: { type: 'boolean' },
     organisation: { type: 'string' },
     name: { type: 'string' },
@@ -898,6 +901,7 @@ runCli(
               form: values.form,
               field: values.field,
               value: values.value,
+              noReceiptReason: values['no-receipt-reason'],
             },
             { admin, inbox: inboxOwners(await new MongoProposalsRepository(db).list()) },
           );

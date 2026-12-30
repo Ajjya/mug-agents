@@ -1,5 +1,6 @@
 import type { ExpenseCategory, ExpenseLine } from '../domain/event.schema.js';
 import { decodeXml, readZipEntries } from './docx.js';
+import { noReceiptNote } from './expense-guards.js';
 import {
   CATEGORY_HEADINGS,
   centsToText,
@@ -473,6 +474,10 @@ export function renderExpenseForm(lines: readonly ExpenseLine[]): string {
     out.push(
       `  not reimbursable: ${l.merchant} ${centsToText(l.amountCents)}: ${(l.reasons ?? []).join('; ')}`,
     );
+  for (const l of lines) {
+    const note = noReceiptNote(l);
+    if (note) out.push(`  ${l.merchant} ${centsToText(l.amountCents)}: ${note}`);
+  }
   return out.join('\n');
 }
 

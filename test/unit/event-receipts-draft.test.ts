@@ -468,12 +468,90 @@ describe('nothing is written until accepted; corrections are commands, not quest
         description: 'taxi to the venue',
         amount: '9,50',
         category: 'travel',
+        noReceiptReason: 'paid cash, no receipt issued',
       },
       { admin: store.admin },
     );
     expect(store.event().expenses).toHaveLength(1);
     await expenseCommand(store.event(), { sub: 'remove', at: '1' }, { admin: store.admin });
     expect(store.event().expenses).toHaveLength(0);
+  });
+});
+
+describe('a row has its receipt, or a recorded reason why there is none', () => {
+  const REASON = 'paid cash, no receipt issued';
+  const TAXI = {
+    date: '2027-11-04',
+    merchant: 'Sample Táxis Lda',
+    description: 'taxi to the venue',
+    category: 'travel' as const,
+    currency: 'EUR',
+    amountCents: 950,
+    reimbursable: true,
+  };
+  const withReceipt = (path: string) => ({
+    ...TAXI,
+    receipt: { path, lines: [], printedTotal: '9,50', read: 'text_layer' as const },
+  });
+  const capture = () => {
+    const out = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const err = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const text = (m: typeof out): string => m.mock.calls.map((c) => String(c[0])).join('\n');
+    return { out: () => text(out), err: () => text(err) };
+  };
+
+  it('expense add without a reason is refused and adds nothing; with one, the reason is on the line', async () => {
+    const io = capture();
+    const store = eventStore();
+    const add = {
+      sub: 'add',
+      date: TAXI.date,
+      merchant: TAXI.merchant,
+      description: TAXI.description,
+      amount: '9,50',
+      category: 'travel',
+    };
+    for (const noReceiptReason of [undefined, '  '])
+      await expect(
+        expenseCommand(store.event(), { ...add, noReceiptReason }, { admin: store.admin }),
+      ).rejects.toThrow(/--no-receipt-reason/);
+    expect(store.event().expenses ?? []).toEqual([]);
+    await expenseCommand(
+      store.event(),
+      { ...add, noReceiptReason: REASON },
+      { admin: store.admin },
+    );
+    expect(store.event().expenses?.[0]?.noReceiptReason).toBe(REASON);
+    expect(io.out()).toContain(`(no receipt: ${REASON})`);
+  });
+
+  it('expense form is refused, naming the rows, and prints no form; a reason lets it through, shown', async () => {
+    const io = capture();
+    const root = repo();
+    const store = eventStore([]);
+    const id = store.event()._id;
+    const dir = join(root, 'private', 'events', id, 'receipts');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'kept.pdf'), 'x');
+    const at = (n: string): string => `private/events/${id}/receipts/${n}`;
+    const s = eventStore([withReceipt(at('kept.pdf')), TAXI, withReceipt(at('lost.pdf'))]);
+    const deps = { admin: s.admin, root };
+    expect(await expenseCommand(s.event(), { sub: 'form' }, deps)).toBe(1);
+    expect(io.out()).toBe('');
+    expect(io.err()).toContain('Refused: 2 of 3 line(s)');
+    expect(io.err()).toContain('  2. 2027-11-04');
+    expect(io.err()).toMatch(/ {2}3\. .*not in the event's folder: .*lost\.pdf/);
+    const why = (n: string, value: string) =>
+      expenseCommand(s.event(), { sub: 'set', at: n, field: 'no-receipt-reason', value }, deps);
+    await expect(why('1', REASON)).rejects.toThrow(/has its receipt/);
+    await expect(why('2', ' ')).rejects.toThrow(/in words/);
+    await why('2', REASON);
+    await why('3', 'the paper was lost');
+    expect(await expenseCommand(s.event(), { sub: 'form' }, deps)).toBe(0);
+    expect(io.out()).toContain(`Sample Táxis Lda 9.50: no receipt: ${REASON}`);
+    expect(io.out()).toContain('no receipt: the paper was lost');
+    await expenseCommand(s.event(), { sub: 'list' }, deps);
+    expect(io.out()).toContain(`reimbursable  (no receipt: ${REASON})`);
   });
 });
 

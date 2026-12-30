@@ -28,6 +28,7 @@ import {
   typedToCents,
   type DateOrder,
 } from '../src/events/expense-rules.js';
+import { hasReceiptFile, noReceiptNote, reportRefusals } from '../src/events/expense-guards.js';
 import { checkForm, readExpenseForm, renderExpenseForm } from '../src/events/expense-form.js';
 import { receiptDraftPath, storeFile } from '../src/events/material.js';
 import { describeParts, readReceipt } from '../src/events/receipt-read.js';
@@ -196,9 +197,18 @@ export interface ExpenseArgs {
   form?: string | undefined;
   field?: string | undefined;
   value?: string | undefined;
+  noReceiptReason?: string | undefined;
 }
 
-const SETTABLE = ['date', 'merchant', 'description', 'category', 'amount', 'currency'] as const;
+const SETTABLE = [
+  'date',
+  'merchant',
+  'description',
+  'category',
+  'amount',
+  'currency',
+  'no-receipt-reason',
+] as const;
 
 function isoDate(v: string, flag: string): string {
   // An explicit format, only: a typed date is ISO, so day and month cannot be swapped.
@@ -238,7 +248,8 @@ function reRule(old: ExpenseLine, next: ExpenseLine): ExpenseLine {
 }
 
 function describeLine(l: ExpenseLine): string {
-  return `${l.date}  ${l.merchant}  "${l.description}"  ${CATEGORY_HEADINGS[l.category]}  ${centsToText(l.amountCents)} ${l.currency}  ${l.reimbursable ? 'reimbursable' : 'NOT reimbursable'}`;
+  const note = noReceiptNote(l);
+  return `${l.date}  ${l.merchant}  "${l.description}"  ${CATEGORY_HEADINGS[l.category]}  ${centsToText(l.amountCents)} ${l.currency}  ${l.reimbursable ? 'reimbursable' : 'NOT reimbursable'}${note ? `  (${note})` : ''}`;
 }
 
 export async function expenseCommand(
@@ -291,9 +302,17 @@ export async function expenseCommand(
       );
       return 0;
     }
-    case 'form':
+    case 'form': {
+      const refused = reportRefusals(e._id, lines, root ?? process.cwd());
+      if (refused.length > 0) {
+        console.error(
+          `Refused: ${String(refused.length)} of ${String(lines.length)} line(s) without a receipt.\n${refused.map((r) => `  ${r}`).join('\n')}\nIf there is none to be had, say why, and it is shown with the line: npm run event -- expense ${e._id} set --at <n> --field no-receipt-reason --value "paid cash, no receipt issued"`,
+        );
+        return 1;
+      }
       console.log(renderExpenseForm(lines));
       return 0;
+    }
     case 'check': {
       if (!a.form) throw new ExpenseUsageError('expense check needs --form <the filled .xlsx>');
       const at = receiptDraftPath(e._id, root ? { root } : {});
@@ -395,6 +414,12 @@ export async function expenseCommand(
           `expense set --at <n> --field ${SETTABLE.join('|')} --value "...". Reimbursability is not the tool's business: it is never set here`,
         );
       const v = a.value;
+      if (field === 'no-receipt-reason' && hasReceiptFile(e._id, line, root ?? process.cwd()))
+        throw new ExpenseUsageError(
+          `line ${String(at)} has its receipt: there is nothing to explain`,
+        );
+      if (field === 'no-receipt-reason' && v.trim() === '')
+        throw new ExpenseUsageError('--value is the reason, in words');
       const patch: Partial<ExpenseLine> =
         field === 'date'
           ? { date: isoDate(v, '--value') }
@@ -404,7 +429,9 @@ export async function expenseCommand(
               ? { category: categoryArg(v) }
               : field === 'currency'
                 ? { currency: v.toUpperCase() }
-                : { [field]: v };
+                : field === 'no-receipt-reason'
+                  ? { noReceiptReason: v }
+                  : { [field]: v };
       const next = reRule(line, ExpenseLineSchema.parse({ ...line, ...patch }));
       await admin.patch(e._id, (ev) => ({
         expenses: (ev.expenses ?? []).map((x, i) => (i === at - 1 ? next : x)),
@@ -418,6 +445,11 @@ export async function expenseCommand(
         throw new ExpenseUsageError(
           'expense add needs --date YYYY-MM-DD --merchant "as printed" --description "..." --amount 12,30 --category travel|food_beverage|other',
         );
+      const noReceiptReason = a.noReceiptReason?.trim();
+      if (!noReceiptReason)
+        throw new ExpenseUsageError(
+          'a line typed by hand has no receipt: say why with --no-receipt-reason "paid cash, no receipt issued". If there is one, send it to the bot or the page, or use "receipts", and the line is made from it',
+        );
       const category = categoryArg(a.category);
       const rules = applyRules({ category, description: a.description });
       const reasons = rules.flags;
@@ -430,6 +462,7 @@ export async function expenseCommand(
         amountCents: cents(a.amount, '--amount'),
         reimbursable: true,
         ...(reasons.length > 0 ? { reasons } : {}),
+        noReceiptReason,
       });
       await admin.patch(e._id, (ev) => ({ expenses: [...(ev.expenses ?? []), line] }));
       console.log(`Added: ${describeLine(line)}`);

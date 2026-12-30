@@ -363,8 +363,9 @@ and `test/unit/no-delete.test.ts` fails if `src/` removes a file anywhere it doe
   buttons stopped working (a day after it arrived). A paused thread keeps its checkpoints because it can still resume;
   a proposal past its day cannot, and asks for the file again.
 - **Receipts are exempt because an expense line needs its receipt**, not because the file may be the only copy (a till
-  photo is also in your camera roll, a PDF also in your mail). The expense report is to be refused when a row has no
-  receipt, so these files carry a guarantee the system makes, and age never removes them. That refusal is not built yet.
+  photo is also in your camera roll, a PDF also in your mail). The expense report is refused when a row has neither its
+  receipt nor a recorded reason, so these files carry a guarantee the system makes, and age never removes them. See
+  [what the expense report guarantees](#what-the-expense-report-guarantees-today).
 - **A second copy goes at once:** a staged photo or logo whose proposal was written, and whose stored copy is
   byte-identical, is removed by the next run. Only files staged before they were moved on Write are in that state.
 - **The daily run removes what is due** and says what in its report; `npm run events -- staging-sweep` does the same
@@ -1087,8 +1088,8 @@ line's date, merchant, description, category, amount, reimbursable yes/no, the r
 line that set the category, with flags marked (`!n`, listed under the table). The draft is kept at
 `private/events/<id>/receipts/draft.json`; nothing reaches the record until `expense <id> accept`, which writes exactly
 that draft (and refuses a receipt file that changed since). You correct what is wrong afterwards:
-`expense set --at n --field date|merchant|description|category|amount|currency --value "..."`, `expense add`,
-`expense remove --at n`. Reimbursability is not the tool's business: every line it writes is reimbursable, a correction
+`expense set --at n --field date|merchant|description|category|amount|currency|no-receipt-reason --value "..."`,
+`expense add ... --no-receipt-reason "..."`, `expense remove --at n`. Reimbursability is not the tool's business: every line it writes is reimbursable, a correction
 leaves it as stored, and you set a line otherwise in the database directly. `expense list` also names the receipt files
 kept for the event that no line points to, so they never pass for evidence.
 
@@ -1119,6 +1120,26 @@ kept for the event that no line points to, so they never pass for evidence.
 - The form's rules are quoted in the code, typo included: travel "Limited to taxi, train or bus" (anything else is
   flagged) and other expenses "Must have been preaproved via the Event Activation Form" (a warning). Neither decides
   reimbursability.
+
+#### What the expense report guarantees today
+
+Four rules are specified. **One is built; three are not.** Their one place is `src/events/expense-guards.ts`: `expense
+form` asks there, and `produce`, when it is built, asks there too.
+
+| Rule                                                              | Holds today                                     |
+| ----------------------------------------------------------------- | ----------------------------------------------- |
+| Every row has its receipt, or a recorded reason why there is none | **yes**: `expense form` is refused otherwise    |
+| Every receipt has a row                                           | no: orphans are listed, and nothing is refused  |
+| The merged PDF's pages are in the order of the rows               | no: nothing merges the receipts yet             |
+| The rows sum to the stated total                                  | no: `expense check` reports it, nothing refuses |
+
+The last three guard the `produce` step (`specs/M6-telegram-intake.md`), which does not exist yet.
+
+"Its receipt" is the file, in the event's own folder: a line that names a file no longer there is refused too. Cash and
+lost receipts are real, so a line can say why it has none: `expense add` needs `--no-receipt-reason "paid cash, no receipt
+issued"`, and `expense set --field no-receipt-reason` puts one on a line already there. The reason is shown wherever the
+line is: `expense list` and `form`, `event show`, the page. A line stored earlier with neither is still read and listed,
+marked `NO RECEIPT, and no reason recorded`, and `event missing` holds the report as blocked until it is put right.
 
 `expense check --form <filled.xlsx>` reads a filled form in code and reports where it differs from what the receipts
 say: the record, and the draft not yet accepted (a receipt in both counts once, as the record's). It changes nothing.

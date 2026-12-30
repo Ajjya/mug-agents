@@ -764,6 +764,9 @@
                               { class: 'tag none', title: l.receipt.name },
                               'outside the event folder: not served',
                             ),
+                      !l.receipt || l.noReceiptReason
+                        ? h('div', { class: 'from' }, l.noReceiptReason || 'no reason recorded')
+                        : '',
                     ),
                   ),
                 ),

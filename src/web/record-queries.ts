@@ -598,6 +598,7 @@ export class RecordQueries {
       currency: string;
       reimbursable: boolean;
       reasons: string[];
+      noReceiptReason: string | null;
       receipt: { name: string; servable: boolean; read: string; printedTotal: string } | null;
     }[];
     totals: { reimbursable: string; nonReimbursable: string; perCategory: Record<string, string> };
@@ -622,6 +623,7 @@ export class RecordQueries {
         currency: l.currency,
         reimbursable: l.reimbursable,
         reasons: l.reasons ?? [],
+        noReceiptReason: l.noReceiptReason ?? null,
         receipt: l.receipt
           ? {
               name: l.receipt.path.replace(/^.*\//, ''),

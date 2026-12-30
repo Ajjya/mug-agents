@@ -1,5 +1,6 @@
 import type { EventSpeaker, Handover, Produced, ProducedOutput } from '../domain/event.schema.js';
 import { deckPlan } from '../deck/deck-plan.js';
+import { isUnexplained } from './expense-guards.js';
 import { changedFacts, listingFacts } from './listing-facts.js';
 import { utcToLocal } from './local-time.js';
 import { isSkipped, segmentSpeakers } from './talk-order.js';
@@ -551,9 +552,17 @@ export function readiness(
 
   // ---- Expense report: the event has happened, and its receipts are on the record ----
   const lines = e.expenses ?? [];
+  const unexplained = lines.filter(isUnexplained).length;
   const receiptsPre: Precondition | null =
     lines.length > 0
-      ? null
+      ? unexplained === 0
+        ? null
+        : {
+            short: 'missing receipts',
+            what: `receipts: ${String(unexplained)} expense line(s) have no receipt, and no reason recorded`,
+            owner: 'you',
+            how: 'npm run event -- expense <id> set --at <n> --field no-receipt-reason --value "..."',
+          }
       : receipts.draftPending
         ? {
             short: 'accepting the receipts',
