@@ -31,7 +31,7 @@ export const FILE_DELETE = /\b(?:rm|rmSync|rmdir|rmdirSync|unlink|unlinkSync)\s*
 
 /** Where src/ may remove a file, and in how many places. A new one is a decision, made here. */
 const FILE_DELETES_ALLOWED: Record<string, number> = {
-  // The staging policy (README, "Staged files"): the only one that removes what the organiser sent.
+  // The staging policy (docs/intake.md, "Staged files"): the only one that removes what the organiser sent.
   [join('src', 'events', 'staging.ts')]: 1,
   // What the tool itself made a moment before: a conversion that failed, and the deck's rendered slides and work folder.
   [join('src', 'events', 'material.ts')]: 1,

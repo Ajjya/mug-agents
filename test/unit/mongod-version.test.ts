@@ -10,7 +10,7 @@ describe('pinned mongod version', () => {
     expect(pkg.config?.mongodbMemoryServer?.version).toBe(MONGOD_VERSION);
   });
 
-  it('the documented prepare step exists, and the README tells the truth about the network', () => {
+  it('the documented prepare step exists, and docs/setup.md tells the truth about the network', () => {
     const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as {
       scripts: Record<string, string>;
     };
@@ -18,14 +18,14 @@ describe('pinned mongod version', () => {
     expect(prepare).toBe('node node_modules/mongodb-memory-server/postinstall.js');
     expect(existsSync('node_modules/mongodb-memory-server/postinstall.js')).toBe(true);
     expect(pkg.scripts['verify']).toBe('npm run typecheck && npm run lint && npm test');
-    const readme = readFileSync('README.md', 'utf8');
+    const setup = readFileSync('docs/setup.md', 'utf8');
     for (const must of [
       'downloads a `mongod`',
       'MONGOMS_DOWNLOAD_DIR',
       'npm run test:prepare',
       `mongod-${MONGOD_VERSION}`,
     ]) {
-      expect(readme, must).toContain(must);
+      expect(setup, must).toContain(must);
     }
   });
 });

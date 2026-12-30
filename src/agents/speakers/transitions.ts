@@ -43,7 +43,7 @@ export function assertTransition(from: SpeakerStatus, to: SpeakerStatus): void {
   if (!canTransition(from, to)) throw new IllegalTransitionError(from, to);
 }
 
-/** Every (from, to) pair, for tests and the README. */
+/** Every (from, to) pair, for tests and docs/agents.md. */
 export function allTransitions(): { from: SpeakerStatus; to: SpeakerStatus; allowed: boolean }[] {
   return SPEAKER_STATUSES.flatMap((from) =>
     SPEAKER_STATUSES.map((to) => ({ from, to, allowed: canTransition(from, to) })),

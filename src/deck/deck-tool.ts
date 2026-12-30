@@ -101,7 +101,7 @@ export class DeckTool {
         p.on('error', (e) => {
           reject(
             new DeckError(
-              `The deck tool's Python (${python}) could not start: ${e.message}. Set it up as README, "The event deck", says.`,
+              `The deck tool's Python (${python}) could not start: ${e.message}. Set it up as docs/outputs.md, "The event deck", says.`,
             ),
           );
         });

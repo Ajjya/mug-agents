@@ -4,7 +4,7 @@ The spec as given, verbatim. What was built, and every rule that differs from it
 `docs/m3b-pr-description.md`.
 
 **Status: writing messages is off since 30 December 2026.** The agent says who is due and raises tasks; it writes no text
-(README, "Speakers agent").
+(docs/agents.md, "Speakers agent").
 
 Project: **mug-agents**. Milestone: **M3b** (the project doc's M2 deliverable, reordered: it needs M3's retrieval to be useful).
 Depends on M0–M3 merged, including the M3 review fixes.

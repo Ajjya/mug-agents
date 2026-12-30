@@ -4,7 +4,7 @@ import { MONTHS } from '../intake/daily.js';
 
 /**
  * `npm run status`: the pure parts. What is up and what is not, one line each, no detail: the commands that give the
- * detail are named in the README (npm run telegram -- relay status, private/daily/).
+ * detail are named in docs/daily.md and docs/intake.md (npm run telegram -- relay status, private/daily/).
  */
 
 export type Mark = 'ok' | 'bad' | 'off';

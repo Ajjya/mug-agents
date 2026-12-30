@@ -1,0 +1,79 @@
+# The daily run
+
+## Mail proposes, once a day (M9)
+
+Mail is a third producer into the same queue as notes and receipts: proposals from mail appear in Telegram and on the
+page with the same buttons. A fact from a mail linked to an event is offered **only where an output waits on it**
+(the activation form, the listing, the posts, the deck, the MC script), on one proposal per event, with the sender,
+the date and the sentence. Write writes what is ticked and **declines the rest**: a declined value is never offered
+again. A value next to "no longer", "unable", "won't"… is asked first, as in a note. Machine notices, Slack relays and
+mail about events that have passed are not read. Spec: `specs/M9-mail-producer.md`.
+
+```bash
+npm run mail -- report --include-past   # what it WOULD propose; stores nothing (private/reports/mail-<day>.md)
+npm run mail -- enable                  # after reading the report
+npm run daily                           # poll, relink, the mail pass, a report in private/daily/<day>.md
+npm run daily -- install --at 07:00     # launchd on this Mac: the daily run, the bot and the page kept running
+npm run daily -- digest on              # also a digest of each run to Telegram; `digest off` stops it
+```
+
+The daily run is silent when there is nothing. It writes to Telegram only to say it failed, or that **no mail has
+arrived for more than `MAIL_STALE_DAYS` (10) days**, once a day each: the inbox poll once stopped for three weeks and
+nothing noticed. That notice says whether the poll itself worked; if it did, look at the Gmail filter that applies the
+label, because unlabelled mail is never seen. When the inbox poll has not completed in 3 runs running, the
+notice, the report and the digest say **MAIL IS NOT BEING READ**, for how many runs and since when, and
+`npm run status` marks Daily ✗ with it. The report always says whether the poll stored mail, had nothing new or did
+not finish. A failure is told even when Mongo is down: the run's outcome is recorded in
+`private/daily/state.json` and `runs.log`, and the notice goes out with the token from `.env`, before and without any
+database. A missed 07:00 (the Mac asleep) runs on wake; a Mac that was off runs it at login (`--if-due`). Either way it first
+waits until the Mac has been awake for a minute: a sleeping Mac wakes in the background for seconds at a time, too
+short to read mail in. `MAIL_ITEMS_PER_EVENT_PER_RUN` (5) caps what one run adds to an event; the rest waits for the next.
+
+The digest (the `daily.digest` setting, off until `digest on`) is three or four lines of counts per run: new mail,
+tasks raised, how many linked to events, how long since mail last arrived, and proposals made. Never the report,
+which stays in `private/daily/`. A failure heads it in capitals (and the supervisor still tells it); stale mail is
+its loud line, which then counts as that day's stale notice.
+
+## Left running: launchd, and one status command
+
+`npm run daily -- install` installs three launchd jobs for your user, so turning the Mac on (and logging in) is all
+there is to do:
+
+| Job                         | What                                 | How                                                     | Log                          |
+| --------------------------- | ------------------------------------ | ------------------------------------------------------- | ---------------------------- |
+| `local.mug-agents.daily`    | the daily run                        | at `--at` (07:00), and at login if none succeeded today | `private/daily/launchd.log`  |
+| `local.mug-agents.telegram` | the bot                              | kept running (`--no-bot` leaves it out)                 | `private/daily/telegram.log` |
+| `local.mug-agents.web`      | the page, on 127.0.0.1 (`PORT`) only | kept running (`--no-web` leaves it out)                 | `private/daily/web.log`      |
+
+A job left out by `--no-bot` or `--no-web` is removed if it was installed; `uninstall` removes all three. The jobs run
+the compiled code in `dist-scripts/`, which every `npm run` script command rebuilds; the bot and the page keep the code
+they started with, so after a change run `install` again to restart them. Stop a bot or a page you started by hand
+before installing: two bots would both take updates, and the page's job cannot have port 3000 while another holds it.
+
+```bash
+npm run status
+```
+
+```
+✓ MongoDB   up
+✓ The page  up at http://127.0.0.1:3000, started by launchd (pid 811, 14 Dec 08:55)
+✓ The bot   running, started by launchd (pid 812, 14 Dec 08:55)
+✓ launchd   daily loaded · bot running · web running
+✓ Relay     in use; answers, holds 0
+✓ Daily     last ran today 07:00, ok
+✓ Mail      last arrived 1 day ago (15 Dec 18:33)
+
+All up.
+```
+
+One line each, nothing written, exit 1 when a line is ✗. It needs no database to run: MongoDB down is one of the
+lines. The page and the bot say whose they are: started by launchd, or `started outside launchd` (a terminal, a script,
+an agent), with the pid and the start time. Every one running is listed, and two at once is a ✗. The detail is elsewhere: `npm run telegram -- relay status`, the logs and `private/daily/runs.log`.
+
+**When macOS restarts (an overnight update).** Everything here, MongoDB included (`brew services`), is a LaunchAgent:
+it starts when you log in, not when the Mac boots. An update you approved with "Update Tonight" normally logs you back
+in after the restart, and then: MongoDB starts; the bot and the page start, and if MongoDB is not answering yet they
+exit and launchd starts them again a minute later; a minute after login the daily run runs if none has succeeded
+today, so a restart at 03:00 makes 03:00 that day's run and 07:00 then does nothing. If the Mac stops at the login
+window instead (FileVault, or an update that did not log you back in), nothing runs until you log in: the relay holds
+Telegram's updates meanwhile, and the daily run catches up at login. Processes started by hand in a terminal are gone.

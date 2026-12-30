@@ -48,7 +48,7 @@ export const AgendaItemSchema = z
 
 // ---- M5: the event record ------------------------------------------------------------------------
 //
-// Where each field comes from (README, "The event record"): A = the MUG New Event Activation Form, B = the organiser's
+// Where each field comes from (docs/record.md, "The event record"): A = the MUG New Event Activation Form, B = the organiser's
 // own event document, C = the non-employee expense report. Every M5 field is optional: an event is born nearly empty
 // and filled by confirmed proposals, and a record stored before M5 is still valid as it is.
 

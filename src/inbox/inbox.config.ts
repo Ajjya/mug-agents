@@ -115,7 +115,7 @@ export function requireImapCredentials(config: AppConfig): ImapCredentials {
     ];
     throw new ConfigError(
       missing.map(
-        (k) => `${k}: required to read Gmail over IMAP (see README, "Two mail transports")`,
+        (k) => `${k}: required to read Gmail over IMAP (see docs/mail.md, "Two mail transports")`,
       ),
     );
   }

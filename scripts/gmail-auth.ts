@@ -16,7 +16,7 @@ async function main(): Promise<number> {
   const { GMAIL_API_CLIENT_ID: clientId, GMAIL_API_CLIENT_SECRET: clientSecret } = loadConfig();
   if (!clientId || !clientSecret) {
     console.error(
-      'Set GMAIL_API_CLIENT_ID and GMAIL_API_CLIENT_SECRET in .env first (README, "Inbox").',
+      'Set GMAIL_API_CLIENT_ID and GMAIL_API_CLIENT_SECRET in .env first (docs/mail.md, "Inbox").',
     );
     return 1;
   }

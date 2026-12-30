@@ -20,7 +20,7 @@ import { assertGitIgnored } from '../privacy/git-ignored.js';
 
 /**
  * Staged files: what the organiser sent, on its way to the record. A receipt, a speaker's photo and an organisation's
- * logo wait here for their proposal's answer, each in its own folder, under ONE set of rules (README, "Staged files"):
+ * logo wait here for their proposal's answer, each in its own folder, under ONE set of rules (docs/intake.md, "Staged files"):
  *
  *  - written: the file MOVES to where the record keeps it, so nothing is left behind;
  *  - never written: a photo or a logo is removed `keepDays` after its proposal could last use it; a receipt never is;

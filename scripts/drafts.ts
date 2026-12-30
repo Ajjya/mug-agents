@@ -7,5 +7,5 @@ console.error(`Gmail drafts are off: nothing was read or written.
 
 The Gmail token is read-only, and no credential here can write to the mailbox.
 The system writes no messages either. One written earlier is still readable: npm run speakers -- show <messageId>.
-The code is kept in parked/drafts/ (README, "Gmail drafts (M4b): off").`);
+The code is kept in parked/drafts/ (docs/mail.md, "Gmail drafts (M4b): off").`);
 process.exitCode = 1;
