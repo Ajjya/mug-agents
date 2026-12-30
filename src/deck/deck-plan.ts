@@ -168,7 +168,7 @@ export function deckPlan(ctx: RecordContext): DeckPlan {
       short: only ? `the co-host's logo for ${OPENING_PANEL} backgrounds` : "the co-host's logo",
       what: `the logo of ${host.name} for ${OPENING_PANEL} backgrounds${only ? ` (only the one for ${otherBackground(OPENING_PANEL)} backgrounds is stored)` : ''}: the kit's stand-in, a second MongoDB logo, shows until then`,
       owner: 'you',
-      how: `send it to the bot as a file, with the caption "${host.name} logo"`,
+      how: `send it to the bot as a file, with the caption "${host.name} logo for ${OPENING_PANEL} background"`,
     });
   }
 

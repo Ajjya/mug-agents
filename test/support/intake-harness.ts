@@ -228,8 +228,8 @@ export async function buildIntake(o: IntakeOptions = {}) {
     settleMailFacts: (outcomes) => settleMailFacts(facts, outcomes, () => clock.now),
     prepareLogo: (bytes) =>
       prepareLogo(bytes, o.logoRunner ?? (() => Promise.reject(new Error('no renderer here')))),
-    writeLogo: (id, payload, surface) =>
-      writeLogo(id, payload, surface, { organisations, root, now: () => clock.now }),
+    writeLogo: (id, payload, surface, wrong) =>
+      writeLogo(id, payload, surface, { organisations, root, now: () => clock.now }, wrong),
     lock: new InMemoryThreadLock(),
     timeZone: TZ,
     now: () => clock.now,

@@ -1,11 +1,18 @@
 import { join } from 'node:path';
 import { organisationNamed } from '../domain/event-identity.js';
-import { LOGO_FIELD, type Background } from '../domain/organisation-logo.js';
-import type { Organisation, OrganisationPatch } from '../domain/organisation.schema.js';
+import {
+  LOGO_FIELD,
+  logoFor,
+  otherBackground,
+  type Background,
+} from '../domain/organisation-logo.js';
+import type { LogoFile, Organisation, OrganisationPatch } from '../domain/organisation.schema.js';
 import type { LogoPayload, Surface } from '../domain/proposal.schema.js';
 import { storeOrganisationLogo } from '../events/material.js';
 import { declareWrite } from '../record/provenance.js';
 import type { OrganisationsRepository } from '../repositories/organisations.repository.js';
+import { withUnset } from '../repositories/base.repository.js';
+import { backgroundInCaption, type BackgroundClaim } from './logo-background.js';
 import { closestOrganisations } from './note/guards.js';
 
 /**
@@ -46,13 +53,31 @@ export function nameInCaption(caption: string): string | undefined {
 }
 
 /**
+ * Whose logo it is, and the background it is said to be for. A stored name that has the word in it ("Bright Light") is a
+ * name, not a background.
+ */
+export function readCaption(
+  caption: string,
+  organisations: readonly Organisation[],
+): { name?: string; claim?: BackgroundClaim } {
+  const { claim, rest } = backgroundInCaption(caption);
+  const whole = nameInCaption(caption);
+  const name = nameInCaption(rest);
+  if (whole && whole !== name && organisationNamed(organisations, whole)) return { name: whole };
+  return { ...(name ? { name } : {}), ...(claim ? { claim } : {}) };
+}
+
+/**
  * A text message that is only such a caption, with no picture: the name it gives, when an organisation is close to it.
  * A note that mentions a logo ("they will send the logo on Friday") is a note.
  */
 export function captionWithoutPicture(
-  text: string,
+  message: string,
   organisations: readonly Organisation[],
 ): string | undefined {
+  const text = backgroundInCaption(message.trim())
+    .rest.replace(/[\s,;:()–—-]+$/, '')
+    .trim();
   if (!isLogoCaption(text) || text.includes('\n')) return undefined;
   if (!/^\S+(?:\s+\S+){0,5}\s+logo[.!]?$|^(?:the\s+)?logo\s+(?:of|for|from)\s/i.test(text.trim()))
     return undefined;
@@ -118,33 +143,76 @@ const DARK_INK = 0.35;
 const WHITE_INK = 0.75;
 
 /** Which background it looks made for, and why. A proposal: the organiser always answers. */
-export function proposeBackground(m: {
-  luminance?: number | undefined;
-  opaque?: boolean | undefined;
-}): {
-  background?: Background;
-  why: string;
-} {
+export function proposeBackground(m: Measured): { background?: Background; why: string } {
   const l = m.luminance;
-  if (l === undefined)
-    return { why: 'Its colours could not be measured, so I cannot propose one.' };
+  if (l === undefined) return { why: 'Its colours could not be measured.' };
   const mean = `mean luminance ${l.toFixed(2)}, where 0 is black and 1 is white`;
   if (m.opaque)
     return {
       why: `It has no transparent background: its own will show as a box on the slide, and I cannot tell its ink from it (${mean}).`,
     };
-  if (l <= DARK_INK)
-    return {
-      background: 'light',
-      why: `Mostly dark ink (${mean}): it looks like the version for light backgrounds.`,
-    };
-  if (l >= WHITE_INK)
-    return {
-      background: 'dark',
-      why: `Mostly white (${mean}): it looks like the version for dark backgrounds.`,
-    };
-  return { why: `A mid-tone (${mean}): I cannot tell which background it is for.` };
+  if (l <= DARK_INK) return { background: 'light', why: `mostly dark ink (${mean})` };
+  if (l >= WHITE_INK) return { background: 'dark', why: `mostly white (${mean})` };
+  return { why: `It is a mid-tone (${mean}), which could go on either background.` };
 }
+interface Measured {
+  luminance?: number | undefined;
+  opaque?: boolean | undefined;
+}
+
+/** How a claim was read, as the start of a sentence. */
+const reading = (c: BackgroundClaim): string => {
+  const read = `which I read as for a ${c.background} background`;
+  if (c.from === 'filename') return `The file's name says "${c.words}", ${read}`;
+  return c.bare ? `You wrote "${c.words}", ${read}` : `You said for a ${c.background} background`;
+};
+
+export interface Reconciled {
+  /** Nothing speaks against it: saved without asking. */
+  save?: Background;
+  /** The button to put first when it is asked. */
+  first: Background;
+  /** What was said and what was measured, where the organiser has something to learn from it. */
+  say?: string;
+}
+
+/**
+ * What was written against what was measured. They agree: saved. They disagree: both are shown and it is asked. Where the
+ * measure cannot tell, the caption is enough; a file's name is only a hint, and is not.
+ */
+export function reconcile(l: Measured & { claim?: BackgroundClaim | undefined }): Reconciled {
+  const m = proposeBackground(l);
+  const c = l.claim;
+  if (!c)
+    return {
+      first: m.background ?? 'light',
+      say: m.background
+        ? `This is ${m.why}: it looks made for a ${m.background} background.`
+        : m.why,
+    };
+  if (m.background && m.background !== c.background)
+    return {
+      first: m.background,
+      say: `${reading(c)}, but this is ${m.why}, which goes on a ${m.background} one. Which is it?`,
+    };
+  if (!m.background && c.from === 'filename')
+    return { first: c.background, say: `${reading(c)}. That is only a hint. ${m.why}` };
+  const said = [
+    ...(c.bare || c.from === 'filename' ? [`${reading(c)}.`] : []),
+    ...(m.background ? [] : [`I went by your caption, which I could not check. ${m.why}`]),
+  ];
+  return {
+    save: c.background,
+    first: c.background,
+    ...(said.length > 0 ? { say: said.join(' ') } : {}),
+  };
+}
+
+/** The other background, while one tap still corrects how a word was read. */
+export const correctionOf = (l: LogoPayload): Background | undefined =>
+  l.unasked && l.saved && l.claim && (l.claim.bare || l.claim.from === 'filename')
+    ? otherBackground(l.claim.background)
+    : undefined;
 
 // ---- which organisation ----------------------------------------------------------------------------------
 
@@ -188,6 +256,8 @@ export function storeLogoVersion(
   };
 }
 
+export type SavedLogo = NonNullable<LogoPayload['saved']>;
+
 /** Save: the files are stored, and the organisation points at them. */
 export async function writeLogo(
   proposalId: string,
@@ -198,7 +268,9 @@ export async function writeLogo(
     root: string;
     now: () => Date;
   },
-): Promise<void> {
+  /** The version saved a moment ago under the wrong background: taken off, and what it replaced put back. */
+  wrong?: { background: Background } & SavedLogo,
+): Promise<SavedLogo> {
   const { organisationId: id, background, file, original, width, height } = payload;
   if (!id) throw new Error('which organisation is not answered yet');
   if (!background) throw new Error('which background it is for is not answered yet');
@@ -208,13 +280,25 @@ export async function writeLogo(
     { file, width, height, ...(original ? { original } : {}) },
     { root: deps.root, now: deps.now() },
   );
+  let before: LogoFile | undefined;
   const org = await declareWrite(
     {
       via: 'note',
       proposalId,
       source: { kind: 'note', proposalId, quote: payload.caption, surface },
     },
-    () => deps.organisations.updateWithRetry(id, () => patch),
+    () =>
+      deps.organisations.updateWithRetry(id, (o) => {
+        before = logoFor(o, background);
+        if (!wrong) return patch;
+        if (logoFor(o, wrong.background)?.path !== wrong.path)
+          throw new Error(`another one was saved for ${wrong.background} backgrounds since`);
+        const field = LOGO_FIELD[wrong.background];
+        return wrong.before ? { ...patch, [field]: wrong.before } : withUnset(patch, [field]);
+      }),
   );
   if (!org) throw new Error('the organisation is no longer stored');
+  const path = logoFor(org, background)?.path;
+  if (!path) throw new Error('it is not on the organisation');
+  return { path, ...(before ? { before } : {}) };
 }

@@ -43,13 +43,26 @@ const setup = async (o: IntakeOptions = {}): Promise<Harness> => {
     );
   return s;
 };
-const send = async (s: Harness, id: number, caption: string, bytes: Buffer, asFile = false) => {
+const send = async (
+  s: Harness,
+  id: number,
+  caption: string,
+  bytes: Buffer,
+  asFile = false,
+  fileName?: string,
+) => {
   s.api.files.set(`p${String(id)}`, bytes);
   await s.bot.handle({
     update_id: id,
     message: message(id, undefined, {
       ...(asFile
-        ? { document: { file_id: `p${String(id)}`, mime_type: 'image/png' } }
+        ? {
+            document: {
+              file_id: `p${String(id)}`,
+              mime_type: 'image/png',
+              ...(fileName ? { file_name: fileName } : {}),
+            },
+          }
         : { photo: [{ file_id: `p${String(id)}` }] }),
       ...(caption ? { caption } : {}),
     }),
@@ -100,11 +113,7 @@ describe('a logo sent to the bot', () => {
   it('named exactly, or by an alias, and wide: one tap, then it is on the organisation', async () => {
     const s = await setup();
     await send(s, 1, 'sprocket ug logo', png(800, 200), true);
-    expect(await labels(s)).toEqual([
-      'Save, for light backgrounds',
-      'Save, for dark backgrounds',
-      'Cancel',
-    ]);
+    expect(await labels(s)).toEqual(['For light background', 'For dark background', 'Cancel']);
     expect((await org(s, SPROCKET))?.logoForLight).toBeUndefined();
     await s.tap(2, (await last(s)).id, { t: 'save', background: 'light' });
     const o = await org(s, SPROCKET);
@@ -204,7 +213,7 @@ describe('a logo sent to the bot', () => {
     const { view, id } = await last(s);
     expect(view.text).toContain('800 × 200 pixels (4.00 : 1), drawn from the SVG');
     expect(view.text).toContain('it fills its place');
-    expect(view.text).toContain('looks like the version for light backgrounds');
+    expect(view.text).toContain('it looks made for a light background');
     await s.tap(2, id, { t: 'save', background: 'light' });
     const logo = (await org(s, SPROCKET))?.logoForLight;
     expect(readFileSync(join(s.root, logo?.path ?? '')).equals(drawn)).toBe(true);
@@ -215,7 +224,7 @@ describe('a logo sent to the bot', () => {
   it('both versions: two fields, each asked once, neither touching the other', async () => {
     const s = await setup(drawing(halfInk(800, 200, [255, 255, 255])));
     await send(s, 1, `${SPROCKET} logo`, SVG, true);
-    expect((await labels(s))[0]).toBe('Save, for dark backgrounds'); // proposed, so first
+    expect((await labels(s))[0]).toBe('For dark background'); // proposed, so first
     await s.tap(2, (await last(s)).id, { t: 'save', background: 'dark' });
     let o = await org(s, SPROCKET);
     expect(o?.logoForDark).toBeDefined();
@@ -234,13 +243,131 @@ describe('a logo sent to the bot', () => {
   it('a mid-tone is asked about with no proposal, and a square SVG by what was drawn', async () => {
     const blue = await setup(drawing(halfInk(800, 200, [55, 118, 171])));
     await send(blue, 1, `${SPROCKET} logo`, SVG, true);
-    expect((await last(blue)).view.text).toContain('I cannot tell which background it is for');
+    expect((await last(blue)).view.text).toContain('could go on either background');
     // The old button, with no background, saves nothing.
     await blue.tap(2, (await last(blue)).id, { t: 'write' });
     expect((await last(blue)).state).toBe('pending');
     const square = await setup(drawing(halfInk(300, 300, [0, 0, 0])));
     await send(square, 1, `${SPROCKET} logo`, SVG, true);
     expect((await last(square)).view.text).toContain('Do you have a horizontal version?');
+  });
+
+  const DARK_INK = halfInk(800, 200, [10, 10, 10]);
+  const WHITE_INK = halfInk(800, 200, [255, 255, 255]);
+  const BLUE = halfInk(800, 200, [55, 118, 171]);
+
+  it('a caption that agrees with the picture: saved, nothing asked, nothing to correct', async () => {
+    for (const caption of [
+      `${SPROCKET} logo for dark background`,
+      `${SPROCKET} logo on dark`,
+      `${SPROCKET} logo для тёмного фона`,
+    ]) {
+      const s = await setup(drawing(WHITE_INK));
+      await send(s, 1, caption, SVG, true);
+      const { state, view } = await last(s);
+      expect(state).toBe('written');
+      expect(view.actions).toEqual([]);
+      expect(view.text).toContain('for dark backgrounds');
+      expect(view.text).not.toContain('I read');
+      expect((await org(s, SPROCKET))?.logoForDark).toBeDefined();
+      expect((await org(s, SPROCKET))?.logoForLight).toBeUndefined();
+      expect(s.api.sent).toHaveLength(1);
+    }
+  });
+
+  it('a caption that disagrees: both are shown, nothing is saved until it is answered', async () => {
+    const s = await setup(drawing(DARK_INK));
+    await send(s, 1, `${SPROCKET} logo for dark background`, SVG, true);
+    const { state, view, id } = await last(s);
+    expect(state).toBe('pending');
+    expect(view.text).toContain('You said for a dark background, but this is mostly dark ink');
+    expect(view.text).toContain('Which is it?');
+    expect(await labels(s)).toEqual(['For light background', 'For dark background', 'Cancel']);
+    expect((await org(s, SPROCKET))?.logoForDark).toBeUndefined();
+    await s.tap(2, id, { t: 'save', background: 'light' });
+    expect((await org(s, SPROCKET))?.logoForLight).toBeDefined();
+    expect((await last(s)).view.actions).toEqual([]);
+  });
+
+  it('a mid-tone: the caption is enough, and it says it could not be checked', async () => {
+    const s = await setup(drawing(BLUE));
+    await send(s, 1, `${SPROCKET} logo for light background`, SVG, true);
+    const { state, view } = await last(s);
+    expect(state).toBe('written');
+    expect(view.text).toContain('I went by your caption, which I could not check');
+  });
+
+  it('a bare word is the background, said, and corrected in one tap, which puts back what it replaced', async () => {
+    const s = await setup(drawing(BLUE));
+    await send(s, 1, `${SPROCKET} logo for dark background`, SVG, true);
+    const before = (await org(s, SPROCKET))?.logoForDark;
+    s.clock.now = new Date(s.clock.now.getTime() + 60_000);
+    await send(s, 2, `${SPROCKET} logo dark`, SVG, true);
+    const { view, id } = await last(s);
+    expect(view.text).toContain('You wrote "dark", which I read as for a dark background');
+    expect(await labels(s)).toEqual(['No, for light background']);
+    expect(s.api.sent.at(-1)?.keyboard).toBeDefined();
+    expect((await org(s, SPROCKET))?.logoForDark?.path).not.toBe(before?.path);
+    await s.tap(3, id, { t: 'save', background: 'light' });
+    const o = await org(s, SPROCKET);
+    expect(o?.logoForDark).toEqual(before);
+    expect(o?.logoForLight?.path).toContain('logo-for-light-');
+    expect((await last(s)).view.text).toContain('for light backgrounds');
+    // Once: there is no button left, and an old one does nothing.
+    expect((await last(s)).view.actions).toEqual([]);
+    await s.tap(4, id, { t: 'save', background: 'dark' });
+    expect((await org(s, SPROCKET))?.logoForDark).toEqual(before);
+  });
+
+  it('a correction with nothing replaced leaves that version empty, and never undoes a later one', async () => {
+    const s = await setup(drawing(BLUE));
+    await send(s, 1, `${SPROCKET} logo, light`, SVG, true);
+    const first = (await last(s)).id;
+    await s.tap(2, first, { t: 'save', background: 'dark' });
+    expect((await org(s, SPROCKET))?.logoForLight).toBeUndefined();
+    expect((await org(s, SPROCKET))?.logoForDark).toBeDefined();
+    const later = await setup(drawing(BLUE));
+    await send(later, 1, `${SPROCKET} logo light`, SVG, true);
+    const old = (await last(later)).id;
+    later.clock.now = new Date(later.clock.now.getTime() + 60_000);
+    await send(later, 2, `${SPROCKET} logo for light background`, SVG, true);
+    const kept = await org(later, SPROCKET);
+    await later.tap(3, old, { t: 'save', background: 'dark' });
+    expect(await org(later, SPROCKET)).toEqual(kept);
+    expect((await later.intake.get(old))?.state).toBe('written');
+  });
+
+  it("the file's name is a hint: enough only with the measure, and never over the caption", async () => {
+    const agrees = await setup(drawing(WHITE_INK));
+    await send(agrees, 1, `${SPROCKET} logo`, SVG, true, 'x-logo-reverse.svg');
+    expect((await last(agrees)).view.text).toContain('The file\'s name says "-reverse"');
+    expect(await labels(agrees)).toEqual(['No, for light background']);
+    const unsure = await setup(drawing(BLUE));
+    await send(unsure, 1, `${SPROCKET} logo`, SVG, true, 'x-logo-horizontal-dark.svg');
+    expect((await last(unsure)).state).toBe('pending');
+    expect((await labels(unsure))[0]).toBe('For dark background');
+    const against = await setup(drawing(DARK_INK));
+    await send(against, 1, `${SPROCKET} logo`, SVG, true, 'x-logo-horizontal-dark.svg');
+    expect((await last(against)).view.text).toContain('but this is mostly dark ink');
+    const caption = await setup(drawing(DARK_INK));
+    await send(caption, 1, `${SPROCKET} logo on light`, SVG, true, 'x-dark.svg');
+    expect((await org(caption, SPROCKET))?.logoForLight).toBeDefined();
+  });
+
+  it('a name to confirm, then saved with no second question; a square one still asks for its shape', async () => {
+    const s = await setup(drawing(DARK_INK));
+    await send(s, 1, 'Sprocket Lisbon User Group logo for light background', SVG, true);
+    expect((await last(s)).view.text).toContain(`Is this ${SPROCKET}?`);
+    await s.tap(2, (await last(s)).id, { t: 'yes', candidate: 0 });
+    expect((await last(s)).state).toBe('written');
+    const square = await setup(drawing(halfInk(300, 300, [0, 0, 0])));
+    await send(square, 1, `${SPROCKET} logo for light background`, SVG, true);
+    expect((await last(square)).state).toBe('pending');
+    expect(await labels(square)).toEqual([
+      'Yes, I will send it',
+      'Save this one, for light background',
+      'Cancel',
+    ]);
   });
 
   it('the 16 Dec name finds the group that was there', () => {

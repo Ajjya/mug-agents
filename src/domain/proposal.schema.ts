@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { findBankDetails } from '../privacy/bank-details.js';
 import { documentShape, entityId, isoDate, nonEmpty } from './common.js';
 import { EXPENSE_CATEGORIES, IsoDaySchema, ReceiptLineSchema } from './event.schema.js';
+import { LogoFileSchema } from './organisation.schema.js';
 import { MailItemSchema } from './mail.schema.js';
 import { EventCandidateSchema, ProposedFieldSchema, QuestionSchema } from './telegram.schema.js';
 
@@ -235,8 +236,22 @@ export const LogoPayloadSchema = z
     opaque: z.boolean().optional(),
     /** The SVG has text set in a font, drawn with this machine's. */
     liveText: z.boolean().optional(),
-    /** The organiser's answer: the background this version is for. */
+    /** The background the caption, or the file's name, says it is for. */
+    claim: z
+      .object({
+        background: z.enum(['light', 'dark']),
+        from: z.enum(['caption', 'filename']),
+        words: text,
+        bare: z.boolean(),
+      })
+      .strict()
+      .optional(),
+    /** The background this version is saved for: the organiser's answer, or a claim nothing speaks against. */
     background: z.enum(['light', 'dark']).optional(),
+    /** Saved on the claim, without asking. */
+    unasked: z.boolean().optional(),
+    /** What Save put on the organisation, and what was there before: a correction takes the one off, puts the other back. */
+    saved: z.object({ path: text, before: LogoFileSchema.optional() }).strict().optional(),
     /** When the versions the organisation already has were saved. */
     stored: z.object({ light: isoDate.optional(), dark: isoDate.optional() }).strict().optional(),
   })

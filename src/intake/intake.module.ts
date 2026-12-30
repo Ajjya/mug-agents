@@ -218,8 +218,8 @@ export function intakeWorld(
           readReceipt: (abs, opts) => readReceiptFile(abs, call, opts),
           writeReceipt: (id, payload, event) => writeReceipt(id, payload, event, { admin, root }),
           prepareLogo: (bytes) => prepareLogo(bytes),
-          writeLogo: (id, payload, surface) =>
-            writeLogo(id, payload, surface, { organisations, root, now: () => new Date() }),
+          writeLogo: (id, payload, surface, wrong) =>
+            writeLogo(id, payload, surface, { organisations, root, now: () => new Date() }, wrong),
           lock: new MongoThreadLock(db),
           timeZone,
           now: () => new Date(),

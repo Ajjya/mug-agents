@@ -90,8 +90,24 @@ AppKit ignores some CSS (`g > path`, `path.a`, `@media`, `@font-face`) and draws
 refused, not drawn wrong. Lettering that is still text is drawn with this machine's fonts, and the bot says so.
 
 **Which version.** The mean luminance of the pixels that are not transparent, by their opacity: at most 0.35 proposes
-"for light", at least 0.75 "for dark". Between them, or with no transparency at all, nothing is proposed. The organiser
-answers once in every case, with the button that saves. A slide takes the version for the panel its place is on
+"for light", at least 0.75 "for dark". Between them, or with no transparency at all, it cannot tell.
+
+The caption can say it (`src/intake/logo-background.ts`, read in code): "for dark background", "on dark", "для тёмного
+фона", "для темного тла", and the same for light. A bare "dark" is ambiguous, because brand packs use it for the ink too:
+it is read as the **background**. With nothing in the caption, the file's name is a hint (`-dark`, `-light`, `-white`,
+`-reverse`, `-on-dark`). A word that is part of a stored organisation's name is the name.
+
+| Said by         | Measure agrees                | Measure cannot tell         | Measure disagrees      |
+| --------------- | ----------------------------- | --------------------------- | ---------------------- |
+| caption         | saved                         | saved, and said so          | asked, with both shown |
+| the file's name | saved, said so                | asked, the hint's one first | asked, with both shown |
+| nothing         | asked, the measured one first | asked                       |                        |
+
+A bare word or a file name that was enough is said in the reply, with one button, for a day, that corrects it: the logo moves
+to the other version and what it had replaced is put back. It is refused if a later one was saved there since. A square logo
+is never saved without its own question.
+
+A slide takes the version for the panel its place is on
 (`src/domain/organisation-logo.ts`); the opening's counts as light, as the kit's own dark-ink logo there does. Only the
 other one stored: the slide is blocked on the missing one, by name. **No version is ever derived from the other.**
 

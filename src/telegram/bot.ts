@@ -47,7 +47,7 @@ export const HELP = [
   'Write a note after agreeing something with a venue, a speaker or a partner: one message, any wording.',
   'Send a receipt as a photo or a file: it becomes an expense line once you confirm it.',
   'Send a speaker\'s photo with the note about them as its caption (or just "photo of ..."): it goes on their talk.',
-  'Send an organisation\'s logo with "<organisation> logo" as its caption, in the same message, as a file (SVG, PDF, PNG or JPEG): it goes on the opening slide of the events they co-host. Send both versions, for light and for dark backgrounds, one message each.',
+  'Send an organisation\'s logo with "<organisation> logo" as its caption, in the same message, as a file (SVG, PDF, PNG or JPEG): it goes on the opening slide of the events they co-host. Add "for light background" or "for dark background" to the caption, and I ask only if the picture looks like the other.',
   'Say who gives which talk by its number: "talk 2, speakers Ana Ferreira and Bea Two".',
   'I find the event it is about, show each fact beside the words it came from, and write only what you confirm.',
   'The same notes, with the same buttons, are on the page (http://127.0.0.1:3000).',
@@ -429,9 +429,11 @@ export class TelegramBot {
         origin,
         receivedAt: new Date(m.date * 1000).toISOString(),
         ...(m.photo !== undefined ? { sentAsPhoto: true } : {}),
+        ...(m.document?.file_name ? { fileName: m.document.file_name } : {}),
       });
-      if (r.refusal) await this.say(r.refusal);
-      else if (r.proposal && !(await this.d.messages.forProposal(r.proposal._id)))
+      const problem = r.refusal ?? r.notSaved;
+      if (problem) await this.say(problem);
+      if (r.proposal && !(await this.d.messages.forProposal(r.proposal._id)))
         await this.show(r.proposal);
       return;
     }
@@ -464,7 +466,8 @@ export class TelegramBot {
   private async show(p: Proposal, fresh = false): Promise<void> {
     const view = await this.d.intake.view(p);
     const text = this.withOrigin(p, view.text);
-    const keyboard = view.settled ? undefined : keyboardOf(view);
+    // A settled one has no buttons, but for a logo whose background was read from one word.
+    const keyboard = view.settled && view.actions.length === 0 ? undefined : keyboardOf(view);
     const row = await this.d.messages.forProposal(p._id);
     if (row && !fresh) {
       await this.d.api.editMessageText(this.d.ownerChatId, row.messageId, text, keyboard);

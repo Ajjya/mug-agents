@@ -125,7 +125,7 @@ describe('the ink', () => {
     expect(of([250, 250, 250]).background).toBe('dark');
     const blue = of([55, 118, 171]);
     expect(blue.background).toBeUndefined();
-    expect(blue.why).toContain('I cannot tell');
+    expect(blue.why).toContain('could go on either');
     const boxed = proposeBackground({ luminance: 0.95, opaque: true });
     expect(boxed.background).toBeUndefined();
     expect(boxed.why).toContain('no transparent background');
