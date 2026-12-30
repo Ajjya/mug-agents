@@ -5,7 +5,7 @@ import { allPages } from '../src/agents/planner/plan-persistence.js';
 import type { Organisation } from '../src/domain/organisation.schema.js';
 import { LogoImageError, prepareLogo } from '../src/events/logo-image.js';
 import { logoFor } from '../src/domain/organisation-logo.js';
-import { MaterialError, saveIncomingLogo } from '../src/events/material.js';
+import { MaterialError } from '../src/events/material.js';
 import { EventAdmin, EventAdminError } from '../src/events/event-admin.js';
 import { OrganisationAdmin, unreferenced } from '../src/events/organisation-admin.js';
 import {
@@ -23,6 +23,8 @@ import { OrganisationInUseError, takeOutUnreferencedOrganisation } from './organ
 import { Confirmer } from './event-confirm.js';
 import { EVENTS_REPOSITORY, type EventsRepository } from '../src/repositories/events.repository.js';
 import { runCli } from './cli.js';
+import { renderStaged, stageFile, stagedFiles, sweepStaged } from '../src/events/staging.js';
+import { MongoProposalsRepository } from '../src/intake/proposals.repository.js';
 import { readFileSync } from 'node:fs';
 import {
   aspectRatio,
@@ -61,7 +63,10 @@ const USAGE = `Usage: npm run events -- <command> [options]
                                 contact, no linked mail, no open note. Otherwise refused, naming what refers to it.
                                 The ledger keeps the whole organisation as it was. Asks first
   unreferenced                  organisations and speakers no event refers to (venue, co-host, talk, run of show),
-                                newest first. Listed, never removed: a seeded venue or speaker can rightly be here
+                                newest first. Listed, never removed: a seeded venue or speaker can rightly be here.
+                                Then the staged files: sent, not on the record, and when each is removed
+  staging-sweep                 the daily run's step, now: removes the staged photos and logos that are due, and a
+                                second copy of one already on the record. Never a receipt
   cancel <id> --reason "..."    phase -> cancelled, the reason appended to its notes. Not a delete: nothing that
                                 refers to the event changes, and linking ignores it from then on`;
 
@@ -154,18 +159,21 @@ runCli(
           return 1;
         }
         const root = process.cwd();
-        const patch = storeLogoVersion(
+        const { patch, putBack } = storeLogoVersion(
           org._id,
           background,
           {
-            file: saveIncomingLogo(image, source === 'jpeg' ? 'jpg' : 'png', { root }),
-            ...(vector ? { original: saveIncomingLogo(bytes, source, { root }) } : {}),
+            file: stageFile('logo', image, source === 'jpeg' ? 'jpg' : 'png', { root }),
+            ...(vector ? { original: stageFile('logo', bytes, source, { root }) } : {}),
             width,
             height,
           },
           { root, now: new Date() },
         );
-        await orgsRepo.updateById(org._id, patch, org.version);
+        await orgsRepo.updateById(org._id, patch, org.version).catch((err: unknown) => {
+          putBack();
+          throw err;
+        });
         console.log(`    for ${background} backgrounds: ${logoFor(patch, background)?.path ?? ''}`);
         return 0;
       }
@@ -218,6 +226,18 @@ runCli(
           console.log(
             `  ${sp._id}  ${sp.createdAt.slice(0, 10)}  ${sp.name}${pipeline.length > 0 ? `  (pipeline: ${pipeline.join('; ')})` : ''}`,
           );
+        const now = new Date();
+        const staged = stagedFiles(
+          await new MongoProposalsRepository(app.get<Db>(MONGO_DB, { strict: false })).list(),
+          { root: process.cwd(), now },
+        );
+        for (const l of renderStaged(staged, now)) console.log(l);
+        return 0;
+      }
+      case 'staging-sweep': {
+        const proposals = new MongoProposalsRepository(app.get<Db>(MONGO_DB, { strict: false }));
+        const r = sweepStaged(await proposals.list(), { root: process.cwd(), now: new Date() });
+        for (const l of r.lines) console.log(l);
         return 0;
       }
       case 'list': {

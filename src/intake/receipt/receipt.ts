@@ -1,4 +1,4 @@
-import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { dirname, extname, join, relative, resolve, sep } from 'node:path';
 import type { Event, ExpenseLine } from '../../domain/event.schema.js';
 import type { ReceiptMime, ReceiptPayload, ReceiptRow } from '../../domain/proposal.schema.js';
@@ -8,9 +8,9 @@ import { receiptsDir } from '../../events/material.js';
 import { describeParts, readReceipt } from '../../events/receipt-read.js';
 import { draftRows, partItemNames, planReceipt, rowToLine } from '../../events/receipt-draft.js';
 import { filePins, issuer, sha256, storedHash } from '../../events/receipt-files.js';
+import { stageFile, takeFile, whyGone } from '../../events/staging.js';
 import { looksLikeReceipt, receiptText, ReceiptTextError } from '../../events/receipt-text.js';
 import type { StructuredCall } from '../../llm/structured.js';
-import { assertGitIgnored } from '../../privacy/git-ignored.js';
 import { declareWrite } from '../../record/provenance.js';
 
 /**
@@ -25,10 +25,10 @@ import { declareWrite } from '../../record/provenance.js';
 export const MAX_RECEIPT_BYTES = 20 * 1024 * 1024;
 
 const EXT: Record<ReceiptMime, string> = {
-  'application/pdf': '.pdf',
-  'image/jpeg': '.jpg',
-  'image/png': '.png',
-  'image/heic': '.heic',
+  'application/pdf': 'pdf',
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/heic': 'heic',
 };
 
 /** What the bytes are, from the bytes: a client's type is not trusted. */
@@ -45,19 +45,14 @@ export function sniffReceipt(bytes: Buffer): ReceiptMime | undefined {
   return undefined;
 }
 
-/** Saves the bytes under private/events/_inbox/, through the write guard. Returns the repository-relative path. */
+/** Stages a receipt's bytes for its proposal. Returns the repository-relative path. */
 export function saveIncoming(
   root: string,
   proposalId: string,
   bytes: Buffer,
   mime: ReceiptMime,
 ): string {
-  const dir = join(root, 'private', 'events', '_inbox');
-  assertGitIgnored(dir, { cwd: root, directory: true });
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const abs = join(dir, `${proposalId}${EXT[mime]}`);
-  writeFileSync(abs, bytes, { mode: 0o600, flag: 'wx' });
-  return relative(root, abs).split(sep).join('/');
+  return stageFile('receipt', bytes, EXT[mime], { root, proposalId });
 }
 
 export interface ReceiptRead {
@@ -188,9 +183,10 @@ export async function writeReceipt(
     `${base}-${new Date().toISOString().replace(/[:.]/g, '-')}${extname(payload.file)}`,
   );
   mkdirSync(dirname(to), { recursive: true });
+  if (!existsSync(from)) throw new Error(whyGone(from, deps.root) ?? `no file at ${payload.file}`);
   if (sha256(from) !== payload.sha256)
     throw new Error('the receipt file changed since it was read');
-  renameSync(from, to);
+  const putBack = takeFile(from, to, deps.root);
   const path = relative(deps.root, to).split(sep).join('/');
   const r = rowToLine(
     {
@@ -205,7 +201,7 @@ export async function writeReceipt(
     path,
   );
   if ('missing' in r) {
-    renameSync(to, from);
+    putBack();
     throw new Error(`not written: no ${r.missing.join(', ')} on this receipt`);
   }
   const at = (event.expenses ?? []).length;
@@ -227,7 +223,7 @@ export async function writeReceipt(
     );
   } catch (err) {
     // Nothing was written: the file goes back where it was, so no receipt sits in the folder without its line.
-    renameSync(to, from);
+    putBack();
     throw err;
   }
   return { event: updated, line: r.line, path };

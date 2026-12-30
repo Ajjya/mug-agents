@@ -27,6 +27,8 @@ export interface DailyDeps {
   mailPass: () => Promise<MailPassReport>;
   /** M12: rebuilds each upcoming event's deck and says what is blocked (deck-daily.ts). */
   decks?: () => Promise<DeckDay>;
+  /** Removes the staged files that are due (events/staging.ts). */
+  staging?: () => Promise<{ lines: string[] }>;
   /** What waits to be published, across all events, as one line of counts; undefined when nothing does. */
   waiting?: () => Promise<string | undefined>;
   /** When the newest stored message says it was sent. */
@@ -109,6 +111,7 @@ export async function runDaily(d: DailyDeps): Promise<DailyResult> {
     await d.notify(ask);
     notified.push(ask);
   }
+  const staging = d.staging ? await step('staged files', d.staging) : undefined;
   // Read last, so what this run changed (an address relinked, a deck) is already in it.
   let waiting: string | undefined;
   const readWaiting = d.waiting;
@@ -135,6 +138,7 @@ export async function runDaily(d: DailyDeps): Promise<DailyResult> {
     '',
     ...passLines,
     ...(deckLines.length > 0 ? ['', '## Event decks', ...deckLines] : []),
+    ...(staging ? ['', '## Staged files', ...staging.lines] : []),
     ...(waiting ? ['', '## To publish', waiting] : []),
   ];
 

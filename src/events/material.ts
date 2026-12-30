@@ -1,5 +1,4 @@
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import {
   closeSync,
   copyFileSync,
@@ -12,6 +11,7 @@ import {
 } from 'node:fs';
 import { extname, join, relative, resolve } from 'node:path';
 import { assertGitIgnored } from '../privacy/git-ignored.js';
+import { stageFile, takeFile, whyGone } from './staging.js';
 
 /**
  * M5 §5.5–5.6: a speaker's photo and deck, as FILES the organiser supplies. Stored beside the event's other material,
@@ -80,7 +80,7 @@ function readHead(path: string, n = 32): Buffer {
   }
 }
 
-function mustBeLocalFile(file: string): string {
+function mustBeLocalFile(file: string, root = process.cwd()): string {
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(file))
     throw new MaterialError(
       `"${file}" is a URL. Nothing is fetched: download it yourself and give the file.`,
@@ -90,7 +90,7 @@ function mustBeLocalFile(file: string): string {
   try {
     st = statSync(abs);
   } catch {
-    throw new MaterialError(`No file at ${file}`);
+    throw new MaterialError(whyGone(abs, root) ?? `No file at ${file}`);
   }
   if (!st.isFile()) throw new MaterialError(`${file} is not a file`);
   if (st.size === 0) throw new MaterialError(`${file} is empty`);
@@ -100,6 +100,11 @@ function mustBeLocalFile(file: string): string {
 export interface StoredFile {
   /** Repository-relative. */
   path: string;
+}
+
+/** A file on its way to the record: a staged one was moved, and goes back when the record is then not written. */
+export interface TakenFile extends StoredFile {
+  putBack: () => void;
 }
 
 export interface StoreOptions {
@@ -172,16 +177,13 @@ export function storeFile(
   abs: string,
   ext: string,
   opts: StoreOptions,
-): StoredFile {
+): TakenFile {
   const { root, dest } = destination(kind, eventId, owner, ext, opts);
-  copyFileSync(abs, dest);
-  return { path: rel(root, dest) };
+  const putBack = takeFile(abs, dest, root);
+  return { path: rel(root, dest), putBack };
 }
 
-/**
- * A speaker's photo sent to the bot, waiting for Write: private/events/_photos/. Not the receipts' _inbox, whose files
- * are listed as receipts nobody claimed. Undefined when the bytes are not a picture a slide can use.
- */
+/** A speaker's photo sent to the bot, staged for Write. Undefined when the bytes are not a picture a slide can use. */
 export function saveIncomingPhoto(
   proposalId: string,
   bytes: Buffer,
@@ -189,13 +191,10 @@ export function saveIncomingPhoto(
 ): string | undefined {
   const kind = sniffImage(bytes.subarray(0, 32));
   if (kind !== 'jpeg' && kind !== 'png' && kind !== 'heic') return undefined;
-  const root = opts.root ?? process.cwd();
-  const dir = join(root, 'private', 'events', '_photos');
-  assertGitIgnored(dir, { cwd: root, directory: true });
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const abs = join(dir, `${proposalId}.${kind === 'jpeg' ? 'jpg' : kind}`);
-  writeFileSync(abs, bytes, { mode: 0o600, flag: 'wx' });
-  return rel(root, abs);
+  return stageFile('photo', bytes, kind === 'jpeg' ? 'jpg' : kind, {
+    root: opts.root ?? process.cwd(),
+    proposalId,
+  });
 }
 
 /** Width and height in pixels, from the header of a PNG or a JPEG. */
@@ -220,26 +219,7 @@ export function imageSize(b: Buffer): { width: number; height: number } | undefi
   return undefined;
 }
 
-/**
- * A logo sent to the bot, or the vector file it was drawn from, waiting for its organisation and Save. Named by its
- * bytes: the same one twice is one.
- */
-export function saveIncomingLogo(
-  bytes: Buffer,
-  ext: 'png' | 'jpg' | 'svg' | 'pdf',
-  opts: { root?: string } = {},
-): string {
-  const root = opts.root ?? process.cwd();
-  const dir = join(root, 'private', 'organisations', '_incoming');
-  assertGitIgnored(dir, { cwd: root, directory: true });
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const name = createHash('sha256').update(bytes).digest('hex').slice(0, 24);
-  const abs = join(dir, `${name}.${ext}`);
-  writeFileSync(abs, bytes, { mode: 0o600 });
-  return rel(root, abs);
-}
-
-export interface StoredPhoto extends StoredFile {
+export interface StoredPhoto extends TakenFile {
   /** What `path` is: never HEIC, which is converted. */
   kind: Exclude<ImageKind, 'heic'>;
   /** The file as shot, kept beside the conversion, when the photo was HEIC. */
@@ -262,7 +242,7 @@ export function storePhoto(
   file: string,
   opts: PhotoOptions = {},
 ): StoredPhoto {
-  const abs = mustBeLocalFile(file);
+  const abs = mustBeLocalFile(file, opts.root);
   const kind = sniffImage(readHead(abs));
   if (!kind)
     throw new MaterialError(
@@ -279,8 +259,8 @@ export function storePhoto(
     throw new MaterialError(`Converting ${file} did not give a JPEG. Nothing was stored.`);
   }
   const original = dest.replace(/\.jpg$/, '.heic');
-  copyFileSync(abs, original);
-  return { path: rel(root, dest), kind: 'jpeg', original: rel(root, original) };
+  const putBack = takeFile(abs, original, root);
+  return { path: rel(root, dest), kind: 'jpeg', original: rel(root, original), putBack };
 }
 
 /** §5.5, a speaker's photo. */
@@ -302,8 +282,8 @@ export function storeOrganisationLogo(
   background: 'light' | 'dark',
   file: string,
   opts: StoreOptions & { original?: string } = {},
-): StoredFile & { original?: string } {
-  const abs = mustBeLocalFile(file);
+): TakenFile & { original?: string } {
+  const abs = mustBeLocalFile(file, opts.root);
   const kind = sniffImage(readHead(abs));
   if (kind !== 'png' && kind !== 'jpeg')
     throw new MaterialError(
@@ -316,12 +296,25 @@ export function storeOrganisationLogo(
   const stamp = (opts.now ?? new Date()).toISOString().replace(/[:.]/g, '-');
   const base = join(dir, `logo-for-${background}-${stamp}`);
   const dest = `${base}.${kind === 'png' ? 'png' : 'jpg'}`;
-  const from = opts.original === undefined ? undefined : mustBeLocalFile(opts.original);
-  copyFileSync(abs, dest);
-  if (!from) return { path: rel(root, dest) };
+  const from = opts.original === undefined ? undefined : mustBeLocalFile(opts.original, root);
+  const imageBack = takeFile(abs, dest, root);
+  if (!from) return { path: rel(root, dest), putBack: imageBack };
   const original = `${base}-original${extname(from).toLowerCase()}`;
-  copyFileSync(from, original);
-  return { path: rel(root, dest), original: rel(root, original) };
+  let originalBack: () => void;
+  try {
+    originalBack = takeFile(from, original, root);
+  } catch (err) {
+    imageBack();
+    throw err;
+  }
+  return {
+    path: rel(root, dest),
+    original: rel(root, original),
+    putBack: () => {
+      imageBack();
+      originalBack();
+    },
+  };
 }
 
 /**

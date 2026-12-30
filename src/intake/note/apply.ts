@@ -353,6 +353,7 @@ async function applyWrites(note: FieldsToApply, deps: ApplyDeps, done: string[])
   // M12: the photo sent with the note goes where `event photo` puts one, for a speaker who is (now) on this event.
   const root = deps.root ?? process.cwd();
   let photo: SpeakerPhoto | undefined;
+  let photoBack = (): void => undefined;
   if (photoField) {
     const onEvent =
       talkId !== undefined &&
@@ -362,6 +363,7 @@ async function applyWrites(note: FieldsToApply, deps: ApplyDeps, done: string[])
         root,
         now: deps.now(),
       });
+      photoBack = f.putBack;
       photo = {
         path: f.path,
         ...(f.original ? { original: f.original } : {}),
@@ -533,7 +535,10 @@ async function applyWrites(note: FieldsToApply, deps: ApplyDeps, done: string[])
         }
         return withUnset(p, unset);
       }),
-    );
+    ).catch((err: unknown) => {
+      photoBack();
+      throw err;
+    });
   if (onEvent) done.push(`updated event ${event._id}`);
   for (const f of chosen)
     if (

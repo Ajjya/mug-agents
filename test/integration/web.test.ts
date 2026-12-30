@@ -1,5 +1,13 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync, existsSync } from 'node:fs';
+import {
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+  existsSync,
+} from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import { connect } from 'node:net';
 import { networkInterfaces } from 'node:os';
@@ -545,6 +553,16 @@ describe('M7: the page over the intake service, on 127.0.0.1', () => {
         'a-cancelled',
       );
       expect((await raw(r, `/api/events/${e._id}/orphans/4`)).status).toBe(404);
+      // A proposal whose file is gone says what became of it, not only that it is not found.
+      const cancelled = (await proposals.list()).find(
+        (p) => p.payload.kind === 'receipt' && p.payload.file.endsWith('d-cancelled-other.pdf'),
+      );
+      const held = join(inbox, 'd-cancelled-other.pdf');
+      renameSync(held, join(root, 'aside.pdf'));
+      const gone = await raw(r, `/api/proposals/${cancelled?._id ?? ''}/receipt`);
+      expect(gone.status).toBe(404);
+      expect(await gone.text()).toContain('the staging policy did not remove it');
+      renameSync(join(root, 'aside.pdf'), held);
       const y = await getJson<{ orphans: { name: string }[] }>(
         r,
         `/api/events/${other._id}/expenses`,

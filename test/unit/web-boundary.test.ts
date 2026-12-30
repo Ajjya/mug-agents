@@ -22,7 +22,7 @@ const WRITE_CALL =
 const WRITE_IMPORT =
   /from\s+['"][^'"]*(?:\/event-admin|\/note\/apply|\/organisation-admin|\/material|\/import-apply)\.js['"]/;
 const WRITE_NAMES =
-  /\b(?:declareWrite|applyNote|writeReceipt|saveIncoming|EventAdmin|renameSync|writeFileSync|mkdirSync)\b/;
+  /\b(?:declareWrite|applyNote|writeReceipt|saveIncoming|stageFile|takeFile|sweepStaged|EventAdmin|renameSync|writeFileSync|mkdirSync)\b/;
 
 const files = (dir: string): string[] =>
   readdirSync(dir)

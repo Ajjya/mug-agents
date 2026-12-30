@@ -1,11 +1,6 @@
 import { join } from 'node:path';
 import { organisationNamed } from '../domain/event-identity.js';
-import {
-  LOGO_FIELD,
-  logoFor,
-  otherBackground,
-  type Background,
-} from '../domain/organisation-logo.js';
+import { LOGO_FIELD, logoFor, type Background } from '../domain/organisation-logo.js';
 import type { LogoFile, Organisation, OrganisationPatch } from '../domain/organisation.schema.js';
 import type { LogoPayload, Surface } from '../domain/proposal.schema.js';
 import { storeOrganisationLogo } from '../events/material.js';
@@ -208,12 +203,6 @@ export function reconcile(l: Measured & { claim?: BackgroundClaim | undefined })
   };
 }
 
-/** The other background, while one tap still corrects how a word was read. */
-export const correctionOf = (l: LogoPayload): Background | undefined =>
-  l.unasked && l.saved && l.claim && (l.claim.bare || l.claim.from === 'filename')
-    ? otherBackground(l.claim.background)
-    : undefined;
-
 // ---- which organisation ----------------------------------------------------------------------------------
 
 export type WhichOrganisation =
@@ -235,28 +224,40 @@ export const noneOfThem = (name: string): string =>
 
 /**
  * Puts one version of the logo, and the vector file it was drawn from, in the organisation's own folder. Returns the field
- * to set: that version's only, so the other is never touched.
+ * to set (that version's only, so the other is never touched), and what puts staged files back if it is then not set.
  */
 export function storeLogoVersion(
   organisationId: string,
   background: Background,
   logo: { file: string; original?: string; width: number; height: number },
   opts: { root: string; now: Date },
-): OrganisationPatch {
-  const stored = storeOrganisationLogo(organisationId, background, join(opts.root, logo.file), {
-    ...opts,
-    ...(logo.original ? { original: join(opts.root, logo.original) } : {}),
-  });
-  return {
-    [LOGO_FIELD[background]]: {
-      ...stored,
-      addedAt: opts.now.toISOString(),
-      aspectRatio: aspectRatio(logo),
+): { patch: OrganisationPatch; path: string; original?: string; putBack: () => void } {
+  const { putBack, ...stored } = storeOrganisationLogo(
+    organisationId,
+    background,
+    join(opts.root, logo.file),
+    {
+      ...opts,
+      ...(logo.original ? { original: join(opts.root, logo.original) } : {}),
     },
+  );
+  return {
+    patch: {
+      [LOGO_FIELD[background]]: {
+        ...stored,
+        addedAt: opts.now.toISOString(),
+        aspectRatio: aspectRatio(logo),
+      },
+    },
+    ...stored,
+    putBack,
   };
 }
 
 export type SavedLogo = NonNullable<LogoPayload['saved']>;
+
+/** What Save did, and where the files are now: they were moved, and a correction reads them from there. */
+export type WrittenLogo = Pick<LogoPayload, 'file' | 'original'> & { saved: SavedLogo };
 
 /** Save: the files are stored, and the organisation points at them. */
 export async function writeLogo(
@@ -270,11 +271,11 @@ export async function writeLogo(
   },
   /** The version saved a moment ago under the wrong background: taken off, and what it replaced put back. */
   wrong?: { background: Background } & SavedLogo,
-): Promise<SavedLogo> {
+): Promise<WrittenLogo> {
   const { organisationId: id, background, file, original, width, height } = payload;
   if (!id) throw new Error('which organisation is not answered yet');
   if (!background) throw new Error('which background it is for is not answered yet');
-  const patch = storeLogoVersion(
+  const { patch, putBack, ...at } = storeLogoVersion(
     id,
     background,
     { file, width, height, ...(original ? { original } : {}) },
@@ -296,9 +297,19 @@ export async function writeLogo(
         const field = LOGO_FIELD[wrong.background];
         return wrong.before ? { ...patch, [field]: wrong.before } : withUnset(patch, [field]);
       }),
-  );
-  if (!org) throw new Error('the organisation is no longer stored');
+  ).catch((err: unknown) => {
+    putBack();
+    throw err;
+  });
+  if (!org) {
+    putBack();
+    throw new Error('the organisation is no longer stored');
+  }
   const path = logoFor(org, background)?.path;
   if (!path) throw new Error('it is not on the organisation');
-  return { path, ...(before ? { before } : {}) };
+  return {
+    saved: { path, ...(before ? { before } : {}) },
+    file: at.path,
+    ...(at.original ? { original: at.original } : {}),
+  };
 }

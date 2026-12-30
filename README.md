@@ -344,6 +344,35 @@ domain data (events, tasks, approvals); checkpoints are the exception because th
 - `npm run reset-dev-db` drops checkpoint state too, and its output names the unfinished threads it
   discarded.
 
+### Staged files: in transit, and retention
+
+A file sent to the bot or the page waits in a staging folder until its proposal is answered. It is **a copy in transit,
+not a fact**: the second exception to the no-delete rule, for the same reason as checkpoints. One difference: MongoDB
+removes a checkpoint, and here our own code removes a file you sent. It does so in one module, `src/events/staging.ts`,
+and `test/unit/no-delete.test.ts` fails if `src/` removes a file anywhere it does not list.
+
+| Kind            | Staged in                          | Never written: kept                                        |
+| --------------- | ---------------------------------- | ---------------------------------------------------------- |
+| Receipt         | `private/events/_inbox/`           | always                                                     |
+| Speaker's photo | `private/events/_photos/`          | 30 days after its proposal could last use it, then removed |
+| Logo            | `private/organisations/_incoming/` | 30 days after its proposal could last use it, then removed |
+
+- **Written: the file moves** to where the record keeps it, so nothing is left to clean up. If the record is then not
+  written, it moves back. A photo left out of a note that was written stays staged: it is the only copy.
+- **Never written:** the 30 days run from when the proposal was settled, or, if it was never answered, from when its
+  buttons stopped working (a day after it arrived). A paused thread keeps its checkpoints because it can still resume;
+  a proposal past its day cannot, and asks for the file again.
+- **Receipts are exempt because an expense line needs its receipt**, not because the file may be the only copy (a till
+  photo is also in your camera roll, a PDF also in your mail). The expense report is to be refused when a row has no
+  receipt, so these files carry a guarantee the system makes, and age never removes them. That refusal is not built yet.
+- **A second copy goes at once:** a staged photo or logo whose proposal was written, and whose stored copy is
+  byte-identical, is removed by the next run. Only files staged before they were moved on Write are in that state.
+- **The daily run removes what is due** and says what in its report; `npm run events -- staging-sweep` does the same
+  step now. `npm run events -- unreferenced` lists every staged file, why it is there and when it goes.
+- **Every removal is logged** in `private/staging-removed.jsonl`, before the file goes. A proposal still names its file
+  afterwards, and whatever reads that path says "removed on <date> by the staging policy", or that the policy did not
+  remove it.
+
 ## Retrieval over MUG's own history (M3)
 
 Searches past event pages, posts, talk abstracts and notes, and suggests speakers with citations.
@@ -1160,7 +1189,7 @@ put the printed `TELEGRAM_OWNER_CHAT_ID` in `.env`. Only that chat is answered; 
 - **No transaction:** the database is a standalone server, so a new organisation or speaker is created before the
   event is updated. If the event update then fails, the bot names every write already made, with ids, and leaves them.
   `npm run events -- unreferenced` lists organisations and speakers no event refers to, the way `expense list` lists
-  orphan receipts.
+  orphan receipts, and the [staged files](#staged-files-in-transit-and-retention).
 
 ## The local page and the provenance ledger (M7)
 

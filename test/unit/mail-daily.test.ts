@@ -74,6 +74,20 @@ function deps(over: Partial<DailyDeps> = {}, notCompleted = 1) {
 }
 
 describe('M9 daily loop', () => {
+  it('says what the staging policy removed; a sweep that fails is a failed step, and the run goes on', async () => {
+    const ok = deps({ staging: () => Promise.resolve({ lines: ['Removed (1, 3 kB):'] }) });
+    expect((await runDaily(ok.d)).lines.join('\n')).toContain(
+      '## Staged files\nRemoved (1, 3 kB):',
+    );
+    const bad = deps({
+      staging: () => Promise.reject(new Error('no permission')),
+      waiting: () => Promise.resolve('1 post'),
+    });
+    const r = await runDaily(bad.d);
+    expect(r.failed.join()).toContain('staged files: Error: no permission');
+    expect(r.lines).toContain('1 post');
+  });
+
   it('runs poll, then relink, then the pass (once enabled), and is silent when there is nothing', async () => {
     const t = deps();
     await t.d.settings.set(SETTING.mailEnabled, 'true');

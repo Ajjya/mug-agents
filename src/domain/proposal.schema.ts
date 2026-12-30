@@ -304,5 +304,8 @@ export type ProposalInput = z.infer<typeof ProposalInputSchema>;
 export type Proposal = z.infer<typeof ProposalSchema>;
 export type ProposalPatch = z.infer<typeof ProposalPatchSchema>;
 
+/** A proposal's buttons work for a day; after that, it is sent again. */
+export const PROPOSAL_LIFETIME_MS = 24 * 3_600_000;
+
 export const isSettled = (p: Pick<Proposal, 'state'>): boolean =>
   p.state === 'written' || p.state === 'cancelled' || p.state === 'failed';

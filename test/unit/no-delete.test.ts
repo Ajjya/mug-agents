@@ -18,12 +18,25 @@ function* sourceFiles(dir: string): Generator<string> {
  * A domain method that merely has such a name (`deleteDraftFlag()` flips a flag) is deliberately NOT
  * matched: it is neither a driver call nor an exported helper. Plain `bulkWrite` is allowed because
  * inserts and updates through it are fine; only its delete operations are caught, by pattern 1.
+ *
+ * Files: `FILE_DELETE` may appear in src/ only where FILE_DELETES_ALLOWED says, as often as it says.
  */
 export const DRIVER_DELETE_CALL =
   /\.\s*(deleteOne|deleteMany|findOneAndDelete|dropCollection|dropDatabase|dropIndexes?|drop)\s*\(/;
 export const DRIVER_DELETE_OPERATION = /\b(deleteOne|deleteMany)\s*:/;
 export const EXPORTED_DELETE_HELPER =
   /\bexport\s+(?:default\s+)?(?:async\s+)?(?:function\s*\*?|const|let|var)\s+(?:delete|remove|drop)\w*/;
+
+export const FILE_DELETE = /\b(?:rm|rmSync|rmdir|rmdirSync|unlink|unlinkSync)\s*\(/;
+
+/** Where src/ may remove a file, and in how many places. A new one is a decision, made here. */
+const FILE_DELETES_ALLOWED: Record<string, number> = {
+  // The staging policy (README, "Staged files"): the only one that removes what the organiser sent.
+  [join('src', 'events', 'staging.ts')]: 1,
+  // What the tool itself made a moment before: a conversion that failed, and the deck's rendered slides and work folder.
+  [join('src', 'events', 'material.ts')]: 1,
+  [join('src', 'deck', 'deck.service.ts')]: 2,
+};
 
 export const BANNED = [DRIVER_DELETE_CALL, DRIVER_DELETE_OPERATION, EXPORTED_DELETE_HELPER];
 
@@ -33,6 +46,16 @@ describe('autonomy policy: agents never delete', () => {
   it('src contains no delete helpers or driver delete calls', () => {
     const offenders = [...sourceFiles('src')].filter((f) => isBanned(readFileSync(f, 'utf8')));
     expect(offenders).toEqual([]);
+  });
+
+  it('src removes a file only in the staging module, and where the tool clears what it made itself', () => {
+    const found = Object.fromEntries(
+      [...sourceFiles('src')].flatMap((f) => {
+        const n = [...readFileSync(f, 'utf8').matchAll(new RegExp(FILE_DELETE.source, 'g'))].length;
+        return n > 0 ? [[f, n]] : [];
+      }),
+    );
+    expect(found).toEqual(FILE_DELETES_ALLOWED);
   });
 
   it('scripts/: deletes only in the organiser-typed organisation-remove and the guarded dev reset, nowhere new', () => {
@@ -55,6 +78,15 @@ describe('autonomy policy: agents never delete', () => {
   });
 
   describe('the matcher itself', () => {
+    it.each([
+      'rmSync(p);',
+      'await rm(dir, { recursive: true });',
+      'fs.unlinkSync(p)',
+      'await unlink(p)',
+    ])('catches a file removed: %s', (source) => {
+      expect(FILE_DELETE.test(source)).toBe(true);
+    });
+
     it.each([
       ['deleteOne', 'await this.collection.deleteOne({ _id });'],
       ['deleteMany', 'await col.deleteMany({});'],

@@ -11,6 +11,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import type { ExpenseLine } from '../domain/event.schema.js';
 import { isSettled, type Proposal } from '../domain/proposal.schema.js';
 import { receiptPinsPath, receiptsDir } from './material.js';
+import { STAGING } from './staging.js';
 
 /**
  * The files of an event's receipts folder: the pins of their descriptions, the receipts no line points to, and the
@@ -66,7 +67,7 @@ export function orphanReceipts(
 }
 
 /** Where receipts wait before an event is known (M7): private/events/_inbox/. */
-export const INBOX_DIR = 'private/events/_inbox';
+export const INBOX_DIR = STAGING.receipt.dir;
 
 /** A receipt proposal's file, and whether the proposal is still open (in the queue). */
 export interface InboxOwner {

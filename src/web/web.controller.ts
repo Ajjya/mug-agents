@@ -7,6 +7,7 @@ import { MongoNetworkError, MongoServerSelectionError } from 'mongodb';
 import { z } from 'zod';
 import { isSettled, type Proposal } from '../domain/proposal.schema.js';
 import { PublicationError, Publications, PublishBodySchema } from '../events/publications.js';
+import { whyGone } from '../events/staging.js';
 import { ProposalService, type Action } from '../intake/proposal.service.js';
 import { MAX_RECEIPT_BYTES, sniffReceipt } from '../intake/receipt/receipt.js';
 import { RecordQueries } from './record-queries.js';
@@ -143,11 +144,15 @@ export class WebController {
     res.end(JSON.stringify(body));
   }
 
-  private sendFile(res: ServerResponse, abs: string | undefined): void {
+  private sendFile(
+    res: ServerResponse,
+    abs: string | undefined,
+    why = 'No receipt there, or not inside the event’s own folder.',
+  ): void {
     if (!abs) {
       res.statusCode = 404;
       res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-      res.end('No receipt there, or not inside the event’s own folder.');
+      res.end(why);
       return;
     }
     const head = readFileSync(abs).subarray(0, 16);
@@ -277,7 +282,7 @@ export class WebController {
     const base = join(root, 'private', 'events');
     const abs = resolve(root, p.payload.file);
     if (!existsSync(base) || !existsSync(abs)) {
-      this.sendFile(res, undefined);
+      this.sendFile(res, undefined, whyGone(abs, root));
       return;
     }
     const real = realpathSync(abs);

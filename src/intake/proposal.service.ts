@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
 import type { Event } from '../domain/event.schema.js';
 import {
+  correctionOf,
   OPENING_PANEL,
   otherBackground as other,
   storedVersions,
@@ -11,6 +12,7 @@ import type { MailFactState, MailItem } from '../domain/mail.schema.js';
 import type { Want } from '../events/readiness.js';
 import {
   isSettled,
+  PROPOSAL_LIFETIME_MS,
   type HistoryEntry,
   type MailPayload,
   type NotePayload,
@@ -65,13 +67,12 @@ import {
 import { STALE_CLAIM_MS, WriteUnderWayError } from '../record/ledger.js';
 import type { LogoPayload } from '../domain/proposal.schema.js';
 import { LogoImageError, type LogoPreparer, type PreparedLogo } from '../events/logo-image.js';
-import { saveIncomingLogo } from '../events/material.js';
+import { stageFile, whyGone } from '../events/staging.js';
 import { backgroundInFilename } from './logo-background.js';
 import {
   aspectRatio,
   CAPTION_HINT,
   captionWithoutPicture,
-  correctionOf,
   fill,
   isLogoCaption,
   isRoughlySquare,
@@ -80,6 +81,7 @@ import {
   readCaption,
   reconcile,
   type SavedLogo,
+  type WrittenLogo,
   RECEIPT_WORDS,
   sizeOnSlide,
   squareWarning,
@@ -96,9 +98,6 @@ import {
  * on an older one is refused and the caller gets the proposal as it is now. Write first claims the proposal (pending ->
  * writing, one winner), then writes.
  */
-
-/** A proposal's buttons work for a day; after that, it is sent again. */
-export const PROPOSAL_LIFETIME_MS = 24 * 3_600_000;
 
 export type Action =
   | { t: 'toggle'; field: number; to: boolean }
@@ -187,7 +186,7 @@ export interface IntakeDeps {
     payload: LogoPayload,
     surface: Surface,
     wrong?: { background: Background } & SavedLogo,
-  ) => Promise<SavedLogo>;
+  ) => Promise<WrittenLogo>;
   /** M9: writes a mail proposal's ticked items, each declared with its message and sentence. */
   applyMail: (input: {
     proposalId: string;
@@ -460,9 +459,9 @@ export class ProposalService {
         receivedAt: input.receivedAt,
         caption,
         name,
-        file: saveIncomingLogo(image, source === 'jpeg' ? 'jpg' : 'png', opts),
+        file: stageFile('logo', image, source === 'jpeg' ? 'jpg' : 'png', opts),
         ...(source === 'svg' || source === 'pdf'
-          ? { original: saveIncomingLogo(input.bytes, source, opts) }
+          ? { original: stageFile('logo', input.bytes, source, opts) }
           : {}),
         width,
         height,
@@ -513,9 +512,9 @@ export class ProposalService {
       surface,
       `${how}: for ${b} backgrounds`,
     );
-    let saved: SavedLogo;
+    let written: WrittenLogo;
     try {
-      saved = await this.d.writeLogo(p._id, l, surface, wrong);
+      written = await this.d.writeLogo(p._id, l, surface, wrong);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'an error';
       const back = p.state === 'written' ? 'written' : 'pending';
@@ -528,7 +527,7 @@ export class ProposalService {
     return {
       proposal: await this.save(
         writing,
-        { state: 'written', payload: { ...l, saved } },
+        { state: 'written', payload: { ...l, ...written } },
         surface,
         `written: the logo of ${l.organisation ?? l.name}, for ${b} backgrounds`,
       ),
@@ -976,9 +975,12 @@ export class ProposalService {
 
   private async readReceiptProposal(p: Proposal): Promise<Proposal> {
     const payload = p.payload as ReceiptPayload;
-    const r = await this.d.readReceipt(resolve(this.d.root, payload.file), {
-      sentAsPhoto: payload.sentAs === 'photo',
-    });
+    const gone = whyGone(payload.file, this.d.root);
+    const r: ReceiptRead = gone
+      ? { read: 'unread', flags: [gone] }
+      : await this.d.readReceipt(resolve(this.d.root, payload.file), {
+          sentAsPhoto: payload.sentAs === 'photo',
+        });
     const next: ReceiptPayload = {
       ...payload,
       ...(r.read ? { read: r.read } : {}),

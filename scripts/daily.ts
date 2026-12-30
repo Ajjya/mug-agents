@@ -45,6 +45,8 @@ import { MongoIntakeSettings, SETTING } from '../src/intake/settings.js';
 import { STRUCTURED_CALL } from '../src/llm/llm.module.js';
 import type { StructuredCall } from '../src/llm/structured.js';
 import { MONGO_DB } from '../src/mongo/tokens.js';
+import { sweepStaged } from '../src/events/staging.js';
+import { MongoProposalsRepository } from '../src/intake/proposals.repository.js';
 import { assertGitIgnored } from '../src/privacy/git-ignored.js';
 import { declareWrite } from '../src/record/provenance.js';
 import { HttpTelegramApi } from '../src/telegram/telegram-api.js';
@@ -318,6 +320,11 @@ async function runOnce(): Promise<{ failed: string[]; skipped?: string }> {
                 new Date(),
               );
             },
+            staging: async () =>
+              sweepStaged(await new MongoProposalsRepository(db).list(), {
+                root: process.cwd(),
+                now: new Date(),
+              }),
             waiting: async () =>
               waitingLine(await app.get(Publications, { strict: false }).waiting()),
             newestMail: () => reader.newestReceivedAt(new Date()),
