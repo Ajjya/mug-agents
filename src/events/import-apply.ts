@@ -14,6 +14,7 @@ import { localToUtcIso } from './local-time.js';
 import { createSpeakerFromName } from './new-speaker.js';
 import type { Source } from './import-document.js';
 import { declareWrite, type WriteDeclaration, type WriteSource } from '../record/provenance.js';
+import { coHostPath } from '../record/provenance.js';
 
 /**
  * Writes what the organiser ACCEPTED from an import plan, and nothing else. Speakers and organisations it creates were
@@ -75,7 +76,7 @@ function pathOf(e: Effect, ids: ReadonlyMap<string, string>): string | undefined
     case 'createVenueOrg':
       return 'venueOrganisationId';
     case 'coHost':
-      return 'coHostOrganisationIds';
+      return coHostPath(e.organisationId);
     case 'talk': {
       const id = ids.get(e.key);
       return id ? `speakers.${id.toLowerCase()}.${e.field}` : undefined;
@@ -125,6 +126,14 @@ async function applyImportWrites(
   const of = <T extends Effect['t']>(t: T): Extract<Effect, { t: T }>[] =>
     accepted.filter((e): e is Extract<Effect, { t: T }> => e.t === t);
 
+  const day = of('day')[0]?.day;
+  // Before the people and organisations are written: a refusal after them would leave them with no event.
+  if (target.create)
+    await deps.admin.refuseDuplicate({
+      title: target.create.title,
+      ...(day ? { date: localToUtcIso(day, '12:00', deps.timeZone) } : {}),
+    });
+
   // ---- the people and organisations first: their ids go into the event ----
   let venueId = of('venueOrg')[0]?.organisationId;
   for (const v of of('createVenueOrg')) {
@@ -147,7 +156,6 @@ async function applyImportWrites(
   }
 
   // ---- the record ----
-  const day = of('day')[0]?.day;
   const ev = (f: 'city' | 'startTime' | 'endTime'): string | undefined =>
     of('event').find((e) => e.field === f)?.value;
   const startTime = ev('startTime');

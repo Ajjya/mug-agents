@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Db } from 'mongodb';
-import { type EntityId, isEntityId, toObjectId } from '../domain/common.js';
+import { type EntityId, isEntityId, newEntityId, toObjectId } from '../domain/common.js';
 import {
   SPEAKER_HANDLE_RE,
   SpeakerInputSchema,
@@ -12,9 +12,8 @@ import {
 } from '../domain/speaker.schema.js';
 import { COLLECTIONS } from '../mongo/indexes.js';
 import { MONGO_DB } from '../mongo/tokens.js';
-import { ledgered, MongoLedger, type LedgerStore } from '../record/ledger.js';
+import { ledgered, MongoLedger, type LedgerSlots } from '../record/ledger.js';
 import {
-  applyPatch,
   BaseRepository,
   type FindManyOptions,
   type Page,
@@ -49,16 +48,16 @@ export class MongoSpeakersRepository
    * M8: every write is declared and recorded in the provenance ledger, as for events and organisations. A speaker's
    * status for an event keeps only its current value; the ledger keeps what it was, when it changed and why.
    */
-  readonly ledger: LedgerStore;
+  readonly ledger: LedgerSlots;
 
   override async insert(input: SpeakerInput): Promise<Speaker> {
-    const r = await ledgered<Speaker>(
-      this.ledger,
-      'speaker',
-      null,
-      () => input,
-      () => super.insert(input),
-    );
+    const id = newEntityId();
+    const r = await ledgered<Speaker>(this.ledger, 'speaker', {
+      before: null,
+      after: () => this.madeFrom(id, input),
+      write: () => super.insertAs(id, input),
+      versionNow: () => Promise.resolve(undefined),
+    });
     return r as Speaker;
   }
 
@@ -69,13 +68,13 @@ export class MongoSpeakersRepository
   ): Promise<Speaker | null> {
     const before = await this.findById(id);
     if (!before) return null;
-    return await ledgered<Speaker>(
-      this.ledger,
-      'speaker',
+    return await ledgered<Speaker>(this.ledger, 'speaker', {
       before,
-      (b) => applyPatch(b, patch),
-      () => super.updateById(id, patch, expectedVersion),
-    );
+      expectedVersion,
+      after: () => this.patched(before, patch),
+      write: () => super.updateById(id, patch, expectedVersion),
+      versionNow: async () => (await this.findById(id))?.version,
+    });
   }
 
   constructor(@Inject(MONGO_DB) db: Db) {

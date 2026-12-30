@@ -16,7 +16,7 @@ async function setup() {
   const events = new InMemoryEventsRepository(FIXTURE_WRITES);
   const organisations = new InMemoryOrganisationsRepository(FIXTURE_WRITES);
   const speakers = new InMemorySpeakersRepository(FIXTURE_WRITES);
-  const admin = new EventAdmin(events);
+  const admin = new EventAdmin(events, 'Europe/Lisbon');
   const e = await admin.create({
     title: 'Vector search in production',
     phase: 'planning',

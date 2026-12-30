@@ -9,6 +9,7 @@ import type { Speaker } from '../domain/speaker.schema.js';
 import type { OrganisationsRepository } from '../repositories/organisations.repository.js';
 import { allPages } from '../agents/planner/plan-persistence.js';
 import { EventAdminError } from './event-admin.js';
+import { segmentSpeakers } from './talk-order.js';
 
 /**
  * M6: an organisation's aliases, edited the way an event's are (EventAdmin.editIdentifiers), with the same conflict rule
@@ -80,7 +81,7 @@ export function unreferenced(
     for (const id of e.coHostOrganisationIds) orgs.add(id);
     for (const t of e.speakers ?? []) sps.add(t.speakerId);
     for (const r of e.runOfShow ?? []) {
-      if (r.speakerId) sps.add(r.speakerId);
+      for (const id of segmentSpeakers(r)) sps.add(id);
       if (r.presenter?.speakerId) sps.add(r.presenter.speakerId);
     }
     for (const a of e.agenda) if (a.speakerId) sps.add(a.speakerId);

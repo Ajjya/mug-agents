@@ -293,6 +293,7 @@ export class MailPass {
                 await this.d.ledger.forEntity(
                   want.on === 'organisation' ? 'organisation' : 'event',
                   want.on === 'organisation' && venue ? venue._id : event._id,
+                  want.on === 'organisation' && venue ? venue.version : event.version,
                 ),
                 leaves(want.on === 'organisation' ? venue : event),
                 want.key === 'capacity' ? event.capacity?.source : undefined,

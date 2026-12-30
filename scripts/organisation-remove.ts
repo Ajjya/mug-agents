@@ -1,7 +1,13 @@
-import { ObjectId, type Db } from 'mongodb';
+import { MongoError, ObjectId, type Db } from 'mongodb';
 import type { Organisation } from '../src/domain/organisation.schema.js';
 import { COLLECTIONS } from '../src/mongo/indexes.js';
-import { changesFor, MongoLedger, type LedgerStore } from '../src/record/ledger.js';
+import {
+  changesFor,
+  claimVersion,
+  MongoLedger,
+  releaseClaim,
+  type LedgerSlots,
+} from '../src/record/ledger.js';
 import { requireDeclaration } from '../src/record/provenance.js';
 import {
   organisationReferences,
@@ -16,9 +22,10 @@ import { MongoOrganisationsRepository } from '../src/repositories/organisations.
  * that no other script deletes.
  *
  * An organisation is removed only when nothing refers to it: no event (venue, co-host), no contact, no linked mail,
- * no open note. Declared like any write; the ledger keeps the whole document as it was. Standalone MongoDB has no
- * transaction, so the references are read again after the removal: if one appeared in between, or the ledger entry
- * cannot be written, the document is put back exactly as it was and the removal is refused.
+ * no open note. Declared like any write, and recorded FIRST, then deleted: the ledger holds the whole document as it was
+ * before it goes. Standalone MongoDB has no transaction. When the delete does not happen, the organisation is still
+ * there and the entry is marked abandoned: it removed nothing. The references are read again after the delete: if one
+ * appeared in between, the document is put back exactly as it was and the removal is refused.
  */
 
 /** Refused: something still refers to the organisation. Nothing was removed. */
@@ -38,10 +45,11 @@ export async function takeOutUnreferencedOrganisation(
   db: Db,
   id: string,
   expectedVersion: number,
-  ledger: LedgerStore = new MongoLedger(db),
+  ledger: LedgerSlots = new MongoLedger(db),
 ): Promise<Organisation> {
   const decl = requireDeclaration(`remove organisation ${id}`);
-  const before = await new MongoOrganisationsRepository(db).findById(id);
+  const organisations = new MongoOrganisationsRepository(db);
+  const before = await organisations.findById(id);
   if (!before) throw new Error(`No organisation ${id}`);
   const label = `${id} "${before.name}"`;
   const refs = await organisationReferences(db, id);
@@ -50,16 +58,14 @@ export async function takeOutUnreferencedOrganisation(
   if (before.version !== expectedVersion) throw stale;
   const changes = changesFor(decl, `remove organisation ${id}`, before, {});
   const coll = db.collection(COLLECTIONS.organisations);
-  const raw = await coll.findOne({ _id: new ObjectId(id), version: expectedVersion });
+  const _id = new ObjectId(id);
+  const raw = await coll.findOne({ _id, version: expectedVersion });
   if (!raw) throw stale;
-  const r = await coll.deleteOne({ _id: raw._id, version: expectedVersion });
-  if (r.deletedCount !== 1) throw stale;
-  try {
-    const late = await organisationReferences(db, id);
-    if (late.length > 0) throw new OrganisationInUseError(label, late);
-    await ledger.record({
+  const entry = await claimVersion(
+    ledger,
+    {
       entity: 'organisation',
-      entityId: id,
+      entityId: id.toLowerCase(),
       versionBefore: before.version,
       versionAfter: before.version + 1,
       at: new Date().toISOString(),
@@ -67,9 +73,20 @@ export async function takeOutUnreferencedOrganisation(
       ...(decl.proposalId ? { proposalId: decl.proposalId } : {}),
       removed: true,
       changes,
-    });
+    },
+    async () => (await organisations.findById(id))?.version,
+  );
+  let removed = false;
+  try {
+    const r = await coll.deleteOne({ _id, version: expectedVersion });
+    if (r.deletedCount !== 1) throw stale;
+    removed = true;
+    const late = await organisationReferences(db, id);
+    if (late.length > 0) throw new OrganisationInUseError(label, late);
   } catch (err) {
-    await coll.insertOne(raw);
+    if (removed) await coll.insertOne(raw);
+    // A lost connection does not say whether it was deleted: then the entry is left as it is.
+    if (removed || !(err instanceof MongoError)) await releaseClaim(ledger, entry);
     throw err;
   }
   return before;

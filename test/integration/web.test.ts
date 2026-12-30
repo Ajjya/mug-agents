@@ -177,7 +177,7 @@ async function until<T>(fn: () => Promise<T | undefined>, ms = 5000): Promise<T>
 
 const seedEvent = async (mongo: TestMongo, over: Record<string, unknown> = {}) =>
   await declareWrite(SEED, () =>
-    new EventAdmin(new MongoEventsRepository(mongo.db)).create({
+    new EventAdmin(new MongoEventsRepository(mongo.db), 'Europe/Lisbon').create({
       title: 'Vector search in production',
       phase: 'planning',
       date: '2027-02-23T18:30:00.000Z',
@@ -443,7 +443,7 @@ describe('M7: the page over the intake service, on 127.0.0.1', () => {
     });
     const rel = `private/events/${e._id}/receipts`;
     await declareWrite(SEED, () =>
-      new EventAdmin(new MongoEventsRepository(mongo.db)).patch(e._id, {
+      new EventAdmin(new MongoEventsRepository(mongo.db), 'Europe/Lisbon').patch(e._id, {
         expenses: [
           line(`${rel}/ok.pdf`),
           line(`${rel}/../../../../outside.pdf`),
@@ -573,7 +573,10 @@ describe('M7: the page over the intake service, on 127.0.0.1', () => {
         via: 'typed',
         source: { kind: 'typed', command: 'npm run event -- set x --field endTime --value 22:00' },
       },
-      () => new EventAdmin(new MongoEventsRepository(mongo.db)).patch(e._id, { endTime: '22:00' }),
+      () =>
+        new EventAdmin(new MongoEventsRepository(mongo.db), 'Europe/Lisbon').patch(e._id, {
+          endTime: '22:00',
+        }),
     );
     const v = await getJson<{
       unsourced: number;
@@ -607,9 +610,26 @@ describe('M7: the page over the intake service, on 127.0.0.1', () => {
     expect(sourced).toBeDefined();
   });
 
+  it('a cancelled event: no readiness counts in the list, and its screen says what `event -- missing` says', async () => {
+    const e = await seedEvent(mongo, { title: 'Called off', phase: 'cancelled' });
+    const rows = await getJson<{ id: string; readiness: unknown }[]>(r, '/api/events');
+    expect(rows.find((x) => x.id === e._id)?.readiness).toEqual({ blocked: 0, ready: 0, done: 0 });
+    const rd = await getJson<{ items: unknown[]; text: string }>(
+      r,
+      `/api/events/${e._id}/readiness`,
+    );
+    expect(rd).toEqual({ items: [], text: 'This event is cancelled: nothing is owed for it.' });
+    const page = await renderPage(r, `#/event/${e._id}/readiness`);
+    expect(page.some((el) => el.textContent === rd.text)).toBe(true);
+    const list = await renderPage(r, '#/events');
+    const row = list.find((el) => el.tag === 'tr' && el.textContent.includes('Called off'));
+    expect(row).toBeDefined();
+    expect(row?.textContent).not.toMatch(/blocked|ready/);
+  });
+
   it('an event with almost nothing renders: groups of "(empty)", every consumer blocked, no lines', async () => {
     const e = await declareWrite(SEED, () =>
-      new EventAdmin(new MongoEventsRepository(mongo.db)).create({
+      new EventAdmin(new MongoEventsRepository(mongo.db), 'Europe/Lisbon').create({
         title: 'Bare',
         phase: 'planning',
         coHostOrganisationIds: [],
@@ -768,12 +788,7 @@ describe('M7: the record refuses an undeclared write (MongoDB)', () => {
     expect((await events.findById(e._id))?.version).toBe(1);
     const ledger = await new MongoLedger(mongo.db).forEntity('event', e._id);
     expect(ledger).toHaveLength(1);
-    expect(ledger[0]?.changes.map((c) => c.path).sort()).toEqual([
-      'agenda',
-      'coHostOrganisationIds',
-      'phase',
-      'title',
-    ]);
+    expect(ledger[0]?.changes.map((c) => c.path).sort()).toEqual(['agenda', 'phase', 'title']);
   });
 });
 
@@ -912,7 +927,12 @@ describe('M7: M6 notes become proposals', () => {
 
     const dry = await ledgerM6Writes(mongo.db, { write: false });
     expect(dry.recorded).toEqual([
-      { noteId: good._id, eventId: e._id, versionAfter: 2, paths: ['coHostOrganisationIds'] },
+      {
+        noteId: good._id,
+        eventId: e._id,
+        versionAfter: 2,
+        paths: [`coHostOrganisationIds.${org._id}`],
+      },
     ]);
     expect(dry.skipped.find((x) => x.noteId === stale._id)?.why).toContain('changed after');
     const m6Entries = async (id: string) =>
@@ -929,8 +949,8 @@ describe('M7: M6 notes become proposals', () => {
       at: writtenAt,
       changes: [
         {
-          path: 'coHostOrganisationIds',
-          after: [org._id],
+          path: `coHostOrganisationIds.${org._id}`,
+          after: org._id,
           source: { kind: 'telegram', noteId: good._id, quote: 'Lisbon Python User Group' },
         },
       ],
@@ -948,7 +968,9 @@ describe('M7: M6 notes become proposals', () => {
     const view = await getJson<{
       groups: { rows: { path: string; source: { kind: string; quote?: string } | null }[] }[];
     }>(app, `/api/events/${e._id}`);
-    const row = view.groups.flatMap((g) => g.rows).find((r) => r.path === 'coHostOrganisationIds');
+    const row = view.groups
+      .flatMap((g) => g.rows)
+      .find((r) => r.path === `coHostOrganisationIds.${org._id}`);
     expect(row?.source).toMatchObject({ kind: 'telegram', quote: 'Lisbon Python User Group' });
     await app.app.close();
   });

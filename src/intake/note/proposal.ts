@@ -20,6 +20,9 @@ import {
   parseNoteDay,
   PARSER_READS,
 } from './note-values.js';
+import { numberedTalks } from '../../events/talk-order.js';
+import { isConfirmedStatus } from '../../events/record-view.js';
+import { speakerCalled, stillUnconfirmed, talkAssignments } from './talk-speakers.js';
 
 /**
  * M6: a note and the model's spans -> the fields proposed for ONE event (or a new one), each shown beside the part of
@@ -46,6 +49,8 @@ export interface ProposalContext {
   writtenOn: string;
   /** M8: approval requests waiting with a draft to a speaker of this event, by speaker id (lower case). */
   waitingDrafts?: ReadonlyMap<string, readonly string[]>;
+  /** M12: the picture sent with the note, a file under private/. */
+  photo?: string;
 }
 
 export interface Proposal {
@@ -424,9 +429,79 @@ export function buildProposal(note: string, given: NoteIntake, c: ProposalContex
   }
 
   // ---- the speaker ----
-  const speakerName = span(x.speaker_name);
+  // A photo's caption may be a name and little else: a stored speaker it names outright is that speaker.
+  const inCaption = c.photo
+    ? c.speakers.filter((s) => verbatimIn(s.name, note)).map((s) => s.name)
+    : [];
+  // "talk 2, speakers A and B": read in code. One field a speaker, so each can be left out.
+  const retracted = (name: string): boolean =>
+    (given.no_longer ?? []).some((r) => retractionCue(r.words) && sameName(r.name, name));
+  const onEventIds = new Set((e?.speakers ?? []).map((t) => t.speakerId));
+  const statusOf = (s: Speaker | undefined) =>
+    e ? s?.perEvent.find((p) => p.eventId === e._id)?.status : undefined;
+  const declined = (id: string): boolean =>
+    statusOf(c.speakers.find((s) => s._id === id)) === 'declined';
+  const nameOf = (id: string): string => c.speakers.find((s) => s._id === id)?.name ?? id;
+  const current = numberedTalks(e?.runOfShow ?? [], declined);
+  const hasOne = new Set<string>();
+  const assigned: string[] = [];
+  for (const a of talkAssignments(note)) {
+    const talkN = `talk ${String(a.talk)}`;
+    if (a.unread)
+      notes.push(
+        `${talkN}: "${a.unread}" was not read as speakers. Send those in a note of their own.`,
+      );
+    const people = a.names.flatMap((name) => {
+      if (retracted(name)) return [];
+      const sp = speakerCalled(name, c.speakers, onEventIds);
+      const why = hasOne.has(foldName(sp?.name ?? name))
+        ? 'this note already gives them a talk'
+        : !sp && !/\s/.test(name)
+          ? 'not a stored speaker; write the full name'
+          : statusOf(sp) === 'declined'
+            ? 'they declined this event'
+            : undefined;
+      if (why) {
+        notes.push(`${talkN}: ${sp?.name ?? `"${name}"`} not taken: ${why}.`);
+        return [];
+      }
+      hasOne.add(foldName(sp?.name ?? name));
+      assigned.push(name);
+      return [{ name, sp }];
+    });
+    const now = current[a.talk - 1]?.speakerIds ?? [];
+    if (people.length === 0) continue;
+    const waiting = stillUnconfirmed(
+      a.talk,
+      people.filter(({ sp }) => !isConfirmedStatus(statusOf(sp))).map((p) => p.sp?.name ?? p.name),
+    );
+    if (waiting) notes.push(waiting);
+    if (now.length === people.length && people.every((p, i) => p.sp?._id === now[i])) {
+      already(`${talkN} with ${now.map(nameOf).join(' and ')}`);
+      continue;
+    }
+    const leaving = now.filter((id) => !people.some((p) => p.sp?._id === id));
+    people.forEach(({ name, sp }, i) => {
+      const from = sp && current.find((t) => t.number !== a.talk && t.speakerIds.includes(sp._id));
+      add({
+        key: 'talkSpeaker',
+        talk: a.talk,
+        span: name,
+        value: sp?.name ?? name,
+        display: `${talkN}, speaker: ${sp?.name ?? name}${sp ? '' : ' (a new speaker, no address)'}${from ? ` (now on talk ${String(from.number)})` : ''}`,
+        ...(sp ? { refId: sp._id } : {}),
+        ...(i === 0 && leaving.length > 0 ? { replaces: leaving.map(nameOf).join(' and ') } : {}),
+      });
+    });
+  }
+  const speakerName = span(x.speaker_name) ?? (inCaption.length === 1 ? inCaption[0] : undefined);
   if (speakerName) {
-    const sp = c.speakers.find((s) => same(s.name, speakerName));
+    // Given a talk by this note: that puts them on the event, and what else it says about them follows by name.
+    const hasTalk = assigned.some((n) => same(n, speakerName));
+    const whose = hasTalk ? { about: speakerName } : {};
+    const sp = hasTalk
+      ? speakerCalled(speakerName, c.speakers, onEventIds)
+      : c.speakers.find((s) => same(s.name, speakerName));
     const onRecord = sp && (e?.speakers ?? []).some((t) => t.speakerId === sp._id);
     if (onRecord && saysNoLonger(speakerName))
       add({
@@ -436,7 +511,9 @@ export function buildProposal(note: string, given: NoteIntake, c: ProposalContex
         refId: sp._id,
         display: `speaker: ${sp.name} (already on the record)`,
       });
-    else if (onRecord) already(`${sp.name} as a speaker`);
+    else if (hasTalk) {
+      // Its own field, above.
+    } else if (onRecord) already(`${sp.name} as a speaker`);
     else
       add({
         key: 'speaker',
@@ -458,6 +535,7 @@ export function buildProposal(note: string, given: NoteIntake, c: ProposalContex
       if (status === undefined || SPEAKER_TRANSITIONS[status].includes('confirmed'))
         add({
           key: 'speakerConfirmed',
+          ...whose,
           span: confirmedSpan,
           value: 'confirmed',
           display: `${sp?.name ?? speakerName}: confirmed for this event`,
@@ -480,6 +558,7 @@ export function buildProposal(note: string, given: NoteIntake, c: ProposalContex
       else
         add({
           key: 'talkDuration',
+          ...whose,
           ...(sp ? { refId: sp._id } : {}),
           span: duration,
           value: String(m.value),
@@ -496,6 +575,7 @@ export function buildProposal(note: string, given: NoteIntake, c: ProposalContex
       else
         add({
           key: 'talkLanguage',
+          ...whose,
           ...(sp ? { refId: sp._id } : {}),
           span: language,
           value,
@@ -503,8 +583,30 @@ export function buildProposal(note: string, given: NoteIntake, c: ProposalContex
           ...(talk?.language ? { replaces: talk.language } : {}),
         });
     }
-  } else if (x.speaker_confirmed || x.talk_duration || x.talk_language)
-    notes.push("A talk detail without a speaker's name: not taken. Name the speaker in the note.");
+    if (c.photo && assigned.length > 1)
+      notes.push(
+        'The photo is not taken: this note names more than one speaker. Send it again as "photo of ...".',
+      );
+    else if (c.photo)
+      add({
+        key: 'speakerPhoto',
+        ...whose,
+        ...(sp ? { refId: sp._id } : {}),
+        span: speakerName,
+        value: c.photo,
+        display: `the photo you sent, as the photo of ${sp?.name ?? speakerName}`,
+        ...(talk?.photo ? { replaces: `the one stored ${talk.photo.addedAt.slice(0, 10)}` } : {}),
+      });
+  } else {
+    if (x.speaker_confirmed || x.talk_duration || x.talk_language)
+      notes.push(
+        "A talk detail without a speaker's name: not taken. Name the speaker in the note.",
+      );
+    if (c.photo)
+      notes.push(
+        'The photo is not taken: its caption names no one speaker. Send it again with their name.',
+      );
+  }
 
   // ---- contact details: found in code, never by the model ----
   const people = [contactName, speakerName].filter((p): p is string => p !== undefined);

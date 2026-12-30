@@ -130,8 +130,19 @@ silently. The repository then diffs before and after, and writes one ledger entr
 `(entity, entityId, versionAfter)`, which is unique. A changed path that the declaration does not cover, with no
 `byPath` and no default, is refused too.
 
-**No transaction is available,** so the ledger entry is written after the update. If that write fails, the field
-shows "changed at version N, no ledger entry". The failure is visible, never silent.
+**No transaction is available,** so the ledger entry is written **first**, then the record (30 Dec 2026; before, the
+other way round). Stopped between the two, it leaves an entry for a version the record never reached, not a value with
+no source. Such an entry is the source of nothing: readers take only entries up to the record's version, and the feed
+shows it as NOT written. The index allows one entry per version, so the next write to that record takes its place and
+keeps the attempt under `earlier`: at once when the record refused the write, after a minute when the process died.
+
+Within that minute a write waits two seconds, then is refused (`WriteUnderWayError`). The bot says so in a message: what
+was being written, that the ticks are kept, and to press Write again. Two live writers do not meet this: a claim is held
+for milliseconds, and the second waits, reads again and writes. A proposal left `writing` by a process that died is
+settled as `failed` by the bot after a minute. `organisation-remove` keeps the same order: recorded, then deleted.
+
+**Each co-host has its own source** (30 Dec 2026): its path is `coHostOrganisationIds.<id>`, and the page has a row for
+each. Entries of before hold the whole list; they are read as what they added and took off, so nothing was migrated.
 
 **How the page finds a value's source:** the newest ledger change on that path, or on the nearest parent path,
 whose `after` equals the current value. Otherwise the value shows **no source**.
@@ -249,7 +260,8 @@ Everything is a `GET` except the three chat writes.
 ## Screens
 
 1. **Events:** one table, newest first. Cancelled events are grey and struck through, still listed. The readiness
-   column is the same `readiness()` counted by state.
+   column is the same `readiness()` counted by state: empty for a cancelled event, and for one that is over only the
+   closing form, the expense report and what was recorded as produced.
 2. **One event:** grouped as the brief is grouped. Beside each value is a small source tag: "note 3 Dec" (hover: the
    note, with the span highlighted), "mail · Ana Silva · 12 Nov" (hover: the sentence), "receipt" (opens the file),
    "you", "import · para 14". **A value with no source has a red "no source" tag, and the value itself is outlined.**

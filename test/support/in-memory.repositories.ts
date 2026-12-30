@@ -156,11 +156,31 @@ export class InMemoryRepository<
   ) {}
 
   async insert(input: z.output<TInputSchema>): Promise<DocOf<TDocSchema>> {
+    return await this.insertAs(newEntityId(), input);
+  }
+
+  protected madeFrom(_id: EntityId, input: z.output<TInputSchema>): DocOf<TDocSchema> {
+    toStorage(this.schemas.input, input);
+    const now = new Date().toISOString();
+    const doc = { ...input, _id, version: 1, createdAt: now, updatedAt: now };
+    return roundTrip(this.schemas.doc, doc as unknown as DocOf<TDocSchema>) as DocOf<TDocSchema>;
+  }
+
+  protected patched(before: DocOf<TDocSchema>, patch: z.output<TPatchSchema>): DocOf<TDocSchema> {
+    roundTrip(this.schemas.patch, patch);
+    const doc = { ...applyPatch(before, patch), version: before.version + 1 };
+    return roundTrip(this.schemas.doc, doc as unknown as DocOf<TDocSchema>) as DocOf<TDocSchema>;
+  }
+
+  protected async insertAs(
+    _id: EntityId,
+    input: z.output<TInputSchema>,
+  ): Promise<DocOf<TDocSchema>> {
     toStorage(this.schemas.input, input);
     const now = new Date().toISOString();
     const doc = roundTrip(this.schemas.doc, {
       ...input,
-      _id: newEntityId(),
+      _id,
       version: 1,
       createdAt: now,
       updatedAt: now,
@@ -266,14 +286,14 @@ export class InMemoryEventsRepository
   /** The same rule as the Mongo repository: every write declared, and recorded in the ledger. */
   readonly ledger = new InMemoryLedger();
   override async insert(input: EventInput): Promise<Event> {
+    const id = newEntityId();
     return (await orFixture(this.fixture, () =>
-      ledgered<Event>(
-        this.ledger,
-        'event',
-        null,
-        () => input,
-        () => super.insert(input),
-      ),
+      ledgered<Event>(this.ledger, 'event', {
+        before: null,
+        after: () => this.madeFrom(id, input),
+        write: () => super.insertAs(id, input),
+        versionNow: () => Promise.resolve(undefined),
+      }),
     )) as Event;
   }
   override async updateById(
@@ -284,13 +304,13 @@ export class InMemoryEventsRepository
     const before = await this.findById(id);
     if (!before) return null;
     return await orFixture(this.fixture, () =>
-      ledgered<Event>(
-        this.ledger,
-        'event',
+      ledgered<Event>(this.ledger, 'event', {
         before,
-        (b) => applyPatch(b, patch),
-        () => super.updateById(id, patch, expectedVersion),
-      ),
+        expectedVersion,
+        after: () => this.patched(before, patch),
+        write: () => super.updateById(id, patch, expectedVersion),
+        versionNow: async () => (await this.findById(id))?.version,
+      }),
     );
   }
   constructor(private readonly fixture?: WriteDeclaration) {
@@ -326,14 +346,14 @@ export class InMemorySpeakersRepository
   /** M8: the same rule as the Mongo repository: every write declared, and recorded in the ledger. */
   readonly ledger = new InMemoryLedger();
   override async insert(input: SpeakerInput): Promise<Speaker> {
+    const id = newEntityId();
     return (await orFixture(this.fixture, () =>
-      ledgered<Speaker>(
-        this.ledger,
-        'speaker',
-        null,
-        () => input,
-        () => super.insert(input),
-      ),
+      ledgered<Speaker>(this.ledger, 'speaker', {
+        before: null,
+        after: () => this.madeFrom(id, input),
+        write: () => super.insertAs(id, input),
+        versionNow: () => Promise.resolve(undefined),
+      }),
     )) as Speaker;
   }
   override async updateById(
@@ -344,13 +364,13 @@ export class InMemorySpeakersRepository
     const before = await this.findById(id);
     if (!before) return null;
     return await orFixture(this.fixture, () =>
-      ledgered<Speaker>(
-        this.ledger,
-        'speaker',
+      ledgered<Speaker>(this.ledger, 'speaker', {
         before,
-        (b) => applyPatch(b, patch),
-        () => super.updateById(id, patch, expectedVersion),
-      ),
+        expectedVersion,
+        after: () => this.patched(before, patch),
+        write: () => super.updateById(id, patch, expectedVersion),
+        versionNow: async () => (await this.findById(id))?.version,
+      }),
     );
   }
   constructor(private readonly fixture?: WriteDeclaration) {
@@ -397,14 +417,14 @@ export class InMemoryOrganisationsRepository
   /** The same rule as the Mongo repository: every write declared, and recorded in the ledger. */
   readonly ledger = new InMemoryLedger();
   override async insert(input: OrganisationInput): Promise<Organisation> {
+    const id = newEntityId();
     return (await orFixture(this.fixture, () =>
-      ledgered<Organisation>(
-        this.ledger,
-        'organisation',
-        null,
-        () => input,
-        () => super.insert(input),
-      ),
+      ledgered<Organisation>(this.ledger, 'organisation', {
+        before: null,
+        after: () => this.madeFrom(id, input),
+        write: () => super.insertAs(id, input),
+        versionNow: () => Promise.resolve(undefined),
+      }),
     )) as Organisation;
   }
   override async updateById(
@@ -415,13 +435,13 @@ export class InMemoryOrganisationsRepository
     const before = await this.findById(id);
     if (!before) return null;
     return await orFixture(this.fixture, () =>
-      ledgered<Organisation>(
-        this.ledger,
-        'organisation',
+      ledgered<Organisation>(this.ledger, 'organisation', {
         before,
-        (b) => applyPatch(b, patch),
-        () => super.updateById(id, patch, expectedVersion),
-      ),
+        expectedVersion,
+        after: () => this.patched(before, patch),
+        write: () => super.updateById(id, patch, expectedVersion),
+        versionNow: async () => (await this.findById(id))?.version,
+      }),
     );
   }
   constructor(private readonly fixture?: WriteDeclaration) {

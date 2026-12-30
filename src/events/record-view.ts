@@ -11,6 +11,7 @@ import type { Organisation } from '../domain/organisation.schema.js';
 import type { Speaker, SpeakerStatus } from '../domain/speaker.schema.js';
 import { utcToLocal, weekdayName } from './local-time.js';
 import { centsToText, expenseTotals } from './expense-rules.js';
+import { isSkipped, segmentSpeakers } from './talk-order.js';
 
 /**
  * M5: the record, read. Three views, all code, no model:
@@ -47,9 +48,11 @@ export function statusFor(sp: Speaker | undefined, eventId: string): SpeakerStat
 
 /** A talk on the record counts as confirmed when its speaker's status for this event says so: never a flag here. */
 export function isConfirmed(ctx: RecordContext, t: EventSpeaker): boolean {
-  const s = statusFor(ctx.speakers.get(lc(t.speakerId)), ctx.event._id);
-  return s !== undefined && CONFIRMED.includes(s);
+  return isConfirmedStatus(statusFor(ctx.speakers.get(lc(t.speakerId)), ctx.event._id));
 }
+
+export const isConfirmedStatus = (s: SpeakerStatus | undefined): boolean =>
+  s !== undefined && CONFIRMED.includes(s);
 
 /**
  * M8: a speaker declined for this event (a note said they dropped out, or `speakers remove`). Their talk stays on the
@@ -148,6 +151,7 @@ export function renderShow(ctx: RecordContext): string {
   for (const l of activationForm(ctx)) out.push(`  ${l.label}: ${l.value ?? '(empty)'}`);
   out.push('');
   out.push('== When and where ==');
+  if (e.displayTitle) out.push(`  title on the deck: ${e.displayTitle}`);
   const day = localDay(ctx);
   out.push(
     `  ${day ? `${day.day} (${weekdayName(day.day)})` : '(no date)'}, ${e.startTime ?? '?'}-${e.endTime ?? '?'} ${ctx.timeZone}`,
@@ -239,11 +243,18 @@ const indent = (s: string, n = 4, first = false): string =>
 export function segmentLine(ctx: RecordContext, r: RunOfShowItem): string {
   const what =
     r.kind === 'speaker'
-      ? `speaker: ${r.speakerId ? `${speakerName(ctx, r.speakerId)}${isDeclined(ctx, r.speakerId) ? ' (declined: skipped)' : ''}` : '(no speaker)'}`
+      ? `speaker: ${
+          segmentSpeakers(r)
+            .map(
+              (id) =>
+                `${speakerName(ctx, id)}${isDeclined(ctx, id) ? (isSkipped(r, (x) => isDeclined(ctx, x)) ? ' (declined: skipped)' : ' (declined)') : ''}`,
+            )
+            .join(', ') || '(no speaker)'
+        }`
       : r.kind === 'host_talk'
         ? `host talk${r.presenter ? `: ${personName(ctx, r.presenter)}` : ''}`
         : r.kind.replace('_', ' ');
-  return `${what} — run by ${personName(ctx, r.runBy)}${isFreeText(r.runBy) ? ' (not a contact)' : ''}${r.notes ? ` (${r.notes})` : ''}`;
+  return `${what} — run by ${r.runBy ? personName(ctx, r.runBy) : '(nobody yet)'}${isFreeText(r.runBy) ? ' (not a contact)' : ''}${r.notes ? ` (${r.notes})` : ''}`;
 }
 
 // ---- brief: the document the organiser used to keep ------------------------------------------------
@@ -311,19 +322,19 @@ export function renderBrief(ctx: RecordContext): string {
   }
 
   // M8: a declined speaker's segment stays in the record, and is left out of what is made from it.
-  const ros = (e.runOfShow ?? []).filter(
-    (r) => !(r.kind === 'speaker' && r.speakerId && isDeclined(ctx, r.speakerId)),
-  );
+  const ros = (e.runOfShow ?? []).filter((r) => !isSkipped(r, (id) => isDeclined(ctx, id)));
   if (ros.length > 0) {
     out.push('---', '', 'Run of show:', '');
     ros.forEach((r, i) => {
       const who =
         r.kind === 'speaker' && r.speakerId
-          ? `: ${speakerName(ctx, r.speakerId)}${talkTitle(e, r.speakerId)}`
+          ? `: ${givers(ctx, r)}`
           : r.kind === 'host_talk' && r.presenter
             ? `: ${personName(ctx, r.presenter)}`
             : '';
-      out.push(`${String(i + 1)}. ${KIND_LABEL[r.kind]}${who} — ${personName(ctx, r.runBy)}`);
+      out.push(
+        `${String(i + 1)}. ${KIND_LABEL[r.kind]}${who}${r.runBy ? ` — ${personName(ctx, r.runBy)}` : ''}`,
+      );
     });
     out.push('');
   }
@@ -331,6 +342,15 @@ export function renderBrief(ctx: RecordContext): string {
     .join('\n')
     .replace(/\n{3,}/g, '\n\n')
     .trimEnd()}\n`;
+}
+
+/** Who gives a talk, those who declined left out, and its title: said once when it is the same for all. */
+function givers(ctx: RecordContext, r: RunOfShowItem): string {
+  const ids = segmentSpeakers(r).filter((id) => !isDeclined(ctx, id));
+  const titles = new Set(ids.map((id) => talkTitle(ctx.event, id)).filter((t) => t !== ''));
+  return titles.size === 1
+    ? `${ids.map((id) => speakerName(ctx, id)).join(' and ')}${[...titles][0] ?? ''}`
+    : ids.map((id) => `${speakerName(ctx, id)}${talkTitle(ctx.event, id)}`).join(' and ');
 }
 
 function talkTitle(e: Event, speakerId: string): string {

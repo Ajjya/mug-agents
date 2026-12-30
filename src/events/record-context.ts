@@ -1,7 +1,11 @@
+import type { Db } from 'mongodb';
+import type { AppConfig } from '../config/env.schema.js';
 import type { Event } from '../domain/event.schema.js';
 import type { Speaker } from '../domain/speaker.schema.js';
 import type { OrganisationsRepository } from '../repositories/organisations.repository.js';
 import type { SpeakersRepository } from '../repositories/speakers.repository.js';
+import { eventMailReaderFor } from './event-mail.js';
+import { segmentSpeakers } from './talk-order.js';
 import type { ContactLite } from './people.js';
 import type { RecordContext } from './record-view.js';
 
@@ -27,7 +31,7 @@ export async function loadRecordContext(event: Event, deps: ContextDeps): Promis
   const ids = new Set<string>();
   for (const t of event.speakers ?? []) ids.add(t.speakerId.toLowerCase());
   for (const r of event.runOfShow ?? []) {
-    if (r.speakerId) ids.add(r.speakerId.toLowerCase());
+    for (const id of segmentSpeakers(r)) ids.add(id.toLowerCase());
     if (r.presenter?.speakerId) ids.add(r.presenter.speakerId.toLowerCase());
   }
   const speakers = new Map<string, Speaker>();
@@ -46,4 +50,26 @@ export async function loadRecordContext(event: Event, deps: ContextDeps): Promis
     organiser: deps.organiser,
     timeZone: deps.timeZone,
   };
+}
+
+/** `loadRecordContext` for a configured app: the organiser from config, the contacts from the database. */
+export function recordContextLoader(
+  db: Db,
+  config: AppConfig,
+  organisations: OrganisationsRepository,
+  speakers: SpeakersRepository,
+): (event: Event) => Promise<RecordContext> {
+  const mail = eventMailReaderFor(db);
+  const organiserEmail = config.ORGANISER_EMAIL ?? config.IMAP_USER;
+  return (event) =>
+    loadRecordContext(event, {
+      organisations,
+      speakers,
+      contacts: () => mail.contacts(),
+      organiser: {
+        ...(config.ORGANISER_NAME ? { name: config.ORGANISER_NAME } : {}),
+        ...(organiserEmail ? { email: organiserEmail } : {}),
+      },
+      timeZone: config.EVENT_TIME_ZONE,
+    });
 }

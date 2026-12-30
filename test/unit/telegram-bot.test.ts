@@ -279,6 +279,19 @@ describe('no match: one event at a time, then a new one with a typed title', () 
     expect(created?.date).toBe('2027-05-11T23:00:00.000Z');
   });
 
+  it('a title another event has is not taken, and the next one sent is', async () => {
+    const s = await buildIntake({ extraction: { ...NULLS, capacity: 'for 40 people' } });
+    await s.bot.handle(msg(1, 'Room at Cogwheel for 40 people'));
+    const id = (await s.all())[0]?._id ?? '';
+    await s.tap(2, id, { t: 'new' });
+    await s.bot.handle(msg(3, 'vector search in Production'));
+    expect(s.api.sent.some((m) => m.text.includes('already exists'))).toBe(true);
+    expect((await s.all())[0]?.state).toBe('awaiting_title');
+    await s.bot.handle(msg(4, 'MongoDB in May'));
+    expect(note((await s.all())[0]).newEventTitle).toBe('MongoDB in May');
+    expect(await s.admin.list()).toHaveLength(1);
+  });
+
   it('New event after a match was shown writes to the NEW event, not to the one shown first', async () => {
     const s = await buildIntake({
       extraction: { ...NULLS, capacity: 'fits 60 people', venue_name: 'NORVELA' },

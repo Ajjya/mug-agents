@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { assertTransition, IllegalTransitionError } from '../../agents/speakers/transitions.js';
 import type {
   ContactDetail,
@@ -5,6 +6,7 @@ import type {
   EventPatch,
   EventSpeaker,
   FieldSource,
+  SpeakerPhoto,
 } from '../../domain/event.schema.js';
 import type { Organisation } from '../../domain/organisation.schema.js';
 import type { NotePayload, Surface } from '../../domain/proposal.schema.js';
@@ -12,10 +14,17 @@ import type { ProposedField } from '../../domain/telegram.schema.js';
 import { declareWrite, type WriteDeclaration, type WriteSource } from '../../record/provenance.js';
 import type { EventAdmin } from '../../events/event-admin.js';
 import { localToUtcIso, utcToLocal } from '../../events/local-time.js';
+import { storePhoto } from '../../events/material.js';
 import { createSpeakerFromName } from '../../events/new-speaker.js';
 import { withUnset } from '../../repositories/base.repository.js';
 import type { OrganisationsRepository } from '../../repositories/organisations.repository.js';
 import type { SpeakersRepository } from '../../repositories/speakers.repository.js';
+import { foldName } from '../../events/import-document.js';
+import { assignTalk, numberedTalks, segmentSpeakers } from '../../events/talk-order.js';
+import { isConfirmedStatus, statusFor } from '../../events/record-view.js';
+import { stillUnconfirmed } from './talk-speakers.js';
+import type { Speaker } from '../../domain/speaker.schema.js';
+import { coHostPath } from '../../record/provenance.js';
 
 /**
  * M6: writes the CONFIRMED fields of one note, and nothing else, through the same validated paths as the event CLI
@@ -36,6 +45,8 @@ export interface ApplyDeps {
   speakers: SpeakersRepository;
   timeZone: string;
   now: () => Date;
+  /** The repository root, for a photo's file (default: cwd). */
+  root?: string;
 }
 
 /**
@@ -60,6 +71,8 @@ export interface Applied {
   event: Event;
   written: string[];
   skipped: string[];
+  /** What is still to do after this write, for the same reply. */
+  remarks: string[];
 }
 
 /** What a note's Write needs: the proposal's id, its event and version, the note, and where it was written. */
@@ -71,13 +84,24 @@ export interface NoteToApply {
   payload: NotePayload;
 }
 
+/** Facts about the one speaker a note is about. */
+const ABOUT_SPEAKER: ReadonlySet<ProposedField['key']> = new Set([
+  'speakerConfirmed',
+  'talkDuration',
+  'talkLanguage',
+  'speakerPhoto',
+]);
+
+const talkPath = (speakerId: string): string => `speakers.${speakerId.toLowerCase()}`;
+
 /** The record paths one confirmed field writes, for the ledger. */
 export function pathsOf(
   f: ProposedField,
   talkId: string | undefined,
   speakerId: string | undefined,
+  coHostId?: string,
 ): string[] {
-  const talk = (x: string | undefined) => (x ? `speakers.${x.toLowerCase()}` : undefined);
+  const talk = (x: string | undefined) => (x ? talkPath(x) : undefined);
   switch (f.key) {
     case 'date':
       return ['date'];
@@ -94,7 +118,7 @@ export function pathsOf(
     case 'capacity':
       return ['capacity'];
     case 'coHost':
-      return ['coHostOrganisationIds'];
+      return [coHostId ? coHostPath(coHostId) : 'coHostOrganisationIds'];
     case 'foodProvided':
       return ['listing.foodProvided'];
     case 'speaker':
@@ -105,11 +129,15 @@ export function pathsOf(
         .map((t) => `${t}.durationMinutes`);
     case 'talkLanguage':
       return [talk(talkId)].filter((x): x is string => x !== undefined).map((t) => `${t}.language`);
+    case 'talkSpeaker':
+      return ['runOfShow'];
+    case 'speakerPhoto':
+      return [talk(talkId)].filter((x): x is string => x !== undefined).map((t) => `${t}.photo`);
     case 'notesLineRemoved':
       return ['notes'];
     // M8: a retraction's paths; each removed leaf goes into the ledger with its `before` and no `after`.
     case 'coHostRemoved':
-      return ['coHostOrganisationIds'];
+      return [f.refId ? coHostPath(f.refId) : 'coHostOrganisationIds'];
     case 'venueRemoved':
       return ['venueOrganisationId', 'venue'];
     case 'capacityRemoved':
@@ -288,19 +316,66 @@ async function applyWrites(note: FieldsToApply, deps: ApplyDeps, done: string[])
     done.push(`created speaker ${speakerField.value} (${speakerId})`);
     written.push(`new speaker ${speakerField.value}`);
   }
+  // M12: who gives which talk. Each is a stored speaker or a new one, created once.
+  const talkFields = chosen.filter((f) => f.key === 'talkSpeaker' && f.talk !== undefined);
+  const gives = new Map<ProposedField, string>();
+  for (const f of talkFields) {
+    let id = f.refId;
+    if (!id && speakerField && foldName(speakerField.value) === foldName(f.value)) id = speakerId;
+    if (!id) {
+      id = (await asField(f, () => createSpeakerFromName(deps.speakers, f.value)))._id;
+      done.push(`created speaker ${f.value} (${id})`);
+      written.push(`new speaker ${f.value}`);
+    }
+    gives.set(f, id);
+  }
+  // What else the note says about one of them is theirs, by the name it gives.
+  const about = chosen.find((f) => ABOUT_SPEAKER.has(f.key) && f.about !== undefined)?.about;
+  if (!speakerId && about !== undefined)
+    speakerId = [...gives].find(([f]) => foldName(f.span) === foldName(about))?.[1];
+  const declinedIds = new Set<string>();
+  if (talkFields.length > 0)
+    for (const id of new Set((event.runOfShow ?? []).flatMap(segmentSpeakers))) {
+      const s = await deps.speakers.findById(id);
+      if (s?.perEvent.some((p) => p.eventId === event._id && p.status === 'declined'))
+        declinedIds.add(id);
+    }
   // The talk that length and language go on: this note's speaker, or one already on the event (the proposal names it).
   const duration = of('talkDuration');
   const language = of('talkLanguage');
-  const talkId = speakerId ?? duration?.refId ?? language?.refId;
+  const photoField = of('speakerPhoto');
+  const talkId = speakerId ?? duration?.refId ?? language?.refId ?? photoField?.refId;
   if ((duration || language) && !talkId)
     skipped.push('talk length and language: no speaker to put them on');
 
   // ---- the event itself, as one write ----
   const at = deps.now().toISOString();
+  // M12: the photo sent with the note goes where `event photo` puts one, for a speaker who is (now) on this event.
+  const root = deps.root ?? process.cwd();
+  let photo: SpeakerPhoto | undefined;
+  if (photoField) {
+    const onEvent =
+      talkId !== undefined &&
+      (talkId === speakerId || (event.speakers ?? []).some((t) => t.speakerId === talkId));
+    if (talkId && onEvent) {
+      const f = storePhoto(event._id, talkId, resolve(root, photoField.value), {
+        root,
+        now: deps.now(),
+      });
+      photo = {
+        path: f.path,
+        ...(f.original ? { original: f.original } : {}),
+        addedAt: at,
+        source: `sent by the organiser to the bot, ${at.slice(0, 10)}`,
+      };
+    } else skipped.push('photo: the speaker is not on this event (confirm the speaker too)');
+  }
   const source = note.fieldSourceOf;
   const byPath: Record<string, WriteSource> = {};
   for (const f of chosen)
-    for (const path of pathsOf(f, talkId, speakerId)) byPath[path] ??= spanSource(f);
+    for (const path of pathsOf(f, talkId, speakerId, coHostOrg?._id))
+      byPath[path] ??= spanSource(f);
+  for (const [f, id] of gives) byPath[talkPath(id)] ??= spanSource(f);
   // Fields that live on the organisation or the speaker only (an address, a venue contact, a confirmation) leave the
   // event as it is: an empty patch is refused by the repository, and there is nothing to write.
   const ON_EVENT: ReadonlySet<ProposedField['key']> = new Set([
@@ -316,13 +391,17 @@ async function applyWrites(note: FieldsToApply, deps: ApplyDeps, done: string[])
     'speaker',
     'talkDuration',
     'talkLanguage',
+    'speakerPhoto',
+    'talkSpeaker',
     'contactDetail',
     'notesLineRemoved',
     'coHostRemoved',
     'venueRemoved',
     'capacityRemoved',
   ]);
-  if (chosen.some((f) => ON_EVENT.has(f.key)))
+  // A photo that was not stored leaves nothing to write: an empty patch is refused.
+  const onEvent = chosen.some((f) => ON_EVENT.has(f.key) && (f !== photoField || photo));
+  if (onEvent)
     await declareWrite({ via, proposalId: note.proposalId, source: note.whole, byPath }, () =>
       deps.admin.patch(event._id, (ev): EventPatch => {
         if (ev.version !== base) throw new StaleProposalError();
@@ -384,6 +463,22 @@ async function applyWrites(note: FieldsToApply, deps: ApplyDeps, done: string[])
             ...(speakerField.listMode === 'replace' ? [] : talks),
             { speakerId },
           ];
+        if (talkFields.length > 0) {
+          for (const id of gives.values())
+            if (!talks.some((t) => t.speakerId === id)) talks = [...talks, { speakerId: id }];
+          const isOut = (id: string): boolean => declinedIds.has(id);
+          let ros = ev.runOfShow ?? [];
+          for (const n of new Set(talkFields.map((f) => f.talk ?? 0))) {
+            const now = numberedTalks(ros, isOut)[n - 1]?.speakerIds ?? [];
+            // One the note names for the talk they already give stays on it, ticked or not.
+            const ids = note.fields
+              .filter((f) => f.key === 'talkSpeaker' && f.talk === n)
+              .map((f) => gives.get(f) ?? (f.refId && now.includes(f.refId) ? f.refId : undefined))
+              .filter((id): id is string => id !== undefined);
+            ros = assignTalk(ros, isOut, n, ids);
+          }
+          p.runOfShow = ros;
+        }
         const duration = of('talkDuration');
         const language = of('talkLanguage');
         if (duration || language) {
@@ -399,6 +494,10 @@ async function applyWrites(note: FieldsToApply, deps: ApplyDeps, done: string[])
                   }
                 : t,
             );
+        }
+        if (photo) {
+          const taken = photo;
+          talks = talks.map((t) => (t.speakerId === talkId ? { ...t, photo: taken } : t));
         }
         if (talks !== (ev.speakers ?? [])) p.speakers = talks;
 
@@ -435,7 +534,7 @@ async function applyWrites(note: FieldsToApply, deps: ApplyDeps, done: string[])
         return withUnset(p, unset);
       }),
     );
-  if (chosen.some((f) => ON_EVENT.has(f.key))) done.push(`updated event ${event._id}`);
+  if (onEvent) done.push(`updated event ${event._id}`);
   for (const f of chosen)
     if (
       ![
@@ -447,10 +546,12 @@ async function applyWrites(note: FieldsToApply, deps: ApplyDeps, done: string[])
         'speakerDeclined',
         'talkDuration',
         'talkLanguage',
+        'speakerPhoto',
       ].includes(f.key)
     )
       if (f.key !== 'coHost' || coHostOrg) written.push(f.display);
   if (speakerField && speakerId) written.push(`${speakerField.value} on this event's talks`);
+  if (photoField && photo) written.push(photoField.display);
 
   // ---- the speaker's status for this event: confirmed, through the pipeline's own transition table ----
   const confirmed = of('speakerConfirmed');
@@ -518,7 +619,28 @@ async function applyWrites(note: FieldsToApply, deps: ApplyDeps, done: string[])
         'talk length and language: the speaker is not on this event (confirm the speaker too)',
       );
   }
-  return { event: after, written, skipped };
+  // M12: as the record now stands, everyone on the talks this note gave, not only those it named.
+  const remarks: string[] = [];
+  if (gives.size > 0) {
+    const given = new Set(gives.values());
+    const people = new Map<string, Speaker>();
+    for (const id of new Set((after.runOfShow ?? []).flatMap(segmentSpeakers))) {
+      const s = await deps.speakers.findById(id);
+      if (s) people.set(id, s);
+    }
+    const status = (id: string) => statusFor(people.get(id), after._id);
+    for (const t of numberedTalks(after.runOfShow ?? [], (id) => status(id) === 'declined')) {
+      if (!t.speakerIds.some((id) => given.has(id))) continue;
+      const line = stillUnconfirmed(
+        t.number,
+        t.speakerIds
+          .filter((id) => !isConfirmedStatus(status(id)))
+          .map((id) => people.get(id)?.name ?? id),
+      );
+      if (line) remarks.push(line);
+    }
+  }
+  return { event: after, written, skipped, remarks };
 }
 
 function whole(note: NoteToApply): WriteSource {

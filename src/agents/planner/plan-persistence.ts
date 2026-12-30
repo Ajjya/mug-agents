@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { isLinkable, normaliseForMatch } from '../../domain/event-identity.js';
 import type { Event } from '../../domain/event.schema.js';
 import type { Task } from '../../domain/task.schema.js';
 import type { Page } from '../../repositories/base.repository.js';
@@ -55,7 +56,10 @@ export class PlanPersistence {
     private readonly tasks: TasksRepository,
   ) {}
 
-  /** brief.eventId wins; otherwise match an event on the same UTC day with the same theme. */
+  /**
+   * brief.eventId wins; otherwise match an event on the same UTC day with the same theme, then one (not cancelled)
+   * whose title is the theme: a new event is titled by its theme, so not matching it would create a second copy.
+   */
   async findEvent(brief: EventBrief): Promise<Event | null> {
     if (brief.eventId) {
       const found = await this.events.findById(brief.eventId);
@@ -71,7 +75,13 @@ export class PlanPersistence {
       }),
     );
     const theme = brief.theme.trim().toLowerCase();
-    return sameDay.find((e) => e.theme?.trim().toLowerCase() === theme) ?? null;
+    return (
+      sameDay.find((e) => e.theme?.trim().toLowerCase() === theme) ??
+      sameDay.find(
+        (e) => isLinkable(e) && normaliseForMatch(e.title) === normaliseForMatch(brief.theme),
+      ) ??
+      null
+    );
   }
 
   /** Creates the event (phase planning) or updates the matched one via updateWithRetry. Idempotent. */

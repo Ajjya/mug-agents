@@ -1,5 +1,7 @@
 import type { EventSpeaker, ProducedOutput } from '../domain/event.schema.js';
+import { deckPlan } from '../deck/deck-plan.js';
 import { utcToLocal } from './local-time.js';
+import { isSkipped, segmentSpeakers } from './talk-order.js';
 import {
   activeTalks,
   isConfirmed,
@@ -23,6 +25,12 @@ import {
  *  - blocked: the preconditions that do not hold yet, each with whose work it is;
  *  - ready: it can be produced now, with what is still to fill in while producing it;
  *  - done: the organiser recorded it as produced (`event produced`).
+ *
+ * The event's own state decides which outputs are asked about at all:
+ *  - cancelled: none. Nobody produces anything for an event that is not happening, so the list is empty;
+ *  - over (phase `done`, or its day has passed): the closing form and the expense report, which are still owed, and
+ *    whatever was recorded as produced. An output made before the event can no longer matter;
+ *  - otherwise: all of them.
  */
 
 export const CONSUMERS = [
@@ -35,6 +43,12 @@ export const CONSUMERS = [
   'Expense report',
 ] as const;
 export type Consumer = (typeof CONSUMERS)[number];
+
+/** What is owed after the event. Every other output is made before it. */
+const AFTER_EVENT: ReadonlySet<Consumer> = new Set<Consumer>(['Closing form', 'Expense report']);
+
+/** What `event -- missing`, the page and the bot print for a cancelled event. */
+export const CANCELLED_TEXT = 'This event is cancelled: nothing is owed for it.';
 
 /** The output each consumer records as produced. Speaker posts are recorded per speaker. */
 export const OUTPUT_OF: Record<Consumer, ProducedOutput> = {
@@ -177,12 +191,37 @@ function producedOn(
   )?.on;
 }
 
+/** Marked done, or its local day has passed. On the day itself the event is not over. */
+export function isOver(ctx: RecordContext, now: Date): boolean {
+  const e = ctx.event;
+  return (
+    e.phase === 'done' ||
+    (e.date !== undefined &&
+      utcToLocal(e.date, ctx.timeZone).day < utcToLocal(now.toISOString(), ctx.timeZone).day)
+  );
+}
+
+/** Once the event is over, an output made before it is kept only where it was recorded as produced. */
+function keptWhenOver(r: Readiness): Readiness[] {
+  if (AFTER_EVENT.has(r.consumer) || r.state === 'done') return [r];
+  const parts = (r.parts ?? []).filter((p) => p.state === 'done');
+  const last = parts
+    .map((p) => p.on)
+    .sort()
+    .at(-1);
+  return last === undefined
+    ? []
+    : [{ state: 'done', consumer: r.consumer, label: r.label, on: last, parts }];
+}
+
+/** Empty only for a cancelled event. */
 export function readiness(
   ctx: RecordContext,
   now: Date,
   receipts: ReceiptsState = { draftPending: false },
 ): Readiness[] {
   const e = ctx.event;
+  if (e.phase === 'cancelled') return [];
   const l = e.listing ?? {};
   // M8: a declined speaker is skipped: no post, abstract or photo is asked for them, and they are not "on the record
   // but not confirmed". Their talk stays in the record.
@@ -358,26 +397,49 @@ export function readiness(
       });
   }
 
-  // ---- Event deck: a date and a confirmed speaker; titles, photos and decks are filled in as they come ----
-  const deckFill: string[] = [];
-  for (const t of confirmed) {
-    const who = speakerName(ctx, t.speakerId);
-    if (!t.title) deckFill.push(`${who}: title`);
-    if (!t.photo) deckFill.push(`${who}: photo`);
-    if (!t.deck) deckFill.push(`${who}: deck (their slides, not yet received)`);
+  // ---- Event deck: one part per slide (M12). A slide is blocked while anything on it is missing, also when it can be
+  // made with the kit's own text in the place: such a slide is not one to publish. ----
+  const deckOn = producedOn(ctx, OUTPUT_OF['Event deck']);
+  if (deckOn) out.push({ state: 'done', consumer: 'Event deck', label: 'Event deck', on: deckOn });
+  else {
+    const parts = deckPlan(ctx).slides.map((s): Readiness => {
+      const { position: _p, ...part } = state(
+        'Event deck',
+        [...s.needs, ...s.standIns],
+        [],
+        s.label,
+      );
+      return part;
+    });
+    const pos = position('Event deck', e.date, ctx.timeZone, now);
+    const common = {
+      consumer: 'Event deck' as const,
+      label: 'Event deck',
+      parts,
+      ...(pos === undefined ? {} : { position: pos }),
+    };
+    if (parts.some((p) => p.state === 'ready')) out.push({ state: 'ready', toFill: [], ...common });
+    else
+      out.push({
+        state: 'blocked',
+        // What several slides wait on is one thing to do (the link, the times).
+        blockedBy: [
+          ...new Map(
+            parts
+              .flatMap((p) => (p.state === 'blocked' ? p.blockedBy : []))
+              .map((p) => [p.what, p] as const),
+          ).values(),
+        ],
+        ...common,
+      });
   }
-  decide('Event deck', [date, aConfirmedSpeaker], deckFill);
 
   // ---- Run of show / MC script: a run of show to read from (a declined speaker's segment is skipped) ----
-  const ros = (e.runOfShow ?? []).filter(
-    (r) => !(r.kind === 'speaker' && r.speakerId && isDeclined(ctx, r.speakerId)),
-  );
+  const ros = (e.runOfShow ?? []).filter((r) => !isSkipped(r, (id) => isDeclined(ctx, id)));
   const rosFill: string[] = [];
   if (!e.startTime) rosFill.push('start time');
   for (const t of confirmed) {
-    if (
-      !ros.some((r) => r.kind === 'speaker' && r.speakerId && lc(r.speakerId) === lc(t.speakerId))
-    )
+    if (!ros.some((r) => segmentSpeakers(r).some((id) => lc(id) === lc(t.speakerId))))
       rosFill.push(`${speakerName(ctx, t.speakerId)}: no segment in the run of show`);
     if (!t.title) rosFill.push(`${speakerName(ctx, t.speakerId)}: title`);
     if (t.durationMinutes === undefined) rosFill.push(`${speakerName(ctx, t.speakerId)}: duration`);
@@ -388,6 +450,9 @@ export function readiness(
       rosFill.push(
         `segment ${String(i + 1)}: "${personName(ctx, r.runBy)}" is not a contact (add them, then reference them)`,
       );
+    if (!r.runBy) rosFill.push(`segment ${String(i + 1)}: who introduces it`);
+    if (r.kind === 'speaker' && segmentSpeakers(r).length === 0)
+      rosFill.push(`segment ${String(i + 1)}: a speaker`);
     if (r.kind === 'host_talk' && !r.presenter)
       rosFill.push(`segment ${String(i + 1)}: host talk presenter`);
   });
@@ -443,7 +508,7 @@ export function readiness(
           };
   decide('Expense report', [eventDay, receiptsPre], []);
 
-  return out;
+  return isOver(ctx, now) ? out.flatMap(keptWhenOver) : out;
 }
 
 function postFill(t: EventSpeaker, who: string): string[] {
@@ -501,6 +566,7 @@ function renderOne(r: Readiness, indent: string, out: string[]): void {
 }
 
 export function renderReadiness(list: Readiness[]): string {
+  if (list.length === 0) return CANCELLED_TEXT;
   const out: string[] = [];
   for (const r of list) renderOne(r, '', out);
   return out.join('\n');
@@ -542,12 +608,12 @@ export interface Want {
 
 /** The pre-event outputs that read each field: the same reads as `readiness` above (activationFill, listingFill, ...). */
 const READS: Record<Exclude<Want['key'], 'speakerConfirmed'>, Consumer[]> = {
-  startTime: ['Listing (Luma)', 'Run of show / MC script'],
-  endTime: ['Listing (Luma)'],
+  startTime: ['Listing (Luma)', 'Event deck', 'Run of show / MC script'],
+  endTime: ['Listing (Luma)', 'Event deck'],
   capacity: ['Activation form'],
   city: ['Activation form'],
-  venue: ['Activation form', 'Listing (Luma)'],
-  venueAddress: ['Activation form', 'Listing (Luma)'],
+  venue: ['Activation form', 'Listing (Luma)', 'Event deck'],
+  venueAddress: ['Activation form', 'Listing (Luma)', 'Event deck'],
   foodProvided: ['Listing (Luma)'],
   talkDuration: ['Listing (Luma)', 'Run of show / MC script'],
   talkLanguage: ['Listing (Luma)'],
@@ -565,11 +631,7 @@ const NEEDS_A_CONFIRMED_SPEAKER: Consumer[] = [
  */
 export function wants(ctx: RecordContext, now: Date): Want[] {
   const e = ctx.event;
-  const over =
-    e.phase === 'cancelled' ||
-    e.phase === 'done' ||
-    (e.date !== undefined &&
-      utcToLocal(e.date, ctx.timeZone).day < utcToLocal(now.toISOString(), ctx.timeZone).day);
+  const over = e.phase === 'cancelled' || isOver(ctx, now);
   const waiting = (cs: Consumer[], speakerId?: string): Consumer[] =>
     over
       ? []

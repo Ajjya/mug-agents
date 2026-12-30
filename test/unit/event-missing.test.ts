@@ -184,10 +184,18 @@ describe('missing: each output by its preconditions, never by a date', () => {
   });
 
   it('a missing deck never blocks and is never late: it is something still to come', () => {
-    for (const now of [NOW, new Date('2027-02-28T00:00:00Z'), new Date('2027-03-05T00:00:00Z')]) {
-      const list = readiness(ctx(event()), now);
+    for (const now of [NOW, new Date('2027-02-28T00:00:00Z'), new Date('2027-03-02T19:00:00Z')]) {
+      const e = event();
+      const [talk] = e.speakers ?? [];
+      if (!talk) throw new Error('fixture');
+      const full = {
+        ...e,
+        speakers: [{ ...talk, affiliation: 'Data Gardener at Sprocket & Co.' }],
+      };
+      const list = readiness(ctx(full, { address: 'Rua 1' }), now);
       expect(post(list).state).toBe('ready');
       expect(of(list, 'Event deck').state).toBe('ready');
+      expect(of(list, 'Event deck').parts?.map((p) => p.state)).toEqual(['ready', 'ready']);
     }
   });
 
@@ -310,6 +318,45 @@ describe('missing: each output by its preconditions, never by a date', () => {
     expect(personName(c, { organiser: true })).toBe('Org Aniser');
     expect(fill(of(readiness(c, NOW), 'Run of show / MC script'))).toEqual([]);
     expect(personName({ ...c, organiser: {} }, { organiser: true })).toContain('ORGANISER_NAME');
+  });
+
+  it('a cancelled event: nothing is computed, before or after its day, and the text says why', () => {
+    for (const now of [NOW, new Date('2027-06-01T00:00:00Z')]) {
+      const list = readiness(ctx(event({ phase: 'cancelled' })), now);
+      expect(list).toEqual([]);
+      expect(renderReadiness(list)).toBe('This event is cancelled: nothing is owed for it.');
+    }
+  });
+
+  it('an event that is over owes only the closing form and the expense report', () => {
+    const labels = (e: Event, now: Date): string[] => readiness(ctx(e), now).map((r) => r.label);
+    const owed = ['Closing form', 'Expense report'];
+    // Its local day has passed, whatever the phase says.
+    expect(labels(event(), new Date('2027-03-03T00:00:00Z'))).toEqual(owed);
+    // Marked done, even on the day.
+    expect(labels(event({ phase: 'done' }), new Date('2027-03-02T22:00:00Z'))).toEqual(owed);
+    // The evening itself: not over, everything is still listed.
+    expect(labels(event(), new Date('2027-03-02T22:00:00Z'))).toHaveLength(7);
+  });
+
+  it('an event that is over keeps what was recorded as produced, speaker posts by speaker', () => {
+    const other = 'aaaaaaaaaaaaaaaaaaaaaaa2';
+    const e = event({
+      phase: 'done',
+      speakers: [...(event().speakers ?? []), { speakerId: other, title: 'Not posted' }],
+      produced: [
+        { output: 'listing', on: '2027-02-01T00:00:00.000Z' },
+        { output: 'speaker_post', speakerId: SP, on: '2027-02-20T00:00:00.000Z' },
+      ],
+    });
+    const list = readiness(ctx(e), new Date('2027-03-10T00:00:00Z'));
+    expect(list.map((r) => `${r.label}: ${r.state}`)).toEqual([
+      'Listing (Luma): done',
+      'Speaker posts: done',
+      'Closing form: blocked',
+      'Expense report: blocked',
+    ]);
+    expect(of(list, 'Speaker posts').parts?.map((p) => p.label)).toEqual(['Perpetua Quill']);
   });
 
   it('every consumer is reported', () => {

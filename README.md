@@ -202,7 +202,7 @@ exist yet; nothing is ever deleted.
 
 Idempotency key for tasks: `(relatedEventId, milestoneKey, normalised title)` (case and whitespace
 ignored), checked before insert. The event is matched by `brief.eventId` if given, otherwise by
-same day + same theme.
+same day + same theme, then by same day + an event titled with the theme.
 
 ### Run the evals
 
@@ -743,6 +743,9 @@ event carries what identifies it in mail, written by you and matched in code:
   history already cut at ingestion; the full original (`bodyFull`) is never searched, so an id quoted from an earlier
   message does not link a reply. Meetup is not supported: its links are opaque click redirects.
 
+An event is never created twice: `events -- add`, `event -- import --title` and a note's "New event" refuse a title that
+a non-cancelled event already has on the same local day (on any day, when either has no date), and name that event.
+
 Each must be at least 8 characters, and the same alias (or id) on two events fails the whole write, naming both. An
 alias that matches nothing yet is fine; relink reports it.
 
@@ -972,7 +975,8 @@ never edited in place. If an output is wrong, the record is corrected and the ou
 ```
 npm run event -- show <id>        # the whole record; first, the activation form's questions, in the form's order
 npm run event -- brief <id>       # the record as the event document
-npm run event -- missing <id>     # each output blocked (by what, whose work), ready (timing as guidance) or done
+npm run event -- missing <id>     # each output blocked (by what, whose work), ready (timing as guidance) or done;
+                                  # nothing for a cancelled event, only what is owed after one that is over
 npm run event -- produced <id> --what activation_form [--on YYYY-MM-DD]   # records an output as done
 npm run event -- import --file <doc.docx> --title "..."   # an event is born as a document (or --event <id> to fill one)
 npm run event -- set <id> --field <path> --value <v>
@@ -1259,6 +1263,37 @@ The digest (the `daily.digest` setting, off until `digest on`) is three or four 
 tasks raised, how many linked to events, how long since mail last arrived, and proposals made. Never the report,
 which stays in `private/daily/`. A failure heads it in capitals (and the supervisor still tells it); stale mail is
 its loud line, which then counts as that day's stale notice.
+
+## The event deck (M12)
+
+`deck.pptx` and one image per slide, made from the MongoDB design kit and the record: the intro, the opening (solo, or
+joint with the co-host's logo), one slide per talk, the closing. Nothing is designed and no model is used. Spec:
+`specs/M12-deck.md`.
+
+```bash
+npm run deck -- check <eventId>               # what each slide is blocked on; writes nothing
+npm run deck -- build <eventId>               # the event's folder under DECK_OUTPUT_DIR (a private local one by default)
+npm run deck -- build <eventId> --out <root>  # under another assets root, for this run
+npm run deck -- prove                         # does LibreOffice draw the kit's fonts at their measured width?
+npm run events -- organisation-logo <orgId> --file <png|jpg>
+npm run event -- set <eventId> --field speakers.<id>.displayTitle --value "..."   # when a title does not fit
+```
+
+It is rebuilt whole on every run, so a later link or speaker is picked up by running it again. A slide on which the
+kit's own text still shows is made, reported as blocked, and its image has `NOT-READY` in the name. Talks are numbered
+by the run of show; send the bot "talk 2, speakers Ana Ferreira and Bea Two" to say who gives one. If a file there is not as the generator left it, it **stops and writes nothing**; `--overwrite` goes
+on and keeps a copy. `npm run daily` rebuilds every
+upcoming deck and reports what is blocked; a missing photo is reported once, not every morning.
+
+The folder is `YYYYMMDD MUG - partners - venue`, named from the record and found by its date alone, so it can be renamed.
+A speaker's photo comes from you: send it to the bot with the note about them as its caption. Nothing is fetched.
+
+Set up once: the kit at `private/deck/kit.pptx` (its SHA-256 is checked on every run), LibreOffice, and
+
+```bash
+python3 -m venv private/deck/venv && private/deck/venv/bin/pip install -r tools/deck/requirements.txt
+private/deck/venv/bin/python tools/deck/test_deck.py   # the tool against the real kit; not part of npm test
+```
 
 ## Left running: launchd, and one status command
 

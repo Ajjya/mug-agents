@@ -616,6 +616,8 @@
       async function readinessScreen(id) {
         const r = await get('/api/events/' + id + '/readiness');
         if (!r) return h('p', { class: 'empty' }, 'No readiness.');
+        // Only a cancelled event has no outputs to report: the text says so, as `event -- missing` does.
+        if (!r.items.length) return h('p', { class: 'empty' }, r.text);
         const owner = (o) => (o === 'you' ? 'your work' : o === 'the tool' ? "the tool's" : o);
         return h(
           'div',
@@ -851,7 +853,11 @@
                       { class: 'from' },
                       fmtAt(it.at) +
                         ' · ' +
-                        (it.producer === 'note' ? 'note' : it.producer === 'mail' ? 'mail' : 'receipt') +
+                        (it.producer === 'note'
+                          ? 'note'
+                          : it.producer === 'mail'
+                            ? 'mail'
+                            : 'receipt') +
                         (it.surface === 'mail'
                           ? ', proposed by the daily mail pass'
                           : ' on ' + (it.surface === 'web' ? 'the page' : 'Telegram')) +
@@ -910,7 +916,7 @@
             action,
             version: v.version,
           });
-          if (r.json && r.json.notice) toast(r.json.notice);
+          if (r.json && r.json.notice) toast(r.json.tell || r.json.notice);
           await refresh();
         };
         const origin =

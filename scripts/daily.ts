@@ -4,7 +4,18 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import type { Db } from 'mongodb';
 import { eventMailReaderFor } from '../src/events/event-mail.js';
+import { deckDay, DeckMemoryFile } from '../src/deck/deck-daily.js';
+import { DeckService } from '../src/deck/deck.service.js';
 import { utcToLocal } from '../src/events/local-time.js';
+import { recordContextLoader } from '../src/events/record-context.js';
+import {
+  ORGANISATIONS_REPOSITORY,
+  type OrganisationsRepository,
+} from '../src/repositories/organisations.repository.js';
+import {
+  SPEAKERS_REPOSITORY,
+  type SpeakersRepository,
+} from '../src/repositories/speakers.repository.js';
 import { ThreadBusyError, MongoThreadLock, withLock } from '../src/graph/thread-lock.js';
 import { formatPollReport, formatRelink, formatResync } from '../src/inbox/format.js';
 import type { GmailClient } from '../src/inbox/gmail.transport.js';
@@ -289,6 +300,23 @@ async function runOnce(): Promise<{ failed: string[]; skipped?: string }> {
                 app.get<IntakeWorld>(INTAKE_WORLD, { strict: false }),
                 app.get(ProposalService, { strict: false }),
               ).run({ mode: 'live' }),
+            decks: async () => {
+              const world = app.get<IntakeWorld>(INTAKE_WORLD, { strict: false });
+              const load = recordContextLoader(
+                db,
+                config,
+                app.get<OrganisationsRepository>(ORGANISATIONS_REPOSITORY, { strict: false }),
+                app.get<SpeakersRepository>(SPEAKERS_REPOSITORY, { strict: false }),
+              );
+              const contexts = [];
+              for (const e of await world.events()) contexts.push(await load(e));
+              return await deckDay(
+                contexts,
+                new DeckService(config),
+                new DeckMemoryFile(),
+                new Date(),
+              );
+            },
             newestMail: () => reader.newestReceivedAt(new Date()),
             settings,
             notices: files,

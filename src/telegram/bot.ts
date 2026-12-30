@@ -42,6 +42,8 @@ export const TELEGRAM_RETENTION_MS = 24 * 3_600_000;
 export const HELP = [
   'Write a note after agreeing something with a venue, a speaker or a partner: one message, any wording.',
   'Send a receipt as a photo or a file: it becomes an expense line once you confirm it.',
+  'Send a speaker\'s photo with the note about them as its caption (or just "photo of ..."): it goes on their talk.',
+  'Say who gives which talk by its number: "talk 2, speakers Ana Ferreira and Bea Two".',
   'I find the event it is about, show each fact beside the words it came from, and write only what you confirm.',
   'The same notes, with the same buttons, are on the page (http://127.0.0.1:3000).',
   '',
@@ -187,6 +189,10 @@ export class TelegramBot {
     const started = this.d.now().toISOString();
     // A little overlap: a change written while the last sync ran is not missed.
     const from = new Date(new Date(since).getTime() - 5_000).toISOString();
+    // One left at "Writing..." by a process that died is settled first, so it is redrawn below.
+    await this.d.intake.settleStopped().catch((err: unknown) => {
+      this.d.log(`telegram: settling a stopped write failed: ${errorName(err)}`);
+    });
     for (const p of await this.d.intake.changedSince(from)) {
       try {
         const row = await this.d.messages.forProposal(p._id);
@@ -327,12 +333,18 @@ export class TelegramBot {
 
   // ---- a note, a receipt --------------------------------------------------------------------------------
 
-  private async onNote(updateId: number, m: TgMessage, text: string): Promise<void> {
+  private async onNote(
+    updateId: number,
+    m: TgMessage,
+    text: string,
+    photo?: Buffer,
+  ): Promise<void> {
     const r = await this.d.intake.submitNote({
       text,
       surface: 'telegram',
       origin: { surface: 'telegram', updateId, chatId: m.chat.id, messageId: m.message_id },
       receivedAt: new Date(m.date * 1000).toISOString(),
+      ...(photo ? { photo } : {}),
     });
     if (r.refusal) {
       await this.say(r.refusal);
@@ -362,7 +374,10 @@ export class TelegramBot {
       chatId: m.chat.id,
       messageId: m.message_id,
     };
-    if (m.photo !== undefined && (await this.d.cursor.firstPhotoHint(this.d.now())))
+    const caption = m.caption?.trim() ?? '';
+    const picture = m.photo !== undefined || /^image\//.test(m.document?.mime_type ?? '');
+    const speaker = picture && caption !== '' && (await this.d.intake.isSpeakerPhoto(caption));
+    if (!speaker && m.photo !== undefined && (await this.d.cursor.firstPhotoHint(this.d.now())))
       await this.say(PHOTO_HINT);
     let bytes: Buffer;
     try {
@@ -370,6 +385,10 @@ export class TelegramBot {
     } catch (err) {
       this.d.log(`telegram: a file could not be fetched: ${errorName(err)}`);
       await this.say('I could not fetch that file from Telegram. Send it again.');
+      return;
+    }
+    if (speaker) {
+      await this.onNote(updateId, m, caption, bytes);
       return;
     }
     const r = await this.d.intake.submitReceipt({
@@ -436,6 +455,7 @@ export class TelegramBot {
         await this.show(r.proposal);
     }
     await this.d.api.answerCallbackQuery(q.id, r.notice);
+    if (r.tell) await this.say(r.tell);
   }
 }
 

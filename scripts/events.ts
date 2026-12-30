@@ -3,6 +3,7 @@ import { EVENT_PHASES, type EventPhase } from '../src/domain/event.schema.js';
 import { isEntityId } from '../src/domain/common.js';
 import { allPages } from '../src/agents/planner/plan-persistence.js';
 import type { Organisation } from '../src/domain/organisation.schema.js';
+import { MaterialError, storeOrganisationLogo } from '../src/events/material.js';
 import { EventAdmin, EventAdminError } from '../src/events/event-admin.js';
 import { OrganisationAdmin, unreferenced } from '../src/events/organisation-admin.js';
 import {
@@ -39,6 +40,9 @@ const USAGE = `Usage: npm run events -- <command> [options]
                                 Lisbon"). At least 5 characters (an event alias needs 8), and never another
                                 organisation's name or alias; one refused value refuses the whole write. Matched as a
                                 whole name, accents and case ignored, by import, intake and the Telegram intake
+  organisation-logo <orgId> --file <png|jpg>
+                                its logo, for the opening slide of an event it co-hosts. A file you give, copied to
+                                private/organisations/. Again: replaces it (the earlier file stays)
   organisation-remove <orgId>   removes an organisation ONLY if nothing refers to it: no event (venue, co-host), no
                                 contact, no linked mail, no open note. Otherwise refused, naming what refers to it.
                                 The ledger keeps the whole organisation as it was. Asks first
@@ -61,6 +65,7 @@ const { values, positionals } = parseArgs({
     'external-id': { type: 'string', multiple: true },
     'remove-external-id': { type: 'string', multiple: true },
     reason: { type: 'string' },
+    file: { type: 'string' },
     help: { type: 'boolean', short: 'h' },
   },
 });
@@ -72,9 +77,12 @@ function usage(): number {
 }
 
 runCli(
-  async (app) => {
+  async (app, config) => {
     if (values.help || !command) return usage();
-    const admin = new EventAdmin(app.get<EventsRepository>(EVENTS_REPOSITORY, { strict: false }));
+    const admin = new EventAdmin(
+      app.get<EventsRepository>(EVENTS_REPOSITORY, { strict: false }),
+      config.EVENT_TIME_ZONE,
+    );
     const orgsRepo = app.get<OrganisationsRepository>(ORGANISATIONS_REPOSITORY, { strict: false });
     const orgAdmin = new OrganisationAdmin(orgsRepo);
     const printOrg = (o: Organisation): void => {
@@ -94,6 +102,23 @@ runCli(
             ...(values['remove-alias'] ? { remove: values['remove-alias'] } : {}),
           }),
         );
+        return 0;
+      }
+      case 'organisation-logo': {
+        if (!target || !isEntityId(target) || !values.file) return usage();
+        const org = await orgsRepo.findById(target);
+        if (!org) {
+          console.error(`No organisation ${target}: nothing was stored.`);
+          return 1;
+        }
+        const { path } = storeOrganisationLogo(org._id, values.file);
+        await orgsRepo.updateById(
+          org._id,
+          { logo: { path, addedAt: new Date().toISOString() } },
+          org.version,
+        );
+        printOrg(org);
+        console.log(`    logo         ${path}`);
         return 0;
       }
       case 'organisation-remove': {
@@ -209,7 +234,7 @@ runCli(
     }
   },
   (err) => {
-    if (err instanceof EventAdminError) {
+    if (err instanceof EventAdminError || err instanceof MaterialError) {
       console.error(err.message);
       return 1;
     }

@@ -10,6 +10,7 @@ import type { NoLonger, RetractableField } from '../../events/speaker-intake.js'
 import { utcToLocal } from '../../events/local-time.js';
 import { mentions } from './event-match.js';
 import { retractionCue } from './guards.js';
+import { segmentSpeakers } from '../../events/talk-order.js';
 
 /**
  * M8: a note can say something is no longer so. Pure.
@@ -341,8 +342,11 @@ export function declineField(
       ?.perEvent.find((p) => lc(p.eventId) === lc(e._id))?.status;
     return st !== undefined && CONFIRMED_LIKE.includes(st);
   });
-  const segment = (e.runOfShow ?? []).some(
-    (r) => r.speakerId !== undefined && lc(r.speakerId) === lc(s._id),
+  const segment = (e.runOfShow ?? []).some((r) =>
+    segmentSpeakers(r).some((id) => lc(id) === lc(s._id)),
+  );
+  const shared = (e.runOfShow ?? []).some(
+    (r) => segmentSpeakers(r).length > 1 && segmentSpeakers(r).some((id) => lc(id) === lc(s._id)),
   );
   const talk = (e.speakers ?? []).some((t) => lc(t.speakerId) === lc(s._id));
   const drafts = c.waitingDrafts?.get(lc(s._id)) ?? [];
@@ -358,7 +362,11 @@ export function declineField(
       ...(talk ? ['Their talk stays on the record, with their documents, photo and deck.'] : []),
       'They leave the brief, the listing, the speaker posts, the run of show, the MC script and the deck; readiness no longer asks for their post, abstract or photo.',
       ...(segment
-        ? ['Their segment in the run of show stays, marked declined, and is skipped.']
+        ? [
+            shared
+              ? 'Their talk stays in the run of show with its other speakers.'
+              : 'Their segment in the run of show stays, marked declined, and is skipped.',
+          ]
         : []),
       ...(status !== undefined && CONFIRMED_LIKE.includes(status) && confirmedOthers.length === 0
         ? [

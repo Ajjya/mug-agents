@@ -230,19 +230,21 @@ describe('import: applying writes exactly what was accepted', () => {
       const k = accept(p);
       if (k !== undefined) accepted.push(...(p.options[k]?.effects ?? []));
     }
-    const r = await applyImport(
-      accepted,
-      { create: { title: 'Sample spring meetup' } },
-      {
-        admin: new EventAdmin(events),
-        speakers,
-        organisations,
-        timeZone: 'Europe/Lisbon',
-        now: () => new Date('2026-12-11T12:00:00Z'),
-        provenance: { file: 'sample-spring-meetup.docx' },
-      },
-    );
-    return { r, speakers, pq };
+    const apply = () =>
+      applyImport(
+        accepted,
+        { create: { title: 'Sample spring meetup' } },
+        {
+          admin: new EventAdmin(events, 'Europe/Lisbon'),
+          speakers,
+          organisations,
+          timeZone: 'Europe/Lisbon',
+          now: () => new Date('2026-12-11T12:00:00Z'),
+          provenance: { file: 'sample-spring-meetup.docx' },
+        },
+      );
+    const r = await apply();
+    return { r, speakers, pq, apply };
   }
 
   it('creates the event from the document, with the chosen year and title variant', async () => {
@@ -275,6 +277,13 @@ describe('import: applying writes exactly what was accepted', () => {
       'closing',
     ]);
     expect(e.runOfShow?.[1]?.presenter).toEqual({ name: 'Barnaby Hostley' });
+  });
+
+  it('the same document imported twice: the second is refused before any speaker is written', async () => {
+    const { speakers, apply } = await run(() => 0);
+    const before = (await speakers.findMany({ limit: 200 })).items.length;
+    await expect(apply()).rejects.toThrow(/already exists/);
+    expect((await speakers.findMany({ limit: 200 })).items).toHaveLength(before);
   });
 
   it('a skipped conflict leaves the title empty; a rejected speaker drops their fields and says so', async () => {

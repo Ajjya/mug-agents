@@ -44,6 +44,7 @@
     "tasks": "npm run build:scripts --silent && node --env-file-if-exists=.env dist-scripts/scripts/tasks.js",
     "events": "npm run build:scripts --silent && node --env-file-if-exists=.env dist-scripts/scripts/events.js",
     "event": "npm run build:scripts --silent && node --env-file-if-exists=.env dist-scripts/scripts/event.js",
+    "deck": "npm run build:scripts --silent && node --env-file-if-exists=.env dist-scripts/scripts/deck.js",
     "telegram": "npm run build:scripts --silent && node --env-file-if-exists=.env dist-scripts/scripts/telegram.js",
     "eval:retrieval": "npm run build:scripts --silent && node --env-file-if-exists=.env dist-scripts/evals/retrieval/run.js",
     "eval:speakers": "npm run build:scripts --silent && node --env-file-if-exists=.env dist-scripts/evals/speakers/run.js",

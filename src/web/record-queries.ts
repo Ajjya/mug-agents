@@ -26,6 +26,7 @@ import {
 import type { ProposalsRepository } from '../intake/proposals.repository.js';
 import type { LedgerEntry, LedgerStore } from '../record/ledger.js';
 import { leaves, type WriteSource } from '../record/provenance.js';
+import { coHostPath, perCoHost } from '../record/provenance.js';
 
 /**
  * M7: the page's reading of the record. Reads only: there is no write here, and nothing under src/web may import a
@@ -155,9 +156,12 @@ export class RecordQueries {
     const e = await this.d.events.findById(id);
     if (!e) return null;
     const ctx = await this.d.context(e);
-    const eventLedger = await this.d.ledger.forEntity('event', e._id);
+    const eventLedger = (await this.d.ledger.forEntity('event', e._id, e.version)).map((x) => ({
+      ...x,
+      changes: perCoHost(x.changes),
+    }));
     const venueLedger = ctx.venue
-      ? await this.d.ledger.forEntity('organisation', ctx.venue._id)
+      ? await this.d.ledger.forEntity('organisation', ctx.venue._id, ctx.venue.version)
       : [];
     const current = leaves(e);
     const venueLeaves = ctx.venue ? leaves(ctx.venue) : new Map<string, unknown>();
@@ -221,11 +225,8 @@ export class RecordQueries {
         e.capacity ? String(e.capacity.value) : null,
         e.capacity?.source ? { stored: e.capacity.source } : {},
       ),
-      await row(
-        'coHostOrganisationIds',
-        'Co-hosts',
-        ctx.coHosts.length > 0 ? ctx.coHosts.map((o) => o.name).join(', ') : null,
-      ),
+      // One row each: why THIS group is a co-host.
+      ...(await Promise.all(ctx.coHosts.map((o) => row(coHostPath(o._id), 'Co-host', o.name)))),
       await row('meetupUrl', 'Meetup', e.meetupUrl),
       await row(
         'aliases',
@@ -306,6 +307,8 @@ export class RecordQueries {
       );
       talks.push(await row(`${k}.affiliation`, `${who}: affiliation`, t.affiliation));
       talks.push(await row(`${k}.title`, `${who}: title`, t.title));
+      if (t.displayTitle)
+        talks.push(await row(`${k}.displayTitle`, `${who}: title on the slide`, t.displayTitle));
       talks.push(await row(`${k}.language`, `${who}: language`, t.language));
       talks.push(
         await row(
@@ -384,33 +387,38 @@ export class RecordQueries {
       return typeof id === 'string' ? personName(ctx, { contactId: id }) : '?';
     });
     await mark(venue, 'venue.arrivalTime', (b) => asText(b.get('venue.arrivalTime')));
-    // A co-host taken off: each one no longer on the list, with the write that took it off.
-    const hostsRow = theEvent.find((r) => r.path === 'coHostOrganisationIds');
-    if (hostsRow) {
-      const now = new Set(e.coHostOrganisationIds);
-      const seen = new Set<string>();
-      const lost: string[] = [];
-      for (let i = eventLedger.length - 1; i >= 0; i--) {
-        const entry = eventLedger[i];
-        const c = entry?.changes.find((x) => x.path === 'coHostOrganisationIds');
-        if (!entry || !c) continue;
-        const before = Array.isArray(c.before) ? (c.before as unknown[]) : [];
-        const after = Array.isArray(c.after) ? (c.after as unknown[]) : [];
-        for (const id of before)
-          if (typeof id === 'string' && !after.includes(id) && !now.has(id) && !seen.has(id)) {
-            seen.add(id);
-            lost.push(removal(entry.at, c.source, await orgName(id)));
-          }
+    // A co-host taken off: a row of its own, with the newest write that took it off.
+    const hostRows = theEvent.filter((r) => r.path.startsWith(coHostPath('')));
+    const seen = new Set(hostRows.map((r) => r.path));
+    const gone: ValueRow[] = [];
+    for (const entry of [...eventLedger].reverse())
+      for (const c of entry.changes) {
+        if (!c.path.startsWith(coHostPath('')) || c.after !== undefined || seen.has(c.path))
+          continue;
+        seen.add(c.path);
+        gone.push({
+          path: c.path,
+          label: 'Co-host',
+          display: null,
+          source: null,
+          removed: [removal(entry.at, c.source, await orgName(c.before))],
+        });
       }
-      if (lost.length > 0) hostsRow.removed = lost;
-    }
+    const at = theEvent.findIndex((r) => r.path === 'meetupUrl');
+    const none = hostRows.length + gone.length === 0;
+    theEvent.splice(
+      at,
+      0,
+      ...gone,
+      ...(none ? [await row('coHostOrganisationIds', 'Co-hosts', null)] : []),
+    );
     // A speaker declined: their status change, from the speaker's own ledger.
     for (const t of e.speakers ?? []) {
       const sp = ctx.speakers.get(t.speakerId.toLowerCase());
       const idx = sp?.perEvent.findIndex((p) => p.eventId.toLowerCase() === e._id.toLowerCase());
       if (!sp || idx === undefined || idx < 0 || sp.perEvent[idx]?.status !== 'declined') continue;
       const row = talks.find((r) => r.path === `speakers.${t.speakerId.toLowerCase()}.speakerId`);
-      const entries = await this.d.ledger.forEntity('speaker', sp._id);
+      const entries = await this.d.ledger.forEntity('speaker', sp._id, sp.version);
       for (let i = entries.length - 1; i >= 0; i--) {
         const entry = entries[i];
         const c = entry?.changes.find(
@@ -660,8 +668,15 @@ export class RecordQueries {
     );
     const out: FeedEntry[] = proposals.map((p) => proposalEntry(p));
     if (eventId !== null) {
-      const ledger = await this.d.ledger.forEntity('event', eventId);
-      for (const entry of ledger) {
+      const e = await this.d.events.findById(eventId);
+      for (const entry of await this.d.ledger.forEntity('event', eventId)) {
+        // Recorded, then stopped before the record was written: shown, and said to be so.
+        for (const x of entry.earlier ?? [])
+          out.push({ kind: 'change', at: x.at, ...changeOf({ ...entry, ...x }, NOT_WRITTEN) });
+        if (!e || entry.versionAfter > e.version) {
+          out.push({ kind: 'change', at: entry.at, ...changeOf(entry, NOT_WRITTEN) });
+          continue;
+        }
         // Changes a proposal made are under that proposal; the rest (commands, imports, the planner) stand alone.
         if (entry.proposalId && proposals.some((p) => p._id === entry.proposalId)) {
           const owner = out.find((o) => o.kind === 'proposal' && o.id === entry.proposalId);
@@ -671,9 +686,13 @@ export class RecordQueries {
         out.push({ kind: 'change', at: entry.at, ...changeOf(entry) });
       }
       // M8: a speaker's status a note changed (declined) is listed under that note.
-      const e = await this.d.events.findById(eventId);
+      const ctx = e ? await this.d.context(e) : undefined;
       for (const t of e?.speakers ?? []) {
-        for (const entry of await this.d.ledger.forEntity('speaker', t.speakerId)) {
+        for (const entry of await this.d.ledger.forEntity(
+          'speaker',
+          t.speakerId,
+          ctx?.speakers.get(t.speakerId.toLowerCase())?.version,
+        )) {
           const owner = out.find((o) => o.kind === 'proposal' && o.id === entry.proposalId);
           if (owner && owner.kind === 'proposal') {
             const c = changeOf(entry);
@@ -734,9 +753,12 @@ function sourceLine(s: WriteSource): string {
   }
 }
 
-function changeOf(e: LedgerEntry): ChangeView {
+/** M7: the ledger is written first, so an entry can stand for a write that never happened. */
+const NOT_WRITTEN = ' (NOT written: it stopped before the record was changed)';
+
+function changeOf(e: LedgerEntry, note = ''): ChangeView {
   return {
-    via: e.via,
+    via: `${e.via}${note}`,
     versionAfter: e.versionAfter,
     changes: e.changes.map((c) => ({
       path: c.path,

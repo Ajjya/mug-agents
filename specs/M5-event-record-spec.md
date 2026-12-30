@@ -231,7 +231,7 @@ or named beside the proposal, and apply §4's rules. I confirm each one.~~ Amend
 presents the result as one table; I review the result and correct what is wrong with
 `expense set|add|remove`. Nothing is asked:
 
-- *Derived:* the date, by the `--date-order` given; merchant, amounts, discounts and
+- _Derived:_ the date, by the `--date-order` given; merchant, amounts, discounts and
   line items exactly as printed; the category from the merchant and the item names
   (a taxi or ride invoice is Travel Costs, a supermarket or restaurant is Event Food &
   Beverages; Other Expenses is never derived); the description, proposed by the model
@@ -241,22 +241,22 @@ presents the result as one table; I review the result and correct what is wrong 
   written, so re-reading the same receipt gives the same words; an accepted line's
   description is never rewritten by regenerating the draft; and the tool's own limit of
   eight words is enforced, not reported.
-- ~~*Checked:* the lines must sum to the printed total, as printed, less the discount
+- ~~_Checked:_ the lines must sum to the printed total, as printed, less the discount
   lines, or (on an invoice whose lines exclude VAT) plus the printed VAT. If not, it is
   reported.~~ Amended (§11): **the printed total is the amount**, per receipt, and
   nothing is recomputed from item lines. The only sums are the form's own reimbursable
   and non-reimbursable totals. One receipt is one line; a receipt is never split.
-- *Merchant on the form:* the fiscal name as printed, except a ride: a ride invoice is
+- _Merchant on the form:_ the fiscal name as printed, except a ride: a ride invoice is
   issued in the driver's company name, which varies per ride, so by rule the form shows
   the platform ("Bolt") and the printed legal name is stored on the line as the
   receipt's own value. The same for any future ride platform. Never retyped.
-- *Flagged on the row, never a blocking prompt:* a receipt that cannot be read; a
+- _Flagged on the row, never a blocking prompt:_ a receipt that cannot be read; a
   category no printed word determines;
   ~~a total that does not reconcile;~~ a date `--date-order` cannot resolve.
-- *Output:* one table, every line with its date, merchant, description, category,
+- _Output:_ one table, every line with its date, merchant, description, category,
   amount, reimbursable yes/no, the receipt file it came from, and the rule or printed
   line that set the category; flagged items marked.
-- *Nothing is written* until I say so: the draft is kept under `private/`, and
+- _Nothing is written_ until I say so: the draft is kept under `private/`, and
   `expense <id> accept` writes exactly it. The receipt files are kept then, so the
   closing milestone can assemble them into the single PDF the form requires.
 
@@ -358,17 +358,23 @@ preconditions are met, not on a calendar date. For each output it reports one st
 - **ready**: it can be produced now, with what is still to fill in while producing it;
 - **done**: I recorded it as produced (`produced`).
 
+Which outputs are asked about depends on the event itself (amended 2026-12-29). A
+**cancelled** event has none: `missing` says it is cancelled and the page's column is
+empty. An event that is **over** (phase `done`, or its day has passed) owes only the
+closing form and the expense report; an earlier output is listed only if it was recorded
+as produced.
+
 Preconditions:
 
-| Output | Preconditions |
-|---|---|
-| Activation form | a date, a venue (an organisation, or Virtual), at least one confirmed speaker |
-| Listing (Luma) | the same three |
-| Speaker post (one per speaker) | the speaker confirmed, with an abstract and a photo |
-| Event deck | a date, at least one confirmed speaker |
-| Run of show / MC script | a run of show |
-| Closing form | the event has happened, and its outcome |
-| Expense report | the event has happened, and its receipts on the record |
+| Output                         | Preconditions                                                                    |
+| ------------------------------ | -------------------------------------------------------------------------------- |
+| Activation form                | a date, a venue (an organisation, or Virtual), at least one confirmed speaker    |
+| Listing (Luma)                 | the same three                                                                   |
+| Speaker post (one per speaker) | the speaker confirmed, with an abstract and a photo                              |
+| Event deck                     | one part per slide, each blocked on its own data (amended by M12, `M12-deck.md`) |
+| Run of show / MC script        | a run of show                                                                    |
+| Closing form                   | the event has happened, and its outcome                                          |
+| Expense report                 | the event has happened, and its receipts on the record                           |
 
 Blocked and ready outputs both carry the guidance date, as a position, not an
 instruction: "The form suggests 8 weeks before the event — that is 29 December, 13
@@ -480,8 +486,6 @@ Decided by the organiser after the §9 report and the first build.
 - **Preconditions, not dates** (§5.6, §6). Each output (activation form, listing,
   speaker posts, event deck, MC script, closing form, expense report) is blocked,
   ready or done by its preconditions. Lead times are guidance printed beside a ready
-  output: the activation form suggests 8 weeks; the posts are planned across the last
-  2. Nothing is refused or called late; the deck no longer waits for two weeks out.
+  output: the activation form suggests 8 weeks; the posts are planned across the last 2. Nothing is refused or called late; the deck no longer waits for two weeks out.
   Done is the organiser's record (`event produced`), never inferred from a date.
 - **Models** are allowed in exactly three places: speaker intake, suggest and receipts.
-

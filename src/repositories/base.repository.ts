@@ -224,12 +224,36 @@ export abstract class BaseRepository<
   }
 
   async insert(input: z.output<TInputSchema>): Promise<DocOf<TDocSchema>> {
+    return await this.insertAs(newEntityId(), input);
+  }
+
+  /** The document an insert under this id makes, as it will read back. Throws what the insert would. */
+  protected madeFrom(_id: EntityId, input: z.output<TInputSchema>): DocOf<TDocSchema> {
+    toStorage(this.schemas.input, input);
+    const now = new Date().toISOString();
+    return this.asStored({ ...input, _id, version: 1, createdAt: now, updatedAt: now });
+  }
+
+  /** The document a patch leaves, as it will read back. Throws when the patch, or what it leaves, is not valid. */
+  protected patched(before: DocOf<TDocSchema>, patch: z.output<TPatchSchema>): DocOf<TDocSchema> {
+    toStorage(this.schemas.patch, patch);
+    return this.asStored({ ...applyPatch(before, patch), version: before.version + 1 });
+  }
+
+  private asStored(doc: Record<string, unknown>): DocOf<TDocSchema> {
+    return this.read(toStorage(this.schemas.doc, doc as DocOf<TDocSchema>));
+  }
+
+  protected async insertAs(
+    _id: EntityId,
+    input: z.output<TInputSchema>,
+  ): Promise<DocOf<TDocSchema>> {
     // Validate the caller's input first so unknown fields (incl. _id/timestamps) are rejected.
     toStorage(this.schemas.input, input);
     const now = new Date().toISOString();
     // Timestamps and _id are set here, never by the caller. The strict schema rejects
     // any caller-supplied _id/createdAt/updatedAt in `input` before we get this far.
-    const doc = { ...input, _id: newEntityId(), version: 1, createdAt: now, updatedAt: now };
+    const doc = { ...input, _id, version: 1, createdAt: now, updatedAt: now };
     const stored = toStorage(this.schemas.doc, doc as DocOf<TDocSchema>);
     await this.mapDuplicateKey(() => this.collection.insertOne(stored));
     return this.read(stored);

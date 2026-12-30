@@ -247,7 +247,7 @@ describe('writing aliases and external ids', () => {
 
   it('EventAdmin: the whole write fails, naming both events, and nothing is written', async () => {
     const repo = new InMemoryEventsRepository(FIXTURE_WRITES);
-    const admin = new EventAdmin(repo);
+    const admin = new EventAdmin(repo, 'Europe/Lisbon');
     const a = await repo.insert({ ...event('November meetup'), aliases: ['CITY - NOV 2026'] });
     const b = await repo.insert(event('February meetup'));
     const err = await admin
@@ -264,7 +264,7 @@ describe('writing aliases and external ids', () => {
     const repo = new InMemoryEventsRepository(FIXTURE_WRITES);
     const b = await repo.insert(event('February meetup'));
     await expect(
-      new EventAdmin(repo).editIdentifiers(b._id, {
+      new EventAdmin(repo, 'Europe/Lisbon').editIdentifiers(b._id, {
         addAliases: ['A fine one', 'Too shrt'.slice(0, 7)],
       }),
     ).rejects.toThrow(/too loose/);
@@ -273,7 +273,7 @@ describe('writing aliases and external ids', () => {
 
   it('EventAdmin: an alias that matches no mail yet is accepted; add and remove in one write', async () => {
     const repo = new InMemoryEventsRepository(FIXTURE_WRITES);
-    const admin = new EventAdmin(repo);
+    const admin = new EventAdmin(repo, 'Europe/Lisbon');
     const b = await repo.insert({ ...event('February meetup'), aliases: ['old alias here'] });
     const after = await admin.editIdentifiers(b._id, {
       addAliases: ['FEB 2027 meetup'],
@@ -284,9 +284,35 @@ describe('writing aliases and external ids', () => {
     expect(after.externalIds).toEqual(['evt-FebRuArY456']);
   });
 
+  it('EventAdmin.create: refuses a second event with the same title on the same local day, naming the first', async () => {
+    const repo = new InMemoryEventsRepository(FIXTURE_WRITES);
+    const admin = new EventAdmin(repo, 'Europe/Lisbon');
+    const on = (title: string, date?: string) => {
+      const { date: _drop, ...rest } = event(title);
+      return { ...rest, ...(date ? { date } : {}) };
+    };
+    const first = await admin.create(on('Summer meetup', '2027-07-06T18:00:00.000Z'));
+    // Lisbon midnight on 6 July is 5 July in UTC: the same local day. Case and spaces are ignored.
+    const err = await admin
+      .create(on('summer  MEETUP', '2027-07-05T23:00:00.000Z'))
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(EventAdminError);
+    expect((err as Error).message).toContain(first._id);
+    expect((err as Error).message).toContain('2027-07-06');
+    // With no date to compare, the title alone decides.
+    await expect(admin.create(on('Summer meetup'))).rejects.toThrow(/already exists/);
+    expect(await admin.list()).toHaveLength(1);
+    // Another day or another title is another event; a cancelled one no longer counts.
+    await admin.create(on('Summer meetup', '2027-07-07T18:00:00.000Z'));
+    await admin.create(on('Autumn meetup', '2027-07-06T18:00:00.000Z'));
+    await admin.cancel(first._id, 'moved');
+    await admin.create(on('Summer meetup', '2027-07-06T18:00:00.000Z'));
+    expect(await admin.list()).toHaveLength(4);
+  });
+
   it('EventAdmin.create: stores a valid event with ids and an ISO date; refuses an alias another event has', async () => {
     const repo = new InMemoryEventsRepository(FIXTURE_WRITES);
-    const admin = new EventAdmin(repo);
+    const admin = new EventAdmin(repo, 'Europe/Lisbon');
     const created = await admin.create({
       ...event('November meetup'),
       phase: 'done',
@@ -312,7 +338,7 @@ describe('writing aliases and external ids', () => {
   it('EventAdmin.cancel: phase cancelled, reason kept in notes, never a delete', async () => {
     const repo = new InMemoryEventsRepository(FIXTURE_WRITES);
     const e = await repo.insert(event('Smoke test'));
-    const { after } = await new EventAdmin(repo).cancel(
+    const { after } = await new EventAdmin(repo, 'Europe/Lisbon').cancel(
       e._id,
       'duplicate smoke test',
       new Date('2026-12-10T00:00:00Z'),

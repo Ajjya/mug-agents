@@ -1,3 +1,4 @@
+import type { DeckDay } from '../deck/deck-daily.js';
 import type { MailPassReport } from './mail/mail-pass.js';
 import { mailAge, renderMailPass } from './mail/report.js';
 import { pollAlarm, type NoticeDays, type PollHistory } from './daily-supervisor.js';
@@ -24,6 +25,8 @@ export interface DailyDeps {
   /** `inbox relink`: lines of its own report, with how many messages it linked to an event. */
   relink: () => Promise<RelinkStep>;
   mailPass: () => Promise<MailPassReport>;
+  /** M12: rebuilds each upcoming event's deck and says what is blocked (deck-daily.ts). */
+  decks?: () => Promise<DeckDay>;
   /** When the newest stored message says it was sent. */
   newestMail: () => Promise<string | undefined>;
   settings: IntakeSettings;
@@ -97,6 +100,13 @@ export async function runDaily(d: DailyDeps): Promise<DailyResult> {
         })
       ).lines
     : ['Mail pass: not enabled (npm run mail -- report, then npm run mail -- enable).'];
+  const decks = d.decks ? await step('event decks', d.decks) : undefined;
+  const deckLines = decks?.lines ?? [];
+  for (const f of decks?.out?.failed ?? []) failed.push(`event decks: ${f}`);
+  for (const ask of decks?.out?.asks ?? []) {
+    await d.notify(ask);
+    notified.push(ask);
+  }
   const pollLines = poll.lines;
   const relinkLines = relink.lines;
 
@@ -114,6 +124,7 @@ export async function runDaily(d: DailyDeps): Promise<DailyResult> {
     ...relinkLines,
     '',
     ...passLines,
+    ...(deckLines.length > 0 ? ['', '## Event decks', ...deckLines] : []),
   ];
 
   const digest = (await d.settings.get(SETTING.dailyDigest)) === 'true';

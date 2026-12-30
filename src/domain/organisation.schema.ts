@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { documentShape, entityId, nonEmpty } from './common.js';
+import { documentShape, entityId, isoDate, nonEmpty } from './common.js';
 import { findBankDetails } from '../privacy/bank-details.js';
 
 /**
@@ -49,6 +49,8 @@ export const OrganisationInputSchema = z
     contacts: z.array(ContactSchema),
     capacity: z.number().int().positive().optional(),
     address: z.string().optional(),
+    /** M12: its logo, a file the organiser supplied, for the opening slide of a joint event. Repository-relative. */
+    logo: z.object({ path: nonEmpty, addedAt: isoDate }).strict().optional(),
     history: z.array(OrganisationHistoryItemSchema),
     notes: z.string().optional(),
   })

@@ -53,6 +53,10 @@ export const NOTE_FIELD_KEYS = [
   'capacityRemoved',
   /** M8: a speaker the note says dropped out: declined for this event, through the table. Their talk stays. */
   'speakerDeclined',
+  /** M12: the photo sent with the note, for the speaker it names. `value` is the file, waiting under private/. */
+  'speakerPhoto',
+  /** M12: "talk 2, speakers A and B": one field per speaker, `talk` the number. */
+  'talkSpeaker',
 ] as const;
 export type NoteFieldKey = (typeof NOTE_FIELD_KEYS)[number];
 
@@ -69,7 +73,9 @@ export const ProposedFieldSchema = z
     replaces: nonEmpty.optional(),
     /** An existing record this value names (an organisation, a speaker), by id. */
     refId: entityId.optional(),
-    /** For a contact detail: whose it is, a span of the note. */
+    /** For a talkSpeaker: which talk, counted as events/talk-order.ts does. */
+    talk: z.number().int().positive().optional(),
+    /** Whose it is, a span of the note: a contact detail, or a fact about a speaker the note also gives a talk. */
     about: nonEmpty.optional(),
     /** The organiser's button: confirmed fields are written, nothing else. */
     confirmed: z.boolean(),

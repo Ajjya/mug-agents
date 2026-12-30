@@ -79,6 +79,8 @@ export const NotePayloadSchema = z
     /** The note as written. Never one carrying a bank detail. */
     text,
     receivedAt: isoDate,
+    /** M12: a picture sent with the note (its caption): a speaker's photo. Repository-relative, waiting for Write. */
+    photo: text.optional(),
     candidates: z.array(EventCandidateSchema),
     candidateAt: z.number().int().nonnegative().optional(),
     newEventTitle: text.optional(),
@@ -220,6 +222,8 @@ export const ResultSchema = z
     versionAfter: z.number().int().positive(),
     written: z.array(text),
     skipped: z.array(text),
+    /** What is still to do after it: said in the same reply. */
+    remarks: z.array(text).optional(),
   })
   .strict();
 

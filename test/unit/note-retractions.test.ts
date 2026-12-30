@@ -474,7 +474,7 @@ async function world(over: Partial<Event> = {}, speakers: Speaker[] = []) {
   const organisations = new InMemoryOrganisationsRepository(FIXTURE_WRITES);
   // Built without a fixture: every speaker write the note makes must declare itself.
   const speakerRepo = new InMemorySpeakersRepository();
-  const admin = new EventAdmin(events);
+  const admin = new EventAdmin(events, 'Europe/Lisbon');
   const ids = new Map<string, string>();
   for (const o of ORGS) {
     const created = await organisations.insert({
@@ -580,10 +580,13 @@ describe('Write: nothing deleted, every removed leaf in the ledger with its befo
     expect(r.event.notes).toBe('NORVELA offered the room');
     expect(await w.organisations.findById(w.remap(JUG))).not.toBeNull();
     const last = w.events.ledger.entries.at(-1);
-    const c = last?.changes.find((x) => x.path === 'coHostOrganisationIds');
-    expect(c).toMatchObject({
-      before: [w.remap(JUG), w.remap(PY)],
-      after: [w.remap(PY)],
+    const hosts = last?.changes.filter((x) => x.path.startsWith('coHostOrganisationIds')) ?? [];
+    // Only the one that went: the other's source is not touched.
+    expect(hosts).toHaveLength(1);
+    expect(hosts[0]).not.toHaveProperty('after');
+    expect(hosts[0]).toMatchObject({
+      path: `coHostOrganisationIds.${w.remap(JUG)}`,
+      before: w.remap(JUG),
       source: { kind: 'note', proposalId: NOTE_ID, quote: words },
     });
     expect(last?.changes.find((x) => x.path === 'notes')?.before).toBe(
@@ -892,7 +895,7 @@ describe('the page: a value a note removed shows how, not a bare "(empty)"', () 
       w.deps,
     );
     const ledger: LedgerStore = {
-      record: () => Promise.resolve(),
+      record: () => Promise.reject(new Error('read only')),
       all: () => Promise.resolve([]),
       forEntity: (entity: LedgerEntity, id: string) =>
         (entity === 'event'
@@ -931,9 +934,14 @@ describe('the page: a value a note removed shows how, not a bare "(empty)"', () 
     expect(venue?.removed?.[0]).toMatch(
       /^removed \d+ \w+ \d{4} by a note: "no longer NORVELA" \(was: NORVELA\)$/,
     );
-    const hosts = rows.find((x) => x.path === 'coHostOrganisationIds');
-    expect(hosts?.display).toBe('Lisbon Python User Group');
-    expect(hosts?.removed?.[0]).toContain(
+    const host = (id: string) =>
+      rows.find((x) => x.path === `coHostOrganisationIds.${w.remap(id)}`);
+    expect(host(PY)?.display).toBe('Lisbon Python User Group');
+    // Its own source, not the note that removed the other one.
+    expect(JSON.stringify(host(PY)?.source)).not.toContain('JUG is not co-hosting');
+    expect(host(PY)?.source).not.toBeNull();
+    expect(host(JUG)?.display).toBeNull();
+    expect(host(JUG)?.removed?.[0]).toContain(
       'by a note: "JUG is not co-hosting" (was: Java User Group Lisbon)',
     );
   });

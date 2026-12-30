@@ -16,7 +16,7 @@ import {
 } from '../domain/proposal.schema.js';
 import type { Speaker } from '../domain/speaker.schema.js';
 import type { EventCandidate, ProposedField, Question } from '../domain/telegram.schema.js';
-import type { EventAdmin } from '../events/event-admin.js';
+import { describeDuplicate, duplicateOf, type EventAdmin } from '../events/event-admin.js';
 import { centsToText } from '../events/expense-rules.js';
 import { sha256 } from '../events/receipt-files.js';
 import { utcToLocal } from '../events/local-time.js';
@@ -34,6 +34,7 @@ import {
 import { matchEvent, type MatchableEvent, type MatchResult } from './note/event-match.js';
 import { parseNoteDay } from './note/note-values.js';
 import { clauseAround } from './note/guards.js';
+import { saveIncomingPhoto } from '../events/material.js';
 import { buildProposal } from './note/proposal.js';
 import { answer, nextQuestion, questionsFor } from './note/questions.js';
 import { coHostsAfter, heldAsRetraction, notRetractable, retract } from './note/retract.js';
@@ -55,6 +56,7 @@ import {
   sniffReceipt,
   type ReceiptRead,
 } from './receipt/receipt.js';
+import { STALE_CLAIM_MS, WriteUnderWayError } from '../record/ledger.js';
 
 /**
  * M7: THE note pipeline, and the receipt pipeline beside it. One implementation; Telegram and the page are transports
@@ -105,6 +107,8 @@ export interface ActOutcome {
   proposal: Proposal | null;
   /** A short line for the surface (Telegram's answerCallbackQuery, the page's toast). */
   notice?: string;
+  /** Too much for a notice, which fades and is cut at 200 characters: Telegram sends it as a message. */
+  tell?: string;
   /** Nothing changed: the action was refused (stale, settled, expired, not allowed). */
   refused?: boolean;
 }
@@ -166,12 +170,15 @@ export interface IntakeDeps {
 export const TITLE_PROMPT =
   "Reply with the new event's title. It is published: it is the Luma event name and the brief's heading.";
 
+/** A note's photo before its file is written. */
+const SAVING = '(saving)';
+
 const BANK_REFUSAL =
   'This note has a bank detail in it (an IBAN or account number). It is not stored and not read. Send it again without.';
 
 /** Said outright when a photo read back too little: it was a photo, and a file is what to send. */
 export const shortPhotoMessage = (lines: number): string =>
-  `This was sent as a photo, and Telegram shrinks photos: only ${String(lines)} line(s) of it could be read, too few to propose an expense line from. Send the same receipt again as a file (📎 → File), which keeps it full size.`;
+  `This was sent as a photo, and Telegram shrinks photos: only ${String(lines)} line(s) of it could be read, too few to propose an expense line from. Send the same receipt again as a file (📎 → File), which keeps it full size. If it is a speaker's photo, send it with a caption that names them: "photo of ...".`;
 
 export class ProposalService {
   constructor(private readonly d: IntakeDeps) {}
@@ -270,6 +277,8 @@ export class ProposalService {
     surface: Surface;
     origin: Origin;
     receivedAt: string;
+    /** M12: the picture this note is the caption of: the photo of the speaker it names. */
+    photo?: Buffer;
   }): Promise<{ proposal?: Proposal; refusal?: string }> {
     const text = input.text.trim();
     if (text === '') return { refusal: 'An empty note: nothing to read.' };
@@ -287,13 +296,23 @@ export class ProposalService {
         kind: 'note',
         text,
         receivedAt: input.receivedAt,
+        ...(input.photo ? { photo: SAVING } : {}),
         candidates: [],
         fields: [],
         notes: [],
       },
-      history: [this.entry(input.surface, 'note received')],
+      history: [this.entry(input.surface, `note received${input.photo ? ', with a photo' : ''}`)],
     });
-    return { proposal };
+    if (!input.photo) return { proposal };
+    const photo = saveIncomingPhoto(proposal._id, input.photo, { root: this.d.root });
+    const { photo: _saving, ...rest } = proposal.payload as NotePayload;
+    return {
+      proposal: await this.save(
+        proposal,
+        { payload: { ...rest, ...(photo ? { photo } : {}) } },
+        'system',
+      ),
+    };
   }
 
   /** Stores a receipt file (a photo or a document) as a proposal, once per origin. The bytes say what it is. */
@@ -352,6 +371,18 @@ export class ProposalService {
     return { proposal };
   }
 
+  /**
+   * M12: whether a picture's caption makes it a speaker's photo rather than a receipt: it says so, or names a stored
+   * speaker, and has no word of a receipt. Decided in code; with no caption a picture is a receipt, as before.
+   */
+  async isSpeakerPhoto(caption: string): Promise<boolean> {
+    if (/€|\b(eur|receipt|invoice|recibo|fatura|expense|paid|dinner|lunch|taxi)\b/i.test(caption))
+      return false;
+    if (/\b(photo of|headshot|portrait|speakers?|speaks?|speaking|talk)\b/i.test(caption))
+      return true;
+    return (await this.d.world.speakers()).some((s) => verbatimIn(s.name, caption));
+  }
+
   private async byOrigin(origin: Origin): Promise<Proposal | null> {
     if (origin.surface === 'telegram')
       return await this.d.proposals.findByTelegramUpdate(origin.updateId);
@@ -395,6 +426,38 @@ export class ProposalService {
       }
     }
     return stuck.length;
+  }
+
+  /**
+   * A proposal left `writing` by a process that died. What it had saved is saved; nobody is left to say the rest, so
+   * it is settled as failed, in words, instead of "Writing..." for ever.
+   */
+  async settleStopped(olderThanMs = STALE_CLAIM_MS): Promise<number> {
+    const cutoff = this.d.now().getTime() - olderThanMs;
+    const stopped = (await this.d.proposals.open()).filter(
+      (p) => p.state === 'writing' && new Date(p.updatedAt).getTime() < cutoff,
+    );
+    for (const p of stopped) {
+      const again =
+        p.payload.kind === 'mail'
+          ? 'Look at the event on the page before you do it by hand.'
+          : `Send the ${p.payload.kind} again: what was saved is shown as already on the record.`;
+      try {
+        await this.save(
+          p,
+          {
+            state: 'failed',
+            error: `I was stopped while saving this, so some of it may not be saved. ${again}`,
+          },
+          'system',
+          'stopped while writing',
+        );
+      } catch (err) {
+        // Settled by the other process, or finished after all.
+        if (!(err instanceof VersionConflictError)) throw err;
+      }
+    }
+    return stopped.length;
   }
 
   private async readNote(p: Proposal): Promise<Proposal> {
@@ -531,7 +594,10 @@ export class ProposalService {
       timeZone: this.d.timeZone,
       writtenOn: this.localDay(payload.receivedAt),
       ...(waiting ? { waitingDrafts: waiting } : {}),
+      ...(payload.photo && payload.photo !== SAVING ? { photo: payload.photo } : {}),
     });
+    // Stopped between the note and its picture: said, not lost in silence.
+    if (payload.photo === SAVING) built.notes.push('The photo was not saved: send it again.');
     const { matchedBy: _m, ...rest } = payload;
     return await this.save(
       p,
@@ -886,6 +952,14 @@ export class ProposalService {
             notice: 'That title has a bank detail in it: not taken. Send another.',
             refused: true,
           };
+        // Now, while another title can still be sent: at Write the event is created before its date is known.
+        const same = duplicateOf(await this.d.world.events(), { title }, this.d.timeZone);
+        if (same)
+          return {
+            proposal: p,
+            notice: `Not taken: ${describeDuplicate(same, this.d.timeZone)}. Send another title, or cancel and pick that event.`,
+            refused: true,
+          };
         const titled = await this.save(
           p,
           { payload: { ...n, newEventTitle: title } },
@@ -968,6 +1042,7 @@ export class ProposalService {
             versionAfter: r.event.version,
             written: r.written.filter((w) => w.trim() !== ''),
             skipped: r.skipped.filter((w) => w.trim() !== ''),
+            ...(r.remarks.length > 0 ? { remarks: r.remarks } : {}),
           },
         },
         surface,
@@ -993,7 +1068,7 @@ export class ProposalService {
             writing,
             {
               state: 'failed',
-              error: `Stopped part-way: ${err.cause instanceof Error ? err.cause.message : 'an error'}`,
+              error: stoppedPartWay(err.cause),
               partial: [...err.done],
             },
             surface,
@@ -1005,7 +1080,7 @@ export class ProposalService {
       const msg = err instanceof Error ? err.message : 'an error';
       return {
         proposal: await this.save(writing, { state: 'pending' }, surface, `not written: ${msg}`),
-        notice: `Not written: ${msg}`,
+        ...notSaved(err, msg),
       };
     }
   }
@@ -1155,7 +1230,7 @@ export class ProposalService {
       const msg = err instanceof Error ? err.message : 'an error';
       return {
         proposal: await this.save(writing, { state: 'pending' }, surface, `not written: ${msg}`),
-        notice: `Not written: ${msg}`,
+        ...notSaved(err, msg),
       };
     }
   }
@@ -1215,6 +1290,7 @@ export class ProposalService {
             ...(r && r.skipped.length > 0
               ? ['', 'Not written:', ...r.skipped.map((s) => `- ${s}`)]
               : []),
+            ...(r?.remarks ?? []).flatMap((x) => ['', x]),
           ].join('\n'),
         );
       }
@@ -1506,7 +1582,7 @@ export class ProposalService {
             writing,
             {
               state: 'failed',
-              error: `Stopped part-way: ${err.cause instanceof Error ? err.cause.message : 'an error'}`,
+              error: stoppedPartWay(err.cause),
               partial: [...err.done],
             },
             surface,
@@ -1517,7 +1593,7 @@ export class ProposalService {
       const msg = err instanceof Error ? err.message : 'an error';
       return {
         proposal: await this.save(writing, { state: 'pending' }, surface, `not written: ${msg}`),
-        notice: `Not written: ${msg}`,
+        ...notSaved(err, msg),
       };
     }
   }
@@ -1705,4 +1781,30 @@ export function receiptKeyboard(r: ReceiptPayload): ViewAction[][] {
       { label: 'Cancel', action: { t: 'cancel' } },
     ],
   ];
+}
+
+/** A Write that saved nothing and can be pressed again, in words for a phone. */
+function notSaved(err: unknown, msg: string): Pick<ActOutcome, 'notice' | 'tell'> {
+  if (err instanceof WriteUnderWayError)
+    return {
+      notice: 'Not saved yet. Try again in a minute.',
+      tell:
+        `Something was being written to this ${err.entity} a moment ago, so nothing from this was saved. ` +
+        'Nothing is broken, and your ticks are kept: wait a minute, then press Write again.',
+    };
+  if (err instanceof VersionConflictError)
+    return {
+      notice: 'Not saved: the record was changing.',
+      tell: 'The record was being changed at the same moment, so nothing from this was saved. Your ticks are kept: press Write again.',
+    };
+  return { notice: `Not written: ${msg}` };
+}
+
+function stoppedPartWay(cause: unknown): string {
+  if (cause instanceof WriteUnderWayError)
+    return (
+      `Saved only in part: something else was being written to this ${cause.entity} a moment ago. ` +
+      'Wait a minute, then send this again: what is already saved is not saved twice.'
+    );
+  return `Stopped part-way: ${cause instanceof Error ? cause.message : 'an error'}`;
 }

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { identifierConflicts } from '../domain/event-identity.js';
+import { identifierConflicts, isLinkable, normaliseForMatch } from '../domain/event-identity.js';
 import {
   EventIdentifierSchema,
   type Event,
@@ -8,6 +8,7 @@ import {
 } from '../domain/event.schema.js';
 import type { EventsRepository } from '../repositories/events.repository.js';
 import { allPages } from '../agents/planner/plan-persistence.js';
+import { utcToLocal } from './local-time.js';
 
 /** A write the organiser asked for that the rules refuse. Nothing was written. */
 export class EventAdminError extends Error {
@@ -25,11 +26,40 @@ export interface IdentifierEdit {
 }
 
 /**
+ * The event a new one would duplicate: not cancelled, the same title (case and whitespace ignored), and the same
+ * local day. When either has no date the title alone decides: a note creates its event before its date is written.
+ */
+export function duplicateOf(
+  events: readonly Event[],
+  candidate: { title: string; date?: string | undefined },
+  timeZone: string,
+): Event | undefined {
+  const title = normaliseForMatch(candidate.title);
+  const day = (iso: string): string => utcToLocal(iso, timeZone).day;
+  return events.find(
+    (e) =>
+      isLinkable(e) &&
+      normaliseForMatch(e.title) === title &&
+      (e.date === undefined || candidate.date === undefined || day(e.date) === day(candidate.date)),
+  );
+}
+
+/** "an event with this title already exists: <id> "Title" (2026-11-04, done)". */
+export function describeDuplicate(e: Event, timeZone: string): string {
+  const day = e.date ? utcToLocal(e.date, timeZone).day : 'no date';
+  return `an event with this title already exists: ${e._id} "${e.title}" (${day}, ${e.phase})`;
+}
+
+/**
  * The organiser's writes to events (`npm run events`): creating one, its aliases and external ids, cancelling.
  * Never a delete: there is no delete in any repository. Nothing here is called by an agent or a model.
  */
 export class EventAdmin {
-  constructor(private readonly events: EventsRepository) {}
+  constructor(
+    private readonly events: EventsRepository,
+    /** EVENT_TIME_ZONE: whose calendar day two events share. */
+    private readonly timeZone: string,
+  ) {}
 
   async list(): Promise<Event[]> {
     return await allPages((after) =>
@@ -37,9 +67,22 @@ export class EventAdmin {
     );
   }
 
-  /** A new event. Its aliases and external ids go through the same rules as an edit. */
+  /** Refuses a title and day another event already has. For a caller that writes other things before the event. */
+  async refuseDuplicate(
+    candidate: { title: string; date?: string | undefined },
+    all?: readonly Event[],
+  ): Promise<void> {
+    const same = duplicateOf(all ?? (await this.list()), candidate, this.timeZone);
+    if (same)
+      throw new EventAdminError(
+        `Refused, nothing written: ${describeDuplicate(same, this.timeZone)}. Use that event, or give this one another title.`,
+      );
+  }
+
+  /** A new event, never a second copy of one. Its aliases and external ids go through the same rules as an edit. */
   async create(input: EventInput): Promise<Event> {
     const all = await this.list();
+    await this.refuseDuplicate(input, all);
     this.refuseConflicts([...all, { _id: '(new event)', ...input }]);
     try {
       // The repository validates (and encodes ids and dates) before it writes: an invalid event is never stored.

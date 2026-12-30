@@ -124,13 +124,18 @@ export function requireDeclaration(what: string): WriteDeclaration {
 
 const META = new Set(['_id', 'version', 'createdAt', 'updatedAt']);
 
+const CO_HOSTS = 'coHostOrganisationIds';
+export const coHostPath = (organisationId: string): string =>
+  `${CO_HOSTS}.${organisationId.toLowerCase()}`;
+
 const isPlainObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /**
  * The record as leaf paths. Objects are walked; an array of objects is walked by position (`expenses.2.merchant`),
  * except an event's talks, walked by speaker (`speakers.<speakerId>.title`), so adding a talk does not move the others'
- * sources. An array of plain values (co-host ids, aliases, reasons) is one leaf.
+ * sources; and its co-hosts, each its own leaf by id (`coHostOrganisationIds.<id>`), so each keeps the reason it was
+ * added. Any other array of plain values (aliases, reasons) is one leaf.
  */
 export function leaves(value: unknown, prefix = ''): Map<string, unknown> {
   const out = new Map<string, unknown>();
@@ -141,6 +146,10 @@ export function leaves(value: unknown, prefix = ''): Map<string, unknown> {
         if (x === undefined) continue;
         walk(x, path ? `${path}.${k}` : k, false);
       }
+      return;
+    }
+    if (path === CO_HOSTS && Array.isArray(v)) {
+      for (const id of v) if (typeof id === 'string') out.set(coHostPath(id), id);
       return;
     }
     if (Array.isArray(v) && v.some(isPlainObject)) {
@@ -157,6 +166,29 @@ export function leaves(value: unknown, prefix = ''): Map<string, unknown> {
   };
   walk(value, prefix, true);
   return out;
+}
+
+/**
+ * Entries written before 30 Dec 2026 hold the co-hosts as one list, before and after. Read as what each did: the
+ * co-hosts it added and the ones it took off, by id. One it only kept is not its doing, so it is no source for it.
+ */
+export function perCoHost<T extends LeafChange>(changes: readonly T[]): T[] {
+  const ids = (v: unknown): string[] =>
+    Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+  return changes.flatMap((c) => {
+    if (c.path !== CO_HOSTS) return [c];
+    const { before, after, ...rest } = c;
+    const had = ids(before);
+    const has = ids(after);
+    return [
+      ...has
+        .filter((id) => !had.includes(id))
+        .map((id) => ({ ...rest, path: coHostPath(id), after: id })),
+      ...had
+        .filter((id) => !has.includes(id))
+        .map((id) => ({ ...rest, path: coHostPath(id), before: id })),
+    ] as unknown as T[];
+  });
 }
 
 export interface LeafChange {

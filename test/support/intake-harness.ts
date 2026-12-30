@@ -153,7 +153,7 @@ export async function buildIntake(o: IntakeOptions = {}) {
   const speakers = new InMemorySpeakersRepository();
   const proposals = new InMemoryProposalsRepository();
   const facts = new InMemoryMailFactsRepository();
-  const admin = new EventAdmin(events);
+  const admin = new EventAdmin(events, 'Europe/Lisbon');
   const clock = { now };
   const feb = await seed(() =>
     admin.create({
@@ -197,7 +197,14 @@ export async function buildIntake(o: IntakeOptions = {}) {
     },
     applyNote: async (n) => {
       applied.push(n);
-      return await applyNote(n, { admin, organisations, speakers, timeZone: TZ, now: () => now });
+      return await applyNote(n, {
+        admin,
+        organisations,
+        speakers,
+        timeZone: TZ,
+        now: () => now,
+        root,
+      });
     },
     readReceipt: (abs, opts) => {
       read.push(abs);

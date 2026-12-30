@@ -210,6 +210,8 @@ export const EventSpeakerSchema = z
     language: text.optional(),
     /** B: "Title:". */
     title: text.optional(),
+    /** M12: a short title for the talk's slide, when `title` does not fit it. The post and the listing use `title`. */
+    displayTitle: text.optional(),
     /** B: "Abstract:". */
     abstract: text.optional(),
     /**
@@ -241,10 +243,12 @@ export const RunOfShowItemSchema = z
     kind: z.enum(RUN_OF_SHOW_KINDS),
     /** `speaker` segments: whose talk (one of the event's `speakers`). */
     speakerId: entityId.optional(),
+    /** The others who give the same talk with them, in order (M12). Read both with `segmentSpeakers`. */
+    coSpeakerIds: z.array(entityId).min(1).optional(),
     /** `host_talk`: who presents. A host presenter is not one of the event's speakers. */
     presenter: PersonRefSchema.optional(),
-    /** Who runs (introduces) the segment. */
-    runBy: RunnerRefSchema,
+    /** Who runs (introduces) the segment. Absent on a talk given by a note, until someone is assigned. */
+    runBy: RunnerRefSchema.optional(),
     notes: text.optional(),
   })
   .strict();
@@ -362,6 +366,8 @@ export type Produced = z.infer<typeof ProducedSchema>;
 
 const eventShape = {
   title: text,
+  /** M12: a short title for the deck's opening slide, when `title` does not fit it. */
+  displayTitle: text.optional(),
   theme: text.optional(),
   phase: z.enum(EVENT_PHASES),
   /** A: event date. The start instant (UTC); `startTime` is the same moment as local wall-clock time. */

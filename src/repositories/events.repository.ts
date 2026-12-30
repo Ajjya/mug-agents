@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Db } from 'mongodb';
-import { isoDate, toStorage } from '../domain/common.js';
+import { isoDate, newEntityId, toStorage } from '../domain/common.js';
 import {
   EventInputSchema,
   EventPatchSchema,
@@ -12,9 +12,8 @@ import {
 } from '../domain/event.schema.js';
 import { COLLECTIONS } from '../mongo/indexes.js';
 import { MONGO_DB } from '../mongo/tokens.js';
-import { ledgered, MongoLedger, type LedgerStore } from '../record/ledger.js';
+import { ledgered, MongoLedger, type LedgerSlots } from '../record/ledger.js';
 import {
-  applyPatch,
   BaseRepository,
   type FindManyOptions,
   type Page,
@@ -36,16 +35,16 @@ export class MongoEventsRepository
   implements EventsRepository
 {
   /** M7: every write is declared and recorded in the provenance ledger (src/record/ledger.ts). */
-  readonly ledger: LedgerStore;
+  readonly ledger: LedgerSlots;
 
   override async insert(input: EventInput): Promise<Event> {
-    const r = await ledgered<Event>(
-      this.ledger,
-      'event',
-      null,
-      () => input,
-      () => super.insert(input),
-    );
+    const id = newEntityId();
+    const r = await ledgered<Event>(this.ledger, 'event', {
+      before: null,
+      after: () => this.madeFrom(id, input),
+      write: () => super.insertAs(id, input),
+      versionNow: () => Promise.resolve(undefined),
+    });
     return r as Event;
   }
 
@@ -56,13 +55,13 @@ export class MongoEventsRepository
   ): Promise<Event | null> {
     const before = await this.findById(id);
     if (!before) return null;
-    return await ledgered<Event>(
-      this.ledger,
-      'event',
+    return await ledgered<Event>(this.ledger, 'event', {
       before,
-      (b) => applyPatch(b, patch),
-      () => super.updateById(id, patch, expectedVersion),
-    );
+      expectedVersion,
+      after: () => this.patched(before, patch),
+      write: () => super.updateById(id, patch, expectedVersion),
+      versionNow: async () => (await this.findById(id))?.version,
+    });
   }
 
   constructor(@Inject(MONGO_DB) db: Db) {

@@ -333,6 +333,7 @@ export class WebController {
       return {
         ...((await this.withView(r.proposal)) as object),
         notice: r.notice ?? null,
+        tell: r.tell ?? null,
         refused: r.refused ?? false,
       };
     });

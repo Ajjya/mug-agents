@@ -292,6 +292,24 @@ const baseEnvSchema = z.object({
    * no model. Same format as INBOX_DOCUMENT_SHARE_SENDERS. A sender here with any other role is unaffected.
    */
   INBOX_RELAY_SENDERS: z.string().default('notification@slack.com,notifications@monday.com'),
+  // ---- M12, the event deck. Paths are relative to the repository unless absolute. ----
+  /** The assets root: each event's folder is made in it. The Drive folder in real use; a private local one by default. */
+  DECK_OUTPUT_DIR: z.string().trim().min(1).default('private/deck/out'),
+  /** The design kit, and the SHA-256 of the one its slides were measured on. Any other file is refused. */
+  DECK_KIT: z.string().trim().min(1).default('private/deck/kit.pptx'),
+  DECK_KIT_SHA256: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[0-9a-f]{64}$/, 'must be a SHA-256, 64 hexadecimal digits')
+    .default('86851803af2db84c50db1a898de6d3ff212c11589aada3d72347ecbad1fda557'),
+  /** A Python with tools/deck/requirements.txt, and LibreOffice. */
+  DECK_PYTHON: z.string().trim().min(1).default('private/deck/venv/bin/python'),
+  DECK_SOFFICE: z
+    .string()
+    .trim()
+    .min(1)
+    .default('/Applications/LibreOffice.app/Contents/MacOS/soffice'),
   /** M9: the most new mail items one daily run adds to one event's proposal; the rest wait for the next run. */
   MAIL_ITEMS_PER_EVENT_PER_RUN: z.coerce.number().int().min(1).max(30).default(5),
   /** M9: the daily report says it loudly (and once a day on Telegram) when no mail has arrived for longer than this. */

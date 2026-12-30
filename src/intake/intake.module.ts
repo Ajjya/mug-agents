@@ -10,7 +10,7 @@ import type { AppConfig } from '../config/env.schema.js';
 import { EventAdmin } from '../events/event-admin.js';
 import { eventMailReaderFor } from '../events/event-mail.js';
 import { readiness, renderReadiness, wants } from '../events/readiness.js';
-import { loadRecordContext } from '../events/record-context.js';
+import { recordContextLoader } from '../events/record-context.js';
 import { extractNote } from '../events/speaker-intake.js';
 import { MongoThreadLock } from '../graph/thread-lock.js';
 import { STRUCTURED_CALL } from '../llm/llm.module.js';
@@ -86,20 +86,8 @@ export function intakeWorld(
   speakers: SpeakersRepository,
   root = process.cwd(),
 ): IntakeWorld {
-  const admin = new EventAdmin(events);
-  const mail = eventMailReaderFor(db);
-  const organiserEmail = config.ORGANISER_EMAIL ?? config.IMAP_USER;
-  const context = (e: Parameters<IntakeWorld['missing']>[0]) =>
-    loadRecordContext(e, {
-      organisations,
-      speakers,
-      contacts: () => mail.contacts(),
-      organiser: {
-        ...(config.ORGANISER_NAME ? { name: config.ORGANISER_NAME } : {}),
-        ...(organiserEmail ? { email: organiserEmail } : {}),
-      },
-      timeZone: config.EVENT_TIME_ZONE,
-    });
+  const admin = new EventAdmin(events, config.EVENT_TIME_ZONE);
+  const context = recordContextLoader(db, config, organisations, speakers);
   return {
     events: () => admin.list(),
     event: (id) => admin.find(id),
@@ -173,7 +161,7 @@ export function intakeWorld(
         world: IntakeWorld,
         root: string,
       ): ProposalService => {
-        const admin = new EventAdmin(events);
+        const admin = new EventAdmin(events, config.EVENT_TIME_ZONE);
         const timeZone = config.EVENT_TIME_ZONE;
         return new ProposalService({
           proposals: new MongoProposalsRepository(db),
@@ -181,7 +169,14 @@ export function intakeWorld(
           admin,
           extract: async (note) => (await extractNote(call, note)).value,
           applyNote: (note) =>
-            applyNote(note, { admin, organisations, speakers, timeZone, now: () => new Date() }),
+            applyNote(note, {
+              admin,
+              organisations,
+              speakers,
+              timeZone,
+              now: () => new Date(),
+              root,
+            }),
           applyMail: (input) =>
             applyFields(mailToApply(input), {
               admin,

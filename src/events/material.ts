@@ -1,5 +1,14 @@
 import { spawnSync } from 'node:child_process';
-import { closeSync, copyFileSync, mkdirSync, openSync, readSync, rmSync, statSync } from 'node:fs';
+import {
+  closeSync,
+  copyFileSync,
+  mkdirSync,
+  openSync,
+  readSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { extname, join, relative, resolve } from 'node:path';
 import { assertGitIgnored } from '../privacy/git-ignored.js';
 
@@ -168,6 +177,26 @@ export function storeFile(
   return { path: rel(root, dest) };
 }
 
+/**
+ * A speaker's photo sent to the bot, waiting for Write: private/events/_photos/. Not the receipts' _inbox, whose files
+ * are listed as receipts nobody claimed. Undefined when the bytes are not a picture a slide can use.
+ */
+export function saveIncomingPhoto(
+  proposalId: string,
+  bytes: Buffer,
+  opts: { root?: string } = {},
+): string | undefined {
+  const kind = sniffImage(bytes.subarray(0, 32));
+  if (kind !== 'jpeg' && kind !== 'png' && kind !== 'heic') return undefined;
+  const root = opts.root ?? process.cwd();
+  const dir = join(root, 'private', 'events', '_photos');
+  assertGitIgnored(dir, { cwd: root, directory: true });
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const abs = join(dir, `${proposalId}.${kind === 'jpeg' ? 'jpg' : kind}`);
+  writeFileSync(abs, bytes, { mode: 0o600, flag: 'wx' });
+  return rel(root, abs);
+}
+
 export interface StoredPhoto extends StoredFile {
   /** What `path` is: never HEIC, which is converted. */
   kind: Exclude<ImageKind, 'heic'>;
@@ -220,6 +249,28 @@ export function storeSpeakerPhoto(
   opts: PhotoOptions = {},
 ): StoredPhoto {
   return storePhoto(eventId, speakerId, file, opts);
+}
+
+/** M12. An organisation's logo, for a joint event's opening slide: private/organisations/<id>/. PNG or JPEG. */
+export function storeOrganisationLogo(
+  organisationId: string,
+  file: string,
+  opts: StoreOptions = {},
+): StoredFile {
+  const abs = mustBeLocalFile(file);
+  const kind = sniffImage(readHead(abs));
+  if (kind !== 'png' && kind !== 'jpeg')
+    throw new MaterialError(
+      `${file} is not a PNG or a JPEG, by its contents (an SVG or a PDF cannot be placed on a slide). Nothing was stored.`,
+    );
+  const root = opts.root ?? process.cwd();
+  const dir = join(root, 'private', 'organisations', organisationId);
+  assertGitIgnored(dir, { cwd: root, directory: true });
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const stamp = (opts.now ?? new Date()).toISOString().replace(/[:.]/g, '-');
+  const dest = join(dir, `logo-${stamp}.${kind === 'png' ? 'png' : 'jpg'}`);
+  copyFileSync(abs, dest);
+  return { path: rel(root, dest) };
 }
 
 /** §5.6. Any non-empty file: PDF, PowerPoint, Keynote. Extracting an image from it is a later milestone's job. */

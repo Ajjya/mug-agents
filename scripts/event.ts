@@ -40,7 +40,9 @@ import { applyImport } from '../src/events/import-apply.js';
 import { MaterialError, storePhoto, storeSpeakerDeck } from '../src/events/material.js';
 import { createSpeakerFromName } from '../src/events/new-speaker.js';
 import { loadRecordContext } from '../src/events/record-context.js';
+import { localToUtcIso } from '../src/events/local-time.js';
 import { readiness, renderReadiness } from '../src/events/readiness.js';
+import { segmentSpeakers, withSpeakers } from '../src/events/talk-order.js';
 import { renderBrief, renderShow, describeSource, segmentLine } from '../src/events/record-view.js';
 import {
   contextLine,
@@ -81,9 +83,10 @@ the proposals are printed and nothing is written.
                                 each beside the line it came from. --title creates the event; --event fills only the
                                 empty fields of one. Ends with every line of the document that had nowhere to go
   set <id> --field <path> --value <v> | --clear
-                                one field. Paths: city, startTime, endTime, capacity, venue.mode, venue.arrivalTime,
-                                listing.<field>, speakers.<speakerId>.<field> (affiliation, language, title, abstract,
-                                aboutTheAuthor, durationMinutes)
+                                one field. Paths: city, startTime, endTime, displayTitle, capacity, venue.mode, venue.arrivalTime,
+                                listing.<field>, speakers.<speakerId>.<field> (affiliation, language, title,
+                                displayTitle, abstract, aboutTheAuthor, durationMinutes). A displayTitle is the short
+                                one for the deck, when the title does not fit its slide
   co-host <id> --remove <orgId>
                                 takes an organisation off the event's co-hosts. The organisation itself stays (if no
                                 event refers to it any more, "npm run events -- unreferenced" lists it)
@@ -104,10 +107,12 @@ the proposals are printed and nothing is written.
                                 No --speaker: a photo of the event. A phone's HEIC is converted to JPEG, original kept
   deck --event <id> --speaker <id> --file <path>
   run-of-show <id> [list]
-  run-of-show <id> add --kind <k> [--speaker <id>] [--presenter-speaker <id> | --presenter-contact <id> |
+  run-of-show <id> add --kind <k> [--speaker <id> [--co-speaker <id>]...] [--presenter-speaker <id> | --presenter-contact <id> |
                    --presenter-name "..."] (--run-by-contact <id> | --run-by-me | --run-by-name "...") [--at <n>]
                    [--notes "..."]
   run-of-show <id> reorder --from <n> --to <m>
+  run-of-show <id> speakers --at <n> --speaker <id> [--co-speaker <id>]...
+                                who gives that talk, in the order they show on its slide
   run-of-show <id> assign --at <n> (--run-by-contact <id> | --run-by-me | --run-by-name "...")
   run-of-show <id> remove --at <n>
   outcome <id> --attendance <n> --went-well "..." --went-badly "..."
@@ -148,6 +153,7 @@ const { values, positionals } = parseArgs({
     arrival: { type: 'string' },
     kind: { type: 'string' },
     speaker: { type: 'string' },
+    'co-speaker': { type: 'string', multiple: true },
     source: { type: 'string' },
     'presenter-speaker': { type: 'string' },
     'presenter-contact': { type: 'string' },
@@ -192,6 +198,7 @@ const TALK_FIELDS = new Set([
   'affiliation',
   'language',
   'title',
+  'displayTitle',
   'abstract',
   'aboutTheAuthor',
   'durationMinutes',
@@ -207,7 +214,7 @@ runCli(
     const speakers = app.get<SpeakersRepository>(SPEAKERS_REPOSITORY, { strict: false });
     const db = app.get<Db>(MONGO_DB, { strict: false });
     const mail = eventMailReaderFor(db);
-    const admin = new EventAdmin(events);
+    const admin = new EventAdmin(events, config.EVENT_TIME_ZONE);
     const organiserEmail = config.ORGANISER_EMAIL ?? config.IMAP_USER;
     const organiser = {
       ...(config.ORGANISER_NAME ? { name: config.ORGANISER_NAME } : {}),
@@ -309,6 +316,16 @@ runCli(
           console.log(
             `${basename(values.file)}: ${String(plan.proposals.length)} proposals. Read in code: no model is called.`,
           );
+          // Before the questions, not after them; applyImport checks again with the day that was accepted.
+          if (values.title) {
+            const day = plan.proposals
+              .flatMap((p) => p.options.flatMap((o) => o.effects))
+              .find((x) => x.t === 'day')?.day;
+            await admin.refuseDuplicate({
+              title: values.title,
+              ...(day ? { date: localToUtcIso(day, '12:00', timeZone) } : {}),
+            });
+          }
           const chosen = await confirmAll(plan.proposals, confirmer);
           const accepted: Effect[] = [];
           const sourceOf = new Map<Effect, { paragraph: number; line: string }>();
@@ -386,7 +403,10 @@ runCli(
             const capacity = raw === undefined ? undefined : organiserCapacity(raw);
             // --clear takes the field off (M8: `undefined` in a patch means "not provided").
             mutate = () => (capacity ? { capacity } : withUnset({}, ['capacity']));
-          } else if (parts.length === 1 && ['city', 'startTime', 'endTime'].includes(path)) {
+          } else if (
+            parts.length === 1 &&
+            ['city', 'startTime', 'endTime', 'displayTitle'].includes(path)
+          ) {
             old = e[path as 'city'];
             const v = raw;
             if ((path === 'startTime' || path === 'endTime') && typeof v === 'string')
@@ -719,10 +739,14 @@ runCli(
               const item: RunOfShowItem = {
                 kind,
                 ...(values.speaker ? { speakerId: values.speaker } : {}),
+                ...(values['co-speaker'] ? { coSpeakerIds: values['co-speaker'] } : {}),
                 ...(presenter ? { presenter } : {}),
                 runBy: runnerRef(),
                 ...(values.notes ? { notes: values.notes } : {}),
               };
+              if (item.coSpeakerIds && kind !== 'speaker')
+                throw new UsageError('--co-speaker is for a speaker segment');
+              onThisEvent(e, segmentSpeakers(item));
               if (kind === 'speaker' && !item.speakerId)
                 throw new UsageError('a speaker segment needs --speaker');
               const at = values.at ? pos(values.at, ros.length + 1) : ros.length;
@@ -735,6 +759,16 @@ runCli(
               next = [...ros];
               const [moved] = next.splice(from, 1);
               if (moved) next.splice(to, 0, moved);
+              break;
+            }
+            case 'speakers': {
+              const at = pos(values.at, ros.length);
+              if (ros[at]?.kind !== 'speaker')
+                throw new UsageError(`segment ${String(at + 1)} is not a speaker segment`);
+              if (!values.speaker) return usage();
+              const ids = [values.speaker, ...(values['co-speaker'] ?? [])];
+              onThisEvent(e, ids);
+              next = ros.map((r, i) => (i === at ? withSpeakers(r, ids) : r));
               break;
             }
             case 'assign': {
@@ -1059,6 +1093,14 @@ runCli(
           console.log('    a venue name is set with "event venue --name". Not written.');
           return;
       }
+    }
+
+    function onThisEvent(e: Event, ids: string[]): void {
+      const lower = ids.map((id) => id.toLowerCase());
+      if (new Set(lower).size !== lower.length) throw new UsageError('a speaker is given twice');
+      for (const id of lower)
+        if (!e.speakers?.some((t) => t.speakerId.toLowerCase() === id))
+          throw new UsageError(`speaker ${id} has no talk on this event`);
     }
 
     function presenterRef(): PersonRef | undefined {

@@ -1,7 +1,8 @@
+import { Logger } from '@nestjs/common';
 import { ObjectId } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { EventAdmin } from '../../src/events/event-admin.js';
-import { COLLECTIONS } from '../../src/mongo/indexes.js';
+import { COLLECTIONS, ensureIndexes } from '../../src/mongo/indexes.js';
 import { MongoLedger } from '../../src/record/ledger.js';
 import { declareWrite, UndeclaredWriteError } from '../../src/record/provenance.js';
 import { MongoEventsRepository } from '../../src/repositories/events.repository.js';
@@ -28,6 +29,7 @@ let orgs: MongoOrganisationsRepository;
 let ledger: MongoLedger;
 beforeAll(async () => {
   mongo = await openTestMongo();
+  await ensureIndexes(mongo.db, new Logger('test'));
   orgs = new MongoOrganisationsRepository(mongo.db);
   ledger = new MongoLedger(mongo.db);
 });
@@ -49,7 +51,7 @@ const org = (name: string) =>
 describe('removing an organisation: only when nothing refers to it', () => {
   it('refused while an event, a contact, linked mail or an open note refers to it, naming each; nothing removed', async () => {
     const o = await org('Referred To Group');
-    const admin = new EventAdmin(new MongoEventsRepository(mongo.db));
+    const admin = new EventAdmin(new MongoEventsRepository(mongo.db), 'Europe/Lisbon');
     const e = await declareWrite(SEED, () =>
       admin.create({
         title: 'Co-hosted',
@@ -93,7 +95,7 @@ describe('removing an organisation: only when nothing refers to it', () => {
   it('a venue counts too', async () => {
     const o = await org('Venue Place');
     await declareWrite(SEED, () =>
-      new EventAdmin(new MongoEventsRepository(mongo.db)).create({
+      new EventAdmin(new MongoEventsRepository(mongo.db), 'Europe/Lisbon').create({
         title: 'Hosted',
         phase: 'planning',
         venueOrganisationId: o._id,
@@ -145,6 +147,8 @@ describe('removing an organisation: only when nothing refers to it', () => {
       record: () => Promise.reject(new Error('ledger down')),
       forEntity: () => Promise.resolve([]),
       all: () => Promise.resolve([]),
+      slot: () => Promise.resolve(null),
+      replace: () => Promise.reject(new Error('ledger down')),
     };
     await expect(
       declareWrite(TYPED, () => takeOutUnreferencedOrganisation(mongo.db, o._id, o.version, down)),
@@ -152,5 +156,42 @@ describe('removing an organisation: only when nothing refers to it', () => {
     expect(
       await mongo.db.collection(COLLECTIONS.organisations).findOne({ _id: new ObjectId(o._id) }),
     ).toEqual(raw);
+  });
+
+  it('recorded first: a delete that fails leaves the organisation, and an entry marked as having removed nothing', async () => {
+    const o = await org('Still Here Group');
+    const seen: number[] = [];
+    // The database, with the delete refused; it notes what the ledger held when it was asked to delete.
+    const failing = new Proxy(mongo.db, {
+      get: (db, k) =>
+        k !== 'collection'
+          ? (Reflect.get(db, k) as unknown)
+          : (name: string) => {
+              const c = db.collection(name);
+              if (name === COLLECTIONS.organisations)
+                c.deleteOne = async () => {
+                  seen.push((await ledger.forEntity('organisation', o._id)).length);
+                  throw new Error('delete refused');
+                };
+              return c;
+            },
+    });
+    await expect(
+      declareWrite(TYPED, () => takeOutUnreferencedOrganisation(failing, o._id, o.version)),
+    ).rejects.toThrow('delete refused');
+    expect(seen).toEqual([2]);
+    expect(await orgs.findById(o._id)).toMatchObject({ name: 'Still Here Group', version: 1 });
+    expect((await ledger.forEntity('organisation', o._id)).at(-1)).toMatchObject({
+      removed: true,
+      abandoned: true,
+    });
+    // No source of anything, and in nobody's way: asked again, it is removed.
+    expect(await ledger.forEntity('organisation', o._id, 1)).toHaveLength(1);
+    await declareWrite(TYPED, () => takeOutUnreferencedOrganisation(mongo.db, o._id, o.version));
+    expect(await orgs.findById(o._id)).toBeNull();
+    const last = (await ledger.forEntity('organisation', o._id)).at(-1);
+    expect(last).toMatchObject({ removed: true, versionAfter: 2 });
+    expect(last?.abandoned).toBeUndefined();
+    expect(last?.earlier).toHaveLength(1);
   });
 });
