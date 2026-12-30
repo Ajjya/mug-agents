@@ -1,4 +1,4 @@
-import type { MessageKind } from '../domain/message.schema.js';
+import type { MessageKind } from '../../src/domain/message.schema.js';
 import { isMessageId, type MailAddress } from './mime.js';
 
 /**

@@ -32,7 +32,7 @@ limits the exposure is the scope below, not the redaction.
 password reaches all of it, so what the system reads is decided by this code and by a human, never by a pattern.
 Each label is a Gmail IMAP **folder**, the folder is the scope, and `INBOX` and `[Gmail]/All Mail` are never opened
 (2026-11-19: the transport moved from the Gmail API with OAuth to IMAP with an app password; the two-label model
-did not change):
+did not change. 2026-12-30: the Gmail API, `gmail.readonly` only, is the default again, and IMAP the alternative):
 
 | Label (config, required, no default, must differ) | Applied by                                   | What the system may do                                                                                                                  |
 | ------------------------------------------------- | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
@@ -64,7 +64,7 @@ What this means for the provider:
   folder names come from `LIST`, and a configured label with no folder fails the poll before anything is listed;
   a label configured as INBOX or a `[Gmail]/...` folder fails the boot. The candidate fetch asks for the envelope and
   nothing else; the admitted fetch downloads text parts only, never an attachment.
-- **With `MAIL_TRANSPORT=gmail_api` (M11, 2026-12-28)** the same rules hold by other means: the OAuth scope is
+- **With `MAIL_TRANSPORT=gmail_api` (M11; the default since 2026-12-30)** the same rules hold by other means: the OAuth scope is
   `gmail.readonly` and the HTTP client can only GET; a listing names one of the two labels; a message is checked to
   carry its label before its body is asked for; a candidate's request names its fields, so Gmail's body snippet is not
   sent. The refresh token is in `.env` only, and never in a log or an error. What goes to the model provider is the same.
@@ -83,11 +83,11 @@ What this means for the provider:
 - **What the model can do:** nothing. The call has no tools, its output is validated against a strict schema that
   contains no ids, status values or normalised dates, and the summary changes no domain record (it raises a task for
   a human when something needs a decision). Fabricated `mentions` (spans not in the text) are refused and retried.
-- **Mailbox access:** read-only, with one exception (M4b). Nothing in `src/` or `scripts/` can `APPEND`, `STORE`,
-  `EXPUNGE`, copy, move or change a flag (a source scan fails on any of them), except the drafts write client's single
-  `APPEND` to `[Gmail]/Drafts`, which puts a draft you then send yourself. A reply draft quotes the original message
-  beneath it: that body goes into your own Drafts folder and nowhere else (no model is called in M4b). The app password comes from config (`IMAP_APP_PASSWORD`) and is never
-  logged, never in an error message or a thrown error's properties. It can be revoked at any time from your Google account.
+- **Mailbox access:** read-only, with no exception since 2026-12-30, when Gmail drafts (M4b) were switched off. The token's
+  scope is `gmail.readonly`, and nothing in `src/` or `scripts/` can `APPEND`, `STORE`, `EXPUNGE`, copy, move, delete or
+  change a flag (a source scan fails on any of them, in any file). With `MAIL_TRANSPORT=imap` the app password
+  (`IMAP_APP_PASSWORD`) could write, and only the code does not; it is never logged, never in an error message or a thrown
+  error's properties, and can be revoked at any time from your Google account.
 - **Logs:** counts and flags only. When a message is dropped for lacking the label, nothing about it (no subject, no
   address) is logged.
 - **The golden set:** real mail is exported anonymised (stable fictional names through a mapping file that stays out of

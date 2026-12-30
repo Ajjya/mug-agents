@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import type { AppendSession, ExamineSession } from '../../src/drafts/drafts-imap.js';
+import type { AppendSession, ExamineSession } from '../../parked/drafts/drafts-imap.js';
 
 /** Every call a fake session received, in order: the method and its arguments. */
 export interface Recorded {

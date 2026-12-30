@@ -368,12 +368,12 @@ export type CandidateThreadInput = z.infer<typeof CandidateThreadInputSchema>;
 export type AdmittedThreadInput = z.infer<typeof AdmittedThreadInputSchema>;
 export type ExcludedThreadInput = z.infer<typeof ExcludedThreadInputSchema>;
 
-// ---- contacts: the outbound allow-list, enforced by M4b's Gmail drafts ----
+// ---- contacts: the outbound allow-list, enforced by M4b's Gmail drafts (off: parked/drafts) ----
 
 export const CONTACT_SOURCES = ['seed', 'replied_to_us', 'added_by_human'] as const;
 /**
- * The outbound allow-list. A Gmail draft (src/drafts) goes only to one of the linked speaker's own addresses
- * or to an address listed here (recipientRefusal in src/drafts/eligibility.ts); any other recipient, such as
+ * The outbound allow-list. A Gmail draft (parked/drafts, off) goes only to one of the linked speaker's own addresses
+ * or to an address listed here (recipientRefusal in parked/drafts/eligibility.ts); any other recipient, such as
  * an inbound Reply-To on a domain nobody vouched for, gets no draft and leaves a task instead.
  */
 export const ContactInputSchema = z

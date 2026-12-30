@@ -204,17 +204,15 @@ describe('downstream cannot tell which transport delivered a message', () => {
     for (const line of uses) expect(line).toMatch(/cursor/i);
   });
 
-  it('inReplyTo, which can differ, is stored and read by nothing: the only other uses are the headers of a draft', () => {
+  it('inReplyTo, which can differ, is stored and read by nothing; the parked drafts write their own', () => {
     const named = readdirSync('src', { recursive: true, encoding: 'utf8' })
       .filter((f) => f.endsWith('.ts') && !f.startsWith('inbox/'))
       .filter((f) => /\binReplyTo\b/.test(readFileSync(join('src', f), 'utf8')));
     expect(named.sort()).toEqual([
       'domain/inbox.schema.ts', // where it is declared
-      'drafts/drafts.service.ts', // these three: the draft's own header,
-      'drafts/mime.ts',
-      'drafts/threading.ts', // made of the original's Message-ID, asserted next
     ]);
-    const uses = readFileSync('src/drafts/threading.ts', 'utf8').match(/.*\binReplyTo\b.*/g);
+    // parked/drafts (M4b, off): a draft's own header, made of the original's Message-ID.
+    const uses = readFileSync('parked/drafts/threading.ts', 'utf8').match(/.*\binReplyTo\b.*/g);
     expect(uses?.map((l) => l.trim())).toEqual([
       'inReplyTo?: string;',
       'inReplyTo: source.rfcMessageId,',
@@ -224,11 +222,16 @@ describe('downstream cannot tell which transport delivered a message', () => {
   });
 
   it('labelIds, which differ, are read by nothing after ingestion', () => {
-    const readers = ['src/drafts', 'src/tasks', 'src/events', 'src/agents', 'src/telegram'].flatMap(
-      (d) =>
-        readdirSync(d, { recursive: true, encoding: 'utf8' })
-          .filter((f) => f.endsWith('.ts'))
-          .filter((f) => readFileSync(join(d, f), 'utf8').includes('labelIds')),
+    const readers = [
+      'parked/drafts',
+      'src/tasks',
+      'src/events',
+      'src/agents',
+      'src/telegram',
+    ].flatMap((d) =>
+      readdirSync(d, { recursive: true, encoding: 'utf8' })
+        .filter((f) => f.endsWith('.ts'))
+        .filter((f) => readFileSync(join(d, f), 'utf8').includes('labelIds')),
     );
     expect(readers).toEqual([]);
   });

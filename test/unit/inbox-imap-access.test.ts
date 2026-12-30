@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 /**
  * SOURCE SCANS for the access model over IMAP (spec 1, like no-delete.test.ts for deletion):
  *  - nothing in src/ or scripts/ can write to the mailbox: no APPEND, STORE, EXPUNGE, COPY, MOVE, no flag,
- *    label, folder or message change, and no raw command escape hatch;
+ *    label, folder or message change, and no raw command escape hatch. No file is excepted;
  *  - the ONE place a folder is opened is the read-only lock inside the client, and INBOX and the
  *    `[Gmail]/...` folders (All Mail above all) are named in exactly one file, the deny-list.
  * Comments are stripped first, so prose that explains the rule cannot trip it or hide a violation.
@@ -37,31 +37,20 @@ export const writesToMailbox = (source: string): boolean => {
 
 const targets = [...sourceFiles('src'), ...sourceFiles('scripts')];
 
-/** M4b: the ONE file allowed a mailbox write, and only an APPEND to the Drafts folder. */
-const DRAFTS_IMAP = join('src', 'drafts', 'drafts-imap.ts');
-
-describe('no APPEND, STORE or EXPUNGE (or any other write) anywhere in src/ or scripts/', () => {
-  it('contains no write method, no write verb, no raw command (outside the drafts write client)', () => {
-    const offenders = targets.filter(
-      (f) => f !== DRAFTS_IMAP && writesToMailbox(readFileSync(f, 'utf8')),
-    );
-    expect(offenders).toEqual([]);
+describe('no APPEND, STORE, EXPUNGE, COPY, MOVE, DELETE or flag change anywhere in src/ or scripts/', () => {
+  it('contains no write method, no write verb, no raw command: no file is excepted', () => {
+    expect(targets.length).toBeGreaterThan(100); // the scan did look at the source
+    expect(targets.filter((f) => writesToMailbox(readFileSync(f, 'utf8')))).toEqual([]);
   });
 
-  it('the drafts write client makes exactly one write: APPEND to DRAFTS_FOLDER, and nothing else', () => {
-    const code = stripComments(readFileSync(DRAFTS_IMAP, 'utf8'));
-    const calls = [...code.matchAll(/\.append\s*\(([^,)]*)/g)].map((m) => m[1]?.trim());
-    expect(calls).toEqual(['DRAFTS_FOLDER']);
-    // The folder constant is the Drafts folder, and nothing reassigns it.
-    expect(code).toMatch(/export const DRAFTS_FOLDER = '\[Gmail\]\/Drafts';/);
-    expect(code.match(/DRAFTS_FOLDER\s*=/g)).toHaveLength(1);
-    // Remove the three sanctioned mentions (the session type's declaration, the one call, the verb on the
-    // writer's allow-list); what is left must pass the same scan as every other file.
-    const rest = code
-      .replace(/\bappend\(\s*path: string,/, '')
-      .replace(/\.append\(DRAFTS_FOLDER,/, '')
-      .replace(/'APPEND'\]\)/, '])');
-    expect(writesToMailbox(rest)).toBe(false);
+  it('nothing in src/, scripts/ or evals/ reaches the parked drafts code (M4b, off), and no build includes it', () => {
+    const reach = [...targets, ...sourceFiles('evals')].filter((f) =>
+      /['"`][^'"`\n]*\bparked\//.test(stripComments(readFileSync(f, 'utf8'))),
+    );
+    expect(reach).toEqual([]);
+    for (const build of ['tsconfig.build.json', 'tsconfig.scripts.json']) {
+      expect(readFileSync(build, 'utf8')).not.toContain('parked');
+    }
   });
 
   describe('the matcher itself', () => {
@@ -91,16 +80,11 @@ describe('INBOX and [Gmail]/All Mail are never opened', () => {
       const code = stripComments(readFileSync(f, 'utf8'));
       return [...code.matchAll(/getMailboxLock\s*\(([^)]*)\)/g)].map((m) => ({ f, args: m[1] }));
     });
-    // The session interfaces declare it; the inbox client calls it once, the drafts reader (M4b) once.
+    // The session interface declares it; the inbox client calls it once.
     const real = calls.filter((c) => !/:\s*string/.test(c.args ?? ''));
-    expect(real.map((c) => c.f).sort()).toEqual(
-      [expect.stringContaining('drafts-imap.ts'), expect.stringContaining('imap.client.ts')].sort(),
-    );
+    expect(real.map((c) => c.f)).toEqual([join('src', 'inbox', 'imap.client.ts')]);
     for (const c of real) expect(c.args).toMatch(/readOnly:\s*true/);
-    const inbox = real.find((c) => c.f.endsWith('imap.client.ts'));
-    expect(inbox?.args).toMatch(/^\s*path\b/); // a variable that passed the guard, never a literal
-    const drafts = real.find((c) => c.f.endsWith('drafts-imap.ts'));
-    expect(drafts?.args).toMatch(/^\s*DRAFTS_FOLDER\s*,/); // the Drafts folder, nothing else
+    expect(real[0]?.args).toMatch(/^\s*path\b/); // a variable that passed the guard, never a literal
     const open = targets.filter((f) =>
       /\bmailboxOpen\s*\(|\.select\s*\(/.test(stripComments(readFileSync(f, 'utf8'))),
     );
@@ -110,14 +94,13 @@ describe('INBOX and [Gmail]/All Mail are never opened', () => {
   it('no file names INBOX or a [Gmail] folder as a literal (only the lower-cased deny-list does)', () => {
     // A string literal that IS one of those folder names (the deny-list itself compares lower-cased).
     const FOLDER_LITERAL = /(['"`])(?:INBOX|\[Gmail\](?:\/[^'"`]*)?)\1/g;
-    // M4b: the drafts client names exactly one, '[Gmail]/Drafts', exactly once (its DRAFTS_FOLDER).
     const named = targets.flatMap((f) =>
       [...stripComments(readFileSync(f, 'utf8')).matchAll(FOLDER_LITERAL)].map((m) => ({
         f,
         literal: m[0],
       })),
     );
-    expect(named).toEqual([{ f: DRAFTS_IMAP, literal: "'[Gmail]/Drafts'" }]);
+    expect(named).toEqual([]);
     // ...and the deny-list, which compares lower-cased, is where the rule lives.
     expect(readFileSync('src/inbox/folders.ts', 'utf8')).toMatch(/'inbox'[\s\S]*'\[gmail\]/);
   });

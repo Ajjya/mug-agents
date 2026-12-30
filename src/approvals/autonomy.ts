@@ -33,21 +33,21 @@ export const AUTONOMY_POLICY: Readonly<Record<AutonomyAction, AutonomyLevel>> = 
   // Nothing sends yet: the entry exists so M4/M5 inherit the rule instead of inventing one.
   send_external_message: 'approve',
   delete_anything: 'never',
-  // Speakers agent (M3b). Nothing is sent by the system yet, so `approve` buys a work queue:
-  // an approved draft means "send this now". M4 can consume `approved` without a redesign.
-  draft_speaker_message: 'auto',
+  // Speakers agent (M3b): writing message text is switched off since 30 Dec 2026 (it was 'auto', all three rows). The
+  // agent still says who is due and raises tasks; the organiser writes. This row is the switch: the graph asks it
+  // before any model call and again before storing (writesMessages in agents/speakers/autonomy.ts).
+  draft_speaker_message: 'never',
   // There is NO first_contact_message entry on purpose: the agent never writes the first message to a
   // speaker (a human does, by hand). That is a structural guarantee, not a policy that asks for approval:
   // see decideActions, SpeakerPipelineStore.upsertDraft and test/unit/speakers-no-first-contact.test.ts.
   // A sent message exists and the chase limit is not reached (decideActions enforces the limit).
-  chase_in_existing_thread: 'auto',
-  // Settled before coding: auto. It goes to someone already in a sent thread, its facts come from
-  // the event record, and it is read when it is copied out. The row exists so M4 can tighten it.
-  thank_you_message: 'auto',
-  // M4b: putting a message the Speakers agent already wrote into Gmail as a DRAFT. A draft is not a send:
-  // the human opens it in Gmail and sends it (or not). Sending stays `send_external_message: approve`,
-  // and nothing in the repository implements it.
-  draft_external_message: 'auto',
+  chase_in_existing_thread: 'never',
+  // It goes to someone already in a sent thread.
+  thank_you_message: 'never',
+  // M4b, putting a message into Gmail as a DRAFT: switched off on 30 Dec 2026, so it has no implementation. The
+  // mailbox is read-only and the code that did this is in parked/drafts/. It was 'auto'; 'never'
+  // makes any path that still asks for it throw.
+  draft_external_message: 'never',
 } satisfies Record<AutonomyAction, AutonomyLevel>);
 
 export class AutonomyViolationError extends Error {

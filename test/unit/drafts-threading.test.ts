@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import libmime from 'libmime';
 import { describe, expect, it } from 'vitest';
-import { buildMime, isMessageId } from '../../src/drafts/mime.js';
+import { buildMime, isMessageId } from '../../parked/drafts/mime.js';
 import {
   pickReplySource,
   quoteOriginal,
@@ -9,7 +9,7 @@ import {
   replySubject,
   standaloneHeaders,
   type ReplySource,
-} from '../../src/drafts/threading.js';
+} from '../../parked/drafts/threading.js';
 
 /**
  * Spec 6. The reply case is checked against REAL stored headers: `npm run drafts -- export-reply-sources`

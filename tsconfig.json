@@ -19,5 +19,14 @@
     "outDir": "dist",
     "rootDir": "."
   },
-  "include": ["src", "test", "scripts", "evals", "relay/src", "vitest.config.ts", "eslint.config.js"]
+  "include": [
+    "src",
+    "test",
+    "scripts",
+    "evals",
+    "parked",
+    "relay/src",
+    "vitest.config.ts",
+    "eslint.config.js"
+  ]
 }

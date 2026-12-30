@@ -114,7 +114,9 @@ export function requireImapCredentials(config: AppConfig): ImapCredentials {
       ...(config.IMAP_APP_PASSWORD === undefined ? ['IMAP_APP_PASSWORD'] : []),
     ];
     throw new ConfigError(
-      missing.map((k) => `${k}: required to read Gmail (an app password: see README, "Inbox")`),
+      missing.map(
+        (k) => `${k}: required to read Gmail over IMAP (see README, "Two mail transports")`,
+      ),
     );
   }
   return {

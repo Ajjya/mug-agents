@@ -1,9 +1,24 @@
 # mug-agents
 
-Multi-agent system for MongoDB User Group Lisbon. **M0** is the NestJS service with typed domain
-models, MongoDB persistence, validated config, health checks and tests (`specs/M0-skeleton.md`).
-**M1** adds the first model call: an event planner graph (see [Event planner](#event-planner-m1)).
-No external integrations yet.
+Runs the paperwork of MongoDB User Group Lisbon's events. It keeps **one record per event** and fills it from what the
+organiser already writes and receives; everything an event needs is then produced from that record.
+
+- **In:** notes and receipts from [Telegram](#telegram-intake-m6) or a [local page](#the-local-page-and-the-provenance-ledger-m7),
+  and [labelled Gmail](#inbox-m4a), read once a day. Models read them and propose; code checks each proposal against the
+  words it came from; nothing from a note or a mail reaches the [event record](#the-event-record-m5) until you press Write.
+- **Out:** the event brief, the closing expense report, the [slide deck](#the-event-deck-m12), a
+  [plan](#event-planner-m1) and checklist per event, a [task list](#tasks-from-mail-m4c) from your mail, and what is
+  still missing for each output.
+- **Speakers:** an [agent](#speakers-agent-m3b) works out who is due a chase or a thank-you and tells you. You write the
+  message and send it.
+
+**It writes no messages or drafts, sends nothing to anyone but you, and changes nothing in your mailbox**: Gmail access is `gmail.readonly`, and the
+Gmail drafts feature is [off](#gmail-drafts-m4b-off). The only messages it sends are the bot's, to your own Telegram chat.
+
+What it talks to: MongoDB; Ollama Cloud for generation and a local Ollama for embeddings; the Gmail API (or IMAP),
+reading only; Telegram; and, optionally, a [relay on Cloudflare](#a-relay-for-weekends-telegram-through-cloudflare-m10)
+that holds Telegram's messages while the Mac is off. What leaves the machine: [docs/data-handling.md](docs/data-handling.md).
+It is a NestJS service and a set of `npm run` commands; each milestone (M0 to M12) has its spec in `specs/`.
 
 ## Requirements
 
@@ -52,15 +67,30 @@ with a list of every problem.
 | `KEYWORD_MIN_COVERAGE`                                                        | no                  | `0.5`                                                         | Keyword arm: share of the query's distinct terms a chunk must contain                                                                                                                                                                                                                                                                                                                                                                                         |
 | `CHASE_MAX_ROUNDS`                                                            | no                  | `2`                                                           | Sent chases of one kind per speaker per event before a task replaces the next message                                                                                                                                                                                                                                                                                                                                                                         |
 | `CHASE_MIN_INTERVAL_DAYS`                                                     | no                  | `7`                                                           | Days after the last sent message before the next chase is due                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `MAX_DRAFTS_PER_RUN`                                                          | no                  | `10`                                                          | Drafts one `speakers run` may write; the rest wait for the next run                                                                                                                                                                                                                                                                                                                                                                                           |
+| `MAX_DRAFTS_PER_RUN`                                                          | no                  | `10`                                                          | Has no effect while writing messages is off (M3b): drafts one `speakers run` may write                                                                                                                                                                                                                                                                                                                                                                        |
 | `EVENT_TIME_ZONE`                                                             | no                  | `Europe/Lisbon`                                               | Time zone event and slot times are written in, in drafts                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `GMAIL_LABEL`                                                                 | to start the inbox  | –                                                             | Admits mail: bodies read, triaged, linked. No default; must differ from the candidate label                                                                                                                                                                                                                                                                                                                                                                   |
 | `GMAIL_CANDIDATE_LABEL`                                                       | to start the inbox  | –                                                             | Metadata only: nothing but headers is ever fetched. No default                                                                                                                                                                                                                                                                                                                                                                                                |
-| `MAIL_TRANSPORT`                                                              | no                  | `imap`                                                        | How mail is fetched: `imap` or `gmail_api` (see Two mail transports)                                                                                                                                                                                                                                                                                                                                                                                          |
-| `GMAIL_API_CLIENT_ID` / `GMAIL_API_CLIENT_SECRET` / `GMAIL_API_REFRESH_TOKEN` | for `gmail_api`     | –                                                             | The Google OAuth client, and the read-only token `npm run gmail-auth` writes. Secrets                                                                                                                                                                                                                                                                                                                                                                         |
-| `IMAP_USER` / `IMAP_APP_PASSWORD`                                             | to read Gmail       | –                                                             | A Gmail address and an **app password** (see Inbox). Secrets: never logged, never in an error                                                                                                                                                                                                                                                                                                                                                                 |
-| `IMAP_HOST` / `IMAP_PORT`                                                     | no                  | `imap.gmail.com` / `993`                                      | The IMAP server (TLS)                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `DRAFTS_FROM_NAME`                                                            | no                  | –                                                             | The display name on a Gmail draft's From (M4b); the address is `IMAP_USER`                                                                                                                                                                                                                                                                                                                                                                                    |
+| `MAIL_TRANSPORT`                                                              | no                  | `gmail_api`                                                   | How mail is fetched: `gmail_api` or `imap` (see Two mail transports). Read-only on both                                                                                                                                                                                                                                                                                                                                                                       |
+| `GMAIL_API_CLIENT_ID` / `GMAIL_API_CLIENT_SECRET` / `GMAIL_API_REFRESH_TOKEN` | to read Gmail       | –                                                             | The Google OAuth client, and the token `npm run gmail-auth` writes (`gmail.readonly`, no other scope). **Secrets**                                                                                                                                                                                                                                                                                                                                            |
+| `IMAP_USER`                                                                   | for `tasks`         | –                                                             | **Your own Gmail address, needed on either transport**, whatever its name says: `tasks` refuses to run without it (mail that does not name you is a broadcast), the inbox and the daily mail pass tell you from a correspondent by it, and `ORGANISER_EMAIL` defaults to it. With `imap` it is also the login                                                                                                                                                 |
+| `IMAP_APP_PASSWORD`                                                           | only with `imap`    | –                                                             | An app password. Nothing asks for it on `gmail_api`, except `inbox compare-transports`, which reads both ways. **Secret**                                                                                                                                                                                                                                                                                                                                     |
+| `IMAP_HOST` / `IMAP_PORT`                                                     | no                  | `imap.gmail.com` / `993`                                      | The IMAP server (TLS). Only with `imap`                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `DRAFTS_FROM_NAME`                                                            | no                  | –                                                             | Has no effect while Gmail drafts are off (M4b): the display name on a draft's From                                                                                                                                                                                                                                                                                                                                                                            |
+| `ORGANISER_NAME`                                                              | no                  | –                                                             | The organiser's name, for the activation form, the brief and the expense report. Unset, the outputs that need it say it is missing                                                                                                                                                                                                                                                                                                                            |
+| `ORGANISER_EMAIL`                                                             | no                  | `IMAP_USER`                                                   | The organiser's address, for the same outputs                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `TELEGRAM_BOT_TOKEN`                                                          | for the bot         | –                                                             | From @BotFather. Also used by the daily run's notices. **Secret**                                                                                                                                                                                                                                                                                                                                                                                             |
+| `TELEGRAM_OWNER_CHAT_ID`                                                      | for the bot         | –                                                             | The one chat the bot answers; `npm run telegram -- whoami` prints it                                                                                                                                                                                                                                                                                                                                                                                          |
+| `TELEGRAM_RELAY_URL`                                                          | for the relay       | –                                                             | The relay Worker's `https` address (M10). The relay needs all three of these; `telegram relay on` refuses without them                                                                                                                                                                                                                                                                                                                                        |
+| `TELEGRAM_WEBHOOK_SECRET`                                                     | for the relay       | –                                                             | 32 to 256 characters of `A-Z a-z 0-9 _ -`; also set on the Worker. **Secret**                                                                                                                                                                                                                                                                                                                                                                                 |
+| `RELAY_DRAIN_TOKEN`                                                           | for the relay       | –                                                             | At least 32 characters: what this Mac drains the relay with; also set on the Worker. **Secret**                                                                                                                                                                                                                                                                                                                                                               |
+| `MAIL_ITEMS_PER_EVENT_PER_RUN`                                                | no                  | `5`                                                           | The most new mail items one daily run adds to one event's proposal (1 to 30); the rest wait for the next run                                                                                                                                                                                                                                                                                                                                                  |
+| `MAIL_STALE_DAYS`                                                             | no                  | `10`                                                          | The daily run warns, once a day, when no mail has arrived for longer than this                                                                                                                                                                                                                                                                                                                                                                                |
+| `DECK_OUTPUT_DIR`                                                             | no                  | `private/deck/out`                                            | Where the event folders with the decks go (M12). Paths here are relative to the repository unless absolute                                                                                                                                                                                                                                                                                                                                                    |
+| `DECK_KIT`                                                                    | no                  | `private/deck/kit.pptx`                                       | The design kit                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `DECK_KIT_SHA256`                                                             | no                  | the kit measured for M12                                      | The SHA-256 the kit must have; any other file is refused                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `DECK_PYTHON`                                                                 | no                  | `private/deck/venv/bin/python`                                | A Python with `tools/deck/requirements.txt`                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `DECK_SOFFICE`                                                                | no                  | `/Applications/LibreOffice.app/Contents/MacOS/soffice`        | LibreOffice                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `TRIAGE_START_MODEL`                                                          | no                  | `ollama:gpt-oss:20b`                                          | Ladder rung triage starts on (must be in `LLM_MODEL_LADDER`)                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `INBOX_DOCUMENT_SHARE_SENDERS`                                                | no                  | Google drive/docs notification senders                        | Addresses or `@domain`, comma-separated: mail from them is `document_share`, decided in code with no model                                                                                                                                                                                                                                                                                                                                                    |
 | `INBOX_RELAY_SENDERS`                                                         | no                  | `notification@slack.com,notifications@monday.com`             | Platform senders (role `platform`) that relay a person's message: still sent to the model. Any other platform sender is decided in code, no model                                                                                                                                                                                                                                                                                                             |
@@ -285,17 +315,17 @@ One table, `src/approvals/autonomy.ts`, enforced in code at the service boundary
 approval. Adding an action without an entry fails the build; `never` cannot be bypassed by any flag,
 argument, environment variable or config value.
 
-| Action                     | Level                                                                  |
-| -------------------------- | ---------------------------------------------------------------------- |
-| `draft_internal_note`      | auto                                                                   |
-| `create_task`              | auto                                                                   |
-| `plan_review`              | approve                                                                |
-| `send_external_message`    | approve (nothing sends yet: the entry exists so M4/M5 inherit it)      |
-| `delete_anything`          | never                                                                  |
-| `draft_speaker_message`    | auto                                                                   |
-| `chase_in_existing_thread` | auto (a sent message exists; the chase limit is enforced)              |
-| `thank_you_message`        | auto                                                                   |
-| `draft_external_message`   | auto (M4b: a Gmail **draft** of a message already written; not a send) |
+| Action                     | Level                                                                        |
+| -------------------------- | ---------------------------------------------------------------------------- |
+| `draft_internal_note`      | auto                                                                         |
+| `create_task`              | auto                                                                         |
+| `plan_review`              | approve                                                                      |
+| `send_external_message`    | approve (nothing sends yet: the entry exists so M4/M5 inherit it)            |
+| `delete_anything`          | never                                                                        |
+| `draft_speaker_message`    | never: writing messages is switched off (it was auto)                        |
+| `chase_in_existing_thread` | never: the same switch                                                       |
+| `thank_you_message`        | never: the same switch                                                       |
+| `draft_external_message`   | never: **no implementation** (M4b is off; it was auto). Asking for it throws |
 
 ### Checkpoints: operational data, and retention
 
@@ -423,6 +453,20 @@ a matrix dimension (`EVAL_EMBEDDERS`), one value today.
 
 ## Speakers agent (M3b)
 
+**Writing messages is off, since 30 December 2026.** `speakers run` calls no model and stores no text. It still works out
+who is due what, prints it as **DUE, WRITE THESE YOURSELF**, supersedes drafts that no longer apply, and raises the tasks:
+reach out, find contact details, call after too many chases. You write and send the message, then record it, so the next
+chase is counted from it:
+
+```bash
+npm run speakers -- sent --speaker <id> --event <id> --kind chase_abstract --on 2026-11-16
+```
+
+A due message is printed by `run` and `list`; it does not become a task. Messages written before the switch stay in the
+database (`show`, `sent <messageId>`, `approvals`). `--redraft` is refused. The switch is `draft_speaker_message` in
+`src/approvals/autonomy.ts` (with the two rows under it); the writing code is kept and still tested. Everything below about
+drafts, rounds, facts, greetings and approval describes that code, and applies when it is on.
+
 **The agent never writes the first message to a speaker. You do, by hand, usually on LinkedIn.** Its job starts once a
 conversation exists: it replies, chases and thanks. An `idea` speaker at T-6w becomes a task for you ("Reach out to
 <name> about <event>", carrying a suggestion: who, why now, where to reach them), never a draft; you then record what
@@ -480,7 +524,7 @@ finishes the status step it missed. Marking an invitation sent moves
 the speaker `idea → invited`; marking a thank-you sent moves `slides_received → thanked`.
 
 ```bash
-npm run speakers -- run --event <id>          # the only command that calls a model
+npm run speakers -- run --event <id>          # who is due a message, and the tasks (no model while writing is off)
 npm run speakers -- list --event <id>         # speaker, status, last sent, next action, then the messages
 npm run speakers -- list --event <id> --all   # ... including superseded and rejected drafts
 npm run speakers -- show <messageId>          # one draft, readable, to copy out
@@ -622,16 +666,16 @@ those entries are skipped and listed.
 ## Inbox (M4a)
 
 Reads the mail you have chosen to show it, triages each message into a validated summary, links it to a
-speaker, organisation and event, and **pauses chasing for a speaker who has written back**. **Nothing in this
-milestone, or the next, sends anything:** M4b creates Gmail _drafts_ for you to send yourself (see "Gmail drafts").
-The transport is **IMAP with an app password** by default, or the Gmail API (see "Two mail transports"); what follows describes IMAP, and the same rules hold on both. The inbox has no way to write to the mailbox: label folders are
-opened read-only (`EXAMINE`), and a test fails on any `APPEND`, `STORE`, `EXPUNGE`, copy, move or flag change anywhere
-in the source, with one exception: the drafts write client's single `APPEND` to `[Gmail]/Drafts` (M4b).
+speaker, organisation and event, and **pauses chasing for a speaker who has written back**. **Nothing here sends, drafts
+or changes anything in Gmail.** The transport is the **Gmail API with the `gmail.readonly` scope**, or IMAP (see
+"Two mail transports"). The same rules hold on both; the details of folders and UIDs below are IMAP's. The API client can
+only issue GET, IMAP folders are opened read-only (`EXAMINE`), and a test fails on any `APPEND`, `STORE`, `EXPUNGE`, copy,
+move, delete or flag change anywhere in `src/` or `scripts/`, with no exceptions.
 
 ### The mailbox is your personal one: what the system may read
 
-The login reaches the whole mailbox (an app password cannot be narrowed by label), so the narrowing is this code's job
-and it is the most important thing here. In Gmail's IMAP **every label is a folder**, and the folder is the scope.
+The login reaches the whole mailbox (neither `gmail.readonly` nor an app password can be narrowed by label), so the
+narrowing is this code's job and it is the most important thing here. In Gmail's IMAP **every label is a folder**, and the folder is the scope.
 **`INBOX` and `[Gmail]/All Mail` (and every other `[Gmail]/...` folder) are never opened**: a label configured as one of
 them fails the boot, and the client refuses to open them regardless. Two labels, two levels of trust (both **required**,
 no default, and they must differ; an unset or equal pair fails the inbox's boot):
@@ -667,12 +711,15 @@ no default, and they must differ; an unset or equal pair fails the inbox's boot)
 
 ### Setting it up
 
-1. In Gmail, create the two labels and the filters that apply them. Make sure IMAP is on (Settings > Forwarding and POP/IMAP).
-2. Create an **app password** (Google Account > Security > 2-Step Verification > App passwords; 2-step verification must be
-   on). Put it in `.env` as `IMAP_APP_PASSWORD`, with `IMAP_USER` (your address), `GMAIL_LABEL` and `GMAIL_CANDIDATE_LABEL`.
-   An app password is a secret: it is never logged and never appears in an error. Revoke it from the same page.
-   _Why this is the default:_ it needs no Google Cloud project and no OAuth client.
-3. First run, read-only: `npm run inbox -- poll --dry-run` prints what it would store and triage (envelopes only: no body
+1. In Gmail, create the two labels and the filters that apply them. Put their names in `.env` as `GMAIL_LABEL` and
+   `GMAIL_CANDIDATE_LABEL`, and your own address as `IMAP_USER` (it is who you are, on either transport).
+2. In the Google Cloud console: make a project, enable the **Gmail API**, set up the consent screen, and **publish the app**
+   (Audience page, "In production"): while it is in "Testing", the refresh token expires after 7 days.
+   Create an OAuth client of type **Desktop app** and put its id and secret in `.env` as `GMAIL_API_CLIENT_ID` and `GMAIL_API_CLIENT_SECRET`.
+3. `npm run gmail-auth` prints a Google address. Sign in there; it writes `GMAIL_API_REFRESH_TOKEN` to `.env`. It asks for
+   `gmail.readonly` and nothing else, and writes nothing if Google grants anything else. The token stops working when you
+   change your Google password, or after 6 months unused: run it again.
+4. First run, read-only: `npm run inbox -- poll --dry-run` prints what it would store and triage (envelopes only: no body
    fetched, no model called, nothing written). Then `npm run inbox -- poll`.
 
 ```bash
@@ -691,25 +738,21 @@ npm run inbox -- reconcile-tasks [--write]        # inbox tasks against the STOR
 
 ### Two mail transports (M11)
 
-`MAIL_TRANSPORT=imap` (the default) or `gmail_api` in `.env`. Changing it takes effect at the next run; nothing in the
+`MAIL_TRANSPORT=gmail_api` (the default) or `imap` in `.env`. Changing it takes effect at the next run; nothing in the
 database moves, and changing it back is the same. Everything after the fetch is the same code and is not told which one
 delivered a message. How it works, what the first run after a switch reads and what it costs, and the seven fields the
 transports give differently: [specs/M11-mail-transports.md](specs/M11-mail-transports.md).
 
-To use the Gmail API:
+To use IMAP instead (no Google Cloud project needed):
 
-1. In the Google Cloud console: make a project, enable the **Gmail API**, set up the consent screen, and create an
-   OAuth client of type **Desktop app**.
-2. Put its id and secret in `.env` as `GMAIL_API_CLIENT_ID` and `GMAIL_API_CLIENT_SECRET`.
-3. `npm run gmail-auth` prints a Google address. Sign in there; it writes `GMAIL_API_REFRESH_TOKEN` to `.env`.
-4. `npm run inbox -- compare-transports` fetches the same real messages both ways, and fails on
-   any difference the spec does not explain.
-   Do this before the first switch. `MAIL_TRANSPORT` can stay `imap` for it.
-5. Just before switching, run one poll on the old transport. Then change `MAIL_TRANSPORT`.
+1. Turn IMAP on in Gmail (Settings > Forwarding and POP/IMAP).
+2. Create an **app password** (Google Account > Security > 2-Step Verification > App passwords; 2-step verification must be
+   on). Add it to `.env` as `IMAP_APP_PASSWORD`, beside `IMAP_USER`. Unlike the API token, an app password is not
+   read-only: what keeps it to reading is this code. Revoke it from the same page.
+3. Just before switching, run one poll on the old transport. Then set `MAIL_TRANSPORT=imap`.
 
-Publish the Google app (Audience page, "In production") before step 3: while it is in "Testing", the refresh token expires
-after 7 days. The token also stops working when you change your Google password, or after 6 months unused. Gmail drafts use IMAP either way, so keep the app
-password.
+With both sets of credentials in `.env`, `npm run inbox -- compare-transports` fetches the same real messages both ways,
+and fails on any difference the spec does not explain.
 
 ### Triage, linking, and what a reply changes
 
@@ -787,7 +830,7 @@ What a reply does change is **one fact, `lastInboundAt`** (per speaker and event
 not, **pauses everything for that speaker** in the Speakers agent: no chase, no reach-out task, no chase-limit task, and
 unsent chases are superseded, until you act (send something, or change their status). A reply the machine did not
 understand is still a reply. `contacts` records the sender as `replied_to_us`: a fact about correspondence, not
-permission to write to them (M4b decides that).
+permission to write to them.
 
 ### The golden set and the eval
 
@@ -822,75 +865,15 @@ is what each number must beat. Reports are named after the date and the set (`re
 `evals/triage/` (tracked); one on a real set goes in `private/evals/triage/`, decided by the set's content, not its
 name.
 
-## Gmail drafts (M4b)
+## Gmail drafts (M4b): off
 
-The Speakers agent's drafts, put into **your Gmail as drafts**, threaded where a thread exists. You open them in Gmail,
-read them and send them yourself. This replaces copying text out of `speakers -- show`, and does nothing else.
+Decided on 30 December 2026: the system writes nothing to the mailbox. `npm run drafts -- ...` refuses, whatever the
+subcommand: the Gmail token is read-only, and no credential here can write to the mailbox. The Speakers agent
+[writes no messages](#speakers-agent-m3b) either.
 
-**Nothing in this milestone can send.** The one write to the mailbox is an IMAP `APPEND` to `[Gmail]/Drafts`, made by a
-dedicated client that has no method to select, store, expunge or delete (and whose session type has none either).
-Under it, every command the IMAP library issues passes an allow-list: `SELECT`, `STORE`, `EXPUNGE`, `COPY`, `MOVE`,
-`DELETE` never reach the socket. `INBOX` and `[Gmail]/All Mail` are never opened or named. Nothing in Gmail is ever
-deleted or replaced: a superseded draft stays, `drafts status` tells you, and you delete it yourself. No model is
-called: the draft is the stored subject and body, verbatim. `send_external_message` stays `approve`, with no
-implementation.
-
-```bash
-npm run drafts -- pending                       # eligible, not yet in Gmail; then the NOT eligible ones, and why
-npm run drafts -- show <messageId>              # the exact MIME a push would append
-npm run drafts -- push [--limit n] [--write]    # a dry run (prints the MIME) unless --write
-npm run drafts -- status                        # pushed messages against Gmail Drafts: current, superseded, missing
-```
-
-**What is eligible.** All of: status `draft` or `approved` (a Gmail draft is not a send); drafted for email **and**
-the speaker's delivery is `email` today (M3b's `chooseDelivery`); the address is not on a reserved test domain
-(`.invalid`, `.test`, `.example`, `example.com`: seed data); never pushed before. A `manual:linkedin`,
-`manual:whatsapp` or `no_contact` message is never appended and is not an error: it already has a task telling you to
-send it by hand, and `pending` lists it with the reason, so a speaker with no address is visible, not silently absent.
-
-Today that is **zero messages**: your speakers reach you on LinkedIn and have no stored address, and the only
-speakers with one are the sample seed (`@speakers.invalid`). The foundation is built for when addresses arrive.
-
-**Threading.** A draft answers the latest inbound message linked to the same speaker and event that arrived before
-it was written (a thank-you answers nothing). Then: `In-Reply-To` that message's `Message-ID`, `References` its
-chain plus its `Message-ID`, `Re: <subject>` (never `Re: Re:`), to its `Reply-To` when present, else its `From`, and
-the original quoted underneath (`On <date>, <name> wrote:`, in `EVENT_TIME_ZONE`). Otherwise it is a message of our
-own: no `In-Reply-To`, no `References`, the subject as written, to the speaker's address. `From` is `IMAP_USER`
-(named `DRAFTS_FROM_NAME` if set). Gmail threads on References and the subject; `X-GM-THRID` cannot be set on append.
-
-**The recipient is checked, wherever it came from.** A `Reply-To` or `From` is written by whoever sent that inbound
-message, so it is not trusted for being there. Every recipient must be off the reserved test domains AND either one of
-the linked speaker's own addresses or on the `contacts` allow-list. One that fails gets no draft: `pending` lists it as
-not eligible, and `push --write` leaves an open task naming the message and the refused address (one per message and
-address). To allow the address, put it on the list (`npm run inbox -- set-role <address> <role>`) or on the speaker.
-
-**MIME.** UTF-8 end to end: non-ASCII headers as RFC 2047 encoded-words, the body quoted-printable, never raw
-8-bit. Portuguese and Ukrainian round-trip byte-identical (tested).
-
-**Once, and only once.** Before the `APPEND`, a push claims the message by writing its generated `Message-ID`
-(`<mug-agents.m4b.<id>@<your domain>>`) with the version it read: of two concurrent pushes exactly one claims it,
-and a unique index means no `Message-ID` is ever held by two messages. After the server confirms, the UID
-`APPENDUID` returned is stored with `appendedAt`. A confirmed message is never appended again, **even if you delete
-its draft**: `status` reports it missing instead. A claim whose `APPEND` failed or never confirmed is left alone for
-10 minutes (another push may be running), then looked up in Drafts by its `Message-ID`: found, it is recorded;
-not found, it is appended under the same `Message-ID`. The 10 minutes outlive any `APPEND`: one that has not answered
-in 2 minutes has its connection closed, so it cannot land after another push has looked. A claim that hits the
-unique index (another message already holds that `Message-ID`) is reported as that, never as a lost race.
-
-`status` opens `[Gmail]/Drafts` **read-only** (`EXAMINE`) and searches it; it fetches no message.
-
-### Manual verification (run once against your real mailbox)
-
-`pending` lists nothing eligible today. To run this, give one speaker in a test event an address you own (not a
-reserved domain), draft for them (`npm run speakers -- run --event <id>`), then:
-
-1. `npm run drafts -- pending`: what is waiting, and what is not eligible and why.
-2. `npm run drafts -- show <id>`: read the MIME (headers, encoded subject, quoted-printable body).
-3. `npm run drafts -- push --limit 1 --write`.
-4. Open Gmail Drafts: the right thread (for a reply), the right recipient, dates and times matching the event.
-5. `npm run drafts -- push --limit 1 --write` again: nothing new appears, and it says so.
-6. Delete that draft in Gmail yourself; `npm run drafts -- status` reports it **missing**, and a further push does not
-   re-append it.
+The code is kept, not deleted, in [`parked/drafts/`](parked/drafts/README.md), with its tests, which still run. It is
+outside `src/` because it holds an `APPEND`, and the test above allows none there. Nothing in `src/` or `scripts/` can
+import it (tested) and no build includes it. Its README says how it worked and what turning it on again takes.
 
 ## Tasks from mail (M4c)
 

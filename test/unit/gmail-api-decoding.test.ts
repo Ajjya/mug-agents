@@ -199,10 +199,17 @@ describe('HTTP: the token, and what an error may carry', () => {
 
 describe('configuration', () => {
   const base = { MONGODB_URI: 'mongodb://localhost', MONGODB_DB: 'x' };
-  it('imap unless told otherwise; anything else is refused', () => {
-    expect(parseEnv(base).MAIL_TRANSPORT).toBe('imap');
-    expect(parseEnv({ ...base, MAIL_TRANSPORT: 'gmail_api' }).MAIL_TRANSPORT).toBe('gmail_api');
+  it('gmail_api unless told otherwise; imap is supported; anything else is refused', () => {
+    expect(parseEnv(base).MAIL_TRANSPORT).toBe('gmail_api');
+    expect(parseEnv({ ...base, MAIL_TRANSPORT: 'imap' }).MAIL_TRANSPORT).toBe('imap');
     expect(() => parseEnv({ ...base, MAIL_TRANSPORT: 'pop3' })).toThrow(/MAIL_TRANSPORT/);
+  });
+  it('a blank line in .env is the same as no line; a required one is still reported', () => {
+    const c = parseEnv({ ...base, IMAP_APP_PASSWORD: '', IMAP_USER: ' ', MAIL_TRANSPORT: '' });
+    expect(c.IMAP_APP_PASSWORD).toBeUndefined();
+    expect(c.IMAP_USER).toBeUndefined();
+    expect(c.MAIL_TRANSPORT).toBe('gmail_api');
+    expect(() => parseEnv({ ...base, MONGODB_DB: '' })).toThrow(/MONGODB_DB/);
   });
   it('missing credentials are named, never shown', () => {
     const c = parseEnv({ ...base, GMAIL_API_CLIENT_ID: 'the-id' });

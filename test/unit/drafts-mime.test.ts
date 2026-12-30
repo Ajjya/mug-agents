@@ -6,7 +6,7 @@ import {
   encodeWords,
   rfc5322Date,
   type OutgoingMessage,
-} from '../../src/drafts/mime.js';
+} from '../../parked/drafts/mime.js';
 
 /**
  * Spec 7: UTF-8 end to end, RFC 2047 headers, quoted-printable body, never raw 8-bit. Decoding is done

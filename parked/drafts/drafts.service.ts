@@ -1,12 +1,15 @@
-import { requireAutonomy } from '../approvals/autonomy.js';
-import type { EntityId } from '../domain/common.js';
-import type { Message } from '../domain/message.schema.js';
-import type { Speaker } from '../domain/speaker.schema.js';
-import type { ContactsRepository, InboundMessagesRepository } from '../inbox/repositories.js';
-import { DuplicateKeyError, VersionConflictError } from '../repositories/base.repository.js';
-import type { MessagesRepository } from '../repositories/messages.repository.js';
-import type { SpeakersRepository } from '../repositories/speakers.repository.js';
-import type { TasksRepository } from '../repositories/tasks.repository.js';
+import { requireAutonomy } from '../../src/approvals/autonomy.js';
+import type { EntityId } from '../../src/domain/common.js';
+import type { Message } from '../../src/domain/message.schema.js';
+import type { Speaker } from '../../src/domain/speaker.schema.js';
+import type {
+  ContactsRepository,
+  InboundMessagesRepository,
+} from '../../src/inbox/repositories.js';
+import { DuplicateKeyError, VersionConflictError } from '../../src/repositories/base.repository.js';
+import type { MessagesRepository } from '../../src/repositories/messages.repository.js';
+import type { SpeakersRepository } from '../../src/repositories/speakers.repository.js';
+import type { TasksRepository } from '../../src/repositories/tasks.repository.js';
 import {
   APPEND_TIMEOUT_MS,
   type DraftLocation,

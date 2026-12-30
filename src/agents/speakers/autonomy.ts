@@ -1,4 +1,8 @@
-import { type AutonomyAction, requireAutonomy } from '../../approvals/autonomy.js';
+import {
+  type AutonomyAction,
+  AutonomyViolationError,
+  requireAutonomy,
+} from '../../approvals/autonomy.js';
 import { type DraftKind, isChaseKind } from '../../domain/message.schema.js';
 
 /**
@@ -18,6 +22,20 @@ export function messageAutonomyAction(kind: DraftKind): AutonomyAction {
 }
 
 /** True when a human must approve the draft before it counts as "send this now". */
-export function needsApproval(kind: DraftKind): boolean {
-  return requireAutonomy(messageAutonomyAction(kind)) === 'approve';
+export function needsApproval(kind: DraftKind, check: AutonomyCheck = requireAutonomy): boolean {
+  return check(messageAutonomyAction(kind)) === 'approve';
+}
+
+/** The policy as the graph asks it. The app passes `requireAutonomy`; only tests and evals pass another. */
+export type AutonomyCheck = typeof requireAutonomy;
+
+/** False while the policy says the agent writes no message text (`draft_speaker_message: never`). */
+export function writesMessages(check: AutonomyCheck = requireAutonomy): boolean {
+  try {
+    check('draft_speaker_message');
+    return true;
+  } catch (err) {
+    if (err instanceof AutonomyViolationError) return false;
+    throw err;
+  }
 }

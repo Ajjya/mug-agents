@@ -13,7 +13,6 @@ import {
   type DecisionValue,
   isSpeakerReview,
 } from '../../approvals/approval.schema.js';
-import { requireAutonomy } from '../../approvals/autonomy.js';
 import {
   type SpeakerReviewPayload,
   assertSpeakerEditAllowed,
@@ -27,7 +26,7 @@ import type { LlmCallRecord } from '../../llm/model.types.js';
 import type { StructuredCall } from '../../llm/structured.js';
 import type { ChunkView } from '../../retrieval/vector-store.js';
 import type { ApprovalGate } from '../planner/planner.graph.js';
-import { needsApproval } from './autonomy.js';
+import { type AutonomyCheck, needsApproval, writesMessages } from './autonomy.js';
 import { type ChasePolicy, type Redraft, decideActions } from './decide.js';
 import { type RoutedDecision, channelOf, outreachSuggestion, routeDelivery } from './delivery.js';
 import { pipelineInput } from './pipeline.js';
@@ -36,6 +35,9 @@ import type { DraftRecord, LoadedPipeline, SpeakerPipelineStore } from './speake
 
 /**
  *   loadPipeline -> decideActions -> draftMessages -> persistDrafts -> requestApproval -> applyDecision
+ *
+ * Writing message text is OFF by policy (`draft_speaker_message: never`): draftMessages then calls no model, and
+ * persistDrafts stores no message and still supersedes stale drafts and raises tasks. When it is on:
  *
  * Only draftMessages calls a model. Drafts are persisted BEFORE the approval point, all as `draft`:
  * auto drafts never wait for someone else's approval, and approval is what moves a first-contact
@@ -56,6 +58,8 @@ export interface SpeakersGraphDeps {
   store: SpeakerPipelineStore;
   context: DraftContext;
   policy: ChasePolicy;
+  /** The autonomy policy: `requireAutonomy` in the app. */
+  autonomy: AutonomyCheck;
   timeZone: string;
   /** When a recorded approval decision was made: a rejection's `rejectedAt` is this, nothing else. */
   decidedAt(requestId: string): Promise<string>;
@@ -138,7 +142,8 @@ export function decide(deps: SpeakersGraphDeps, state: SpeakersState): Partial<S
         ),
       ),
       p.speakers,
-      deps.policy.maxDraftsPerRun,
+      // The cap is on drafts. With none written, everything due is shown.
+      writesMessages(deps.autonomy) ? deps.policy.maxDraftsPerRun : Number.MAX_SAFE_INTEGER,
     ),
   };
 }
@@ -151,6 +156,7 @@ export async function draftMessages(
   const p = state.pipeline;
   const d = state.decision;
   if (!p || !d) throw new Error('draftMessages ran before decideActions');
+  if (!writesMessages(deps.autonomy)) return { drafts: [], calls: [] };
   const drafts: DraftRecord[] = [];
   const calls: LlmCallRecord[] = [];
   for (const action of d.actions) {
@@ -192,7 +198,7 @@ export async function draftMessages(
       subject: filled.subject,
       body: filled.body,
       facts: filled.facts,
-      needsApproval: needsApproval(action.kind),
+      needsApproval: needsApproval(action.kind, deps.autonomy),
       // The SAME text whatever the channel: a person pastes it into LinkedIn or WhatsApp.
       channel: channelOf(action.delivery) ?? 'email',
     });
@@ -208,11 +214,12 @@ export async function persistDrafts(
   const p = state.pipeline;
   const d = state.decision;
   if (!p || !d || !state.drafts) throw new Error('persistDrafts ran before draftMessages');
-  requireAutonomy('draft_speaker_message');
+  // Asked again: a run stopped before the switch can resume here with drafts in its state.
+  const drafts = writesMessages(deps.autonomy) ? state.drafts : [];
   const created: string[] = [];
   const existing: string[] = [];
   let tasksCreated = 0;
-  for (const draft of state.drafts) {
+  for (const draft of drafts) {
     const r = await deps.store.upsertDraft(draft);
     (r.created ? created : existing).push(r.message._id);
     // A draft for a channel a person sends by hand comes with a task, so it cannot be forgotten.
@@ -224,7 +231,7 @@ export async function persistDrafts(
   const superseded: string[] = [];
   for (const s of d.supersede)
     if (await deps.store.supersede(s.messageId)) superseded.push(s.messageId);
-  requireAutonomy('create_task');
+  deps.autonomy('create_task');
   // Due, but nobody can be reached: one task to find contact details, and no draft at all.
   for (const nc of d.noContact) {
     const name = p.speakers.find((x) => x._id === nc.speakerId)?.name ?? nc.speakerId;

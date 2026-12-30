@@ -1,10 +1,15 @@
 import { ImapFlow } from 'imapflow';
-import { SessionErrors, sanitizeTransportError, type EmitsErrors } from '../inbox/gmail.errors.js';
-import type { ImapCredentials } from '../inbox/inbox.config.js';
+import {
+  SessionErrors,
+  sanitizeTransportError,
+  type EmitsErrors,
+} from '../../src/inbox/gmail.errors.js';
+import type { ImapCredentials } from '../../src/inbox/inbox.config.js';
 
 /**
- * Gmail's Drafts folder over IMAP: the ONLY write this repository makes to a mailbox, and the one folder it
- * writes to. Two clients, each with the least it needs, and neither is the inbox's client behind a flag:
+ * PARKED (M4b is off since 30 Dec 2026; see README.md here): nothing in src/ or scripts/ imports this.
+ *
+ * Gmail's Drafts folder over IMAP: the ONLY write this code makes to a mailbox, and the one folder it writes to. Two clients, each with the least it needs, and neither is the inbox's client behind a flag:
  *
  *  - {@link ImapDraftsWriter} can APPEND to `[Gmail]/Drafts` and nothing else. It has no method that
  *    selects, stores, expunges or deletes, and the session type it holds has none either, so such a call
@@ -21,7 +26,7 @@ import type { ImapCredentials } from '../inbox/inbox.config.js';
  * (UIDPLUS), and `seq` only when the destination is the selected mailbox, which here it never is.
  */
 
-/** The Gmail system folder drafts live in. Named here and nowhere else in src/ or scripts/. */
+/** The Gmail system folder drafts live in. Named here and nowhere else. */
 export const DRAFTS_FOLDER = '[Gmail]/Drafts';
 
 /**

@@ -218,17 +218,23 @@ const baseEnvSchema = z.object({
   /** Metadata-only label: nothing but headers is ever fetched. Required, distinct, no default. */
   GMAIL_CANDIDATE_LABEL: z.string().trim().min(1).optional(),
   /** M11: how mail is fetched. A restart switches it; nothing in the database moves (specs/M11-mail-transports.md). */
-  MAIL_TRANSPORT: z.enum(MAIL_TRANSPORTS).default('imap'),
-  /** The Gmail API's OAuth client and refresh token (read-only scope). Secrets, as the app password is. */
+  MAIL_TRANSPORT: z.enum(MAIL_TRANSPORTS).default('gmail_api'),
+  /** The Gmail API's OAuth client and refresh token (gmail.readonly, no other scope). Secrets. */
   GMAIL_API_CLIENT_ID: z.string().trim().min(1).optional(),
   GMAIL_API_CLIENT_SECRET: z.string().trim().min(1).optional(),
   GMAIL_API_REFRESH_TOKEN: z.string().trim().min(1).optional(),
-  /** Gmail over IMAP with an app password. The password is a secret: never logged, never in an error. */
+  /** Only for MAIL_TRANSPORT=imap (and the IMAP side of `inbox compare-transports`). */
   IMAP_HOST: z.string().trim().min(1).default('imap.gmail.com'),
   IMAP_PORT: z.coerce.number().int().min(1).max(65535).default(993),
+  /**
+   * The organiser's own address, on EITHER transport: task extraction requires it (the broadcast gate), the inbox and
+   * the mail pass use it to tell the organiser from a correspondent, and ORGANISER_EMAIL defaults to it. With
+   * MAIL_TRANSPORT=imap it is also the login.
+   */
   IMAP_USER: z.string().trim().min(1).optional(),
+  /** Asked for only when IMAP is chosen; nothing needs it by default. A secret: never logged, never in an error. */
   IMAP_APP_PASSWORD: z.string().min(1).optional(),
-  /** M4b: the display name in the From of a Gmail draft (the address is IMAP_USER). Optional. */
+  /** M4b, off: the display name in the From of a Gmail draft. Read only by parked/drafts/. */
   DRAFTS_FROM_NAME: z.string().trim().min(1).optional(),
   /**
    * M5: the organiser, as the activation form and the expense report ask for them. The same every event, so config,
@@ -360,9 +366,14 @@ export class ConfigError extends Error {
   }
 }
 
-/** Pure: validates an env-like record. Throws ConfigError listing every problem. */
+/**
+ * Pure: validates an env-like record. Throws ConfigError listing every problem. A blank value (`NAME=` in .env) is
+ * the same as no line: the default applies, and a required variable is still reported.
+ */
 export function parseEnv(env: Record<string, string | undefined>): AppConfig {
-  const result = envSchema.safeParse(env);
+  const result = envSchema.safeParse(
+    Object.fromEntries(Object.entries(env).filter(([, v]) => v?.trim() !== '')),
+  );
   if (result.success) return result.data;
   throw new ConfigError(
     result.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`),

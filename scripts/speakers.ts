@@ -13,6 +13,7 @@ import {
   SpeakerNotFoundError,
   SpeakerNotInEventError,
 } from '../src/agents/speakers/speakers.store.js';
+import { writesMessages } from '../src/agents/speakers/autonomy.js';
 import { who } from '../src/agents/speakers/format.js';
 import { IllegalTransitionError } from '../src/agents/speakers/transitions.js';
 import { DRAFT_KINDS, MESSAGE_KINDS } from '../src/domain/message.schema.js';
@@ -24,8 +25,9 @@ import { runCli } from './cli.js';
 const USAGE = `Usage: npm run speakers -- <command> [options]
 
   run --event <id> [--now <ISO>] [--redraft <kind> --speaker <id>]
-                                       run the pipeline: print planned actions and the drafts written.
-                                       --redraft asks for a NEW round of a kind whose draft you rejected
+                                       run the pipeline: print who is due a message (you write it) and
+                                       raise the tasks. Writing drafts is OFF, so no model is called,
+                                       and --redraft is refused. When on, --redraft asks for a NEW round of a kind whose draft you rejected
                                        (the rejected draft stays on record; wording is never edited)
   list --event <id> [--now <ISO>] [--all]
                                        pipeline table: speaker, status, last sent, next action, then
@@ -54,8 +56,8 @@ const USAGE = `Usage: npm run speakers -- <command> [options]
                                        with --event the topic defaults to its theme, and speakers
                                        already in its pipeline are marked
 
-Only "run" can call a model. Nothing is ever sent by this tool: you copy a draft out and send it
-yourself, then say so with "sent". Approvals go through: npm run approvals -- list`;
+No command here writes message text (switched off 30 Dec 2026) and nothing is ever sent: you write and send
+it yourself, then say so with "sent --speaker". Approvals go through: npm run approvals -- list`;
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -103,6 +105,13 @@ runCli(
           console.error('--redraft <kind> needs --speaker <id>');
           return 2;
         }
+        const writing = writesMessages();
+        if (values.redraft && !writing) {
+          console.error(
+            '--redraft: the agent writes no messages (switched off, src/approvals/autonomy.ts). Write it yourself, then record it with: speakers sent --speaker',
+          );
+          return 2;
+        }
         const r = await service.run(values.event, {
           now,
           ...(values.redraft && values.speaker
@@ -126,7 +135,9 @@ runCli(
           ...(d?.blocked ?? []).map((b) => b.speakerId),
         ]);
         const w = (id: string): string => who(names.get(id) ?? id, id);
-        console.log(`PLANNED (${String(d?.actions.length ?? 0)})`);
+        console.log(
+          `${writing ? 'PLANNED' : 'DUE, WRITE THESE YOURSELF'} (${String(d?.actions.length ?? 0)})`,
+        );
         for (const a of d?.actions ?? []) {
           console.log(
             `  ${w(a.speakerId)}  ${a.kind} #${String(a.round)}  [${a.delivery.replace(':', ' on ')}${a.delivery === 'email' ? '' : ', by hand'}]  ${a.reason}`,
@@ -152,7 +163,11 @@ runCli(
           for (const b of d.blocked) console.log(`  ${w(b.speakerId)}  ${b.kind}  ${b.reason}`);
         }
         for (const note of d?.notes ?? []) console.log(`\nNote: ${note}`);
-        console.log(`\nDRAFTS WRITTEN (${String(r.created.length)})`);
+        if (writing) console.log(`\nDRAFTS WRITTEN (${String(r.created.length)})`);
+        else if (d && d.actions.length > 0)
+          console.log(
+            `\nOnce sent: npm run speakers -- sent --speaker <id> --event ${values.event} --kind <kind> --on <date>`,
+          );
         for (const m of r.created) {
           console.log(
             `  ${m._id}  ${m.kind} #${String(m.round)}  ${m.needsApproval ? 'needs approval' : 'draft'}  "${m.subject}"`,

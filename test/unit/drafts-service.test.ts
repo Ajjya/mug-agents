@@ -1,5 +1,5 @@
 import libmime from 'libmime';
-import { beforeEach, describe, expect, expectTypeOf, it } from 'vitest';
+import { beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import {
   APPEND_TIMEOUT_MS,
   DRAFTS_FOLDER,
@@ -7,15 +7,19 @@ import {
   ImapDraftsWriter,
   type AppendSession,
   type DraftsWriter,
-} from '../../src/drafts/drafts-imap.js';
+} from '../../parked/drafts/drafts-imap.js';
 import {
   DraftsService,
   RecipientRefusedError,
   STALE_CLAIM_MS,
   generatedMessageId,
   refusedRecipientKey,
-} from '../../src/drafts/drafts.service.js';
-import { eligibility, isReservedAddress, recipientRefusal } from '../../src/drafts/eligibility.js';
+} from '../../parked/drafts/drafts.service.js';
+import {
+  eligibility,
+  isReservedAddress,
+  recipientRefusal,
+} from '../../parked/drafts/eligibility.js';
 import type { Message, MessageInput } from '../../src/domain/message.schema.js';
 import { messageIdempotencyKey } from '../../src/domain/message.schema.js';
 import { DRAFTS_LIST, FakeAppendSession, FakeExamineSession } from '../support/drafts-fakes.js';
@@ -29,6 +33,9 @@ import {
   InMemorySpeakersRepository,
   InMemoryTasksRepository,
 } from '../support/in-memory.repositories.js';
+
+/** M4b is off: the policy says `never`, asserted in autonomy.test.ts. Here the parked code runs as if it were on. */
+vi.mock('../../src/approvals/autonomy.js', () => ({ requireAutonomy: () => 'auto' }));
 
 /**
  * Spec 10. Nothing here talks to Gmail: the IMAP sessions are fakes that record every call.

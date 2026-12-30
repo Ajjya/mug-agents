@@ -16,10 +16,10 @@ describe('autonomy policy table', () => {
       plan_review: 'approve',
       send_external_message: 'approve',
       delete_anything: 'never',
-      draft_speaker_message: 'auto',
-      chase_in_existing_thread: 'auto',
-      thank_you_message: 'auto',
-      draft_external_message: 'auto',
+      draft_speaker_message: 'never',
+      chase_in_existing_thread: 'never',
+      thank_you_message: 'never',
+      draft_external_message: 'never', // M4b is off: no implementation
     });
   });
 
@@ -60,6 +60,7 @@ describe('requireAutonomy', () => {
   it('throws for never', () => {
     expect(() => requireAutonomy('delete_anything')).toThrow(AutonomyViolationError);
     expect(() => requireAutonomy('delete_anything')).toThrow(/never allowed/);
+    expect(() => requireAutonomy('draft_external_message')).toThrow(AutonomyViolationError);
   });
 
   it('cannot be bypassed by an extra argument, a flag, or any environment/config value', () => {

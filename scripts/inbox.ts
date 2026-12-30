@@ -74,7 +74,7 @@ import { runCli } from './cli.js';
 const USAGE = `Usage: npm run inbox -- <command> [options]
 
 READ-ONLY. Nothing here sends, drafts or changes anything in Gmail: the label folders are only ever opened
-with EXAMINE, and INBOX and [Gmail]/All Mail are never opened. MAIL_TRANSPORT picks IMAP or the Gmail API.
+with EXAMINE, and INBOX and [Gmail]/All Mail are never opened. MAIL_TRANSPORT picks the Gmail API (default) or IMAP.
 
   poll [--since <date>] [--dry-run]
                                           read the mug-agents folder, store, triage, link.
@@ -154,8 +154,8 @@ with EXAMINE, and INBOX and [Gmail]/All Mail are never opened. MAIL_TRANSPORT pi
                                           kept); needs_human is added as false, verified, for you to review
 
 Required in .env for everything except check-golden and migrate-golden: GMAIL_LABEL and GMAIL_CANDIDATE_LABEL (distinct).
-IMAP_USER and IMAP_APP_PASSWORD (a Gmail app password) are needed only by commands that talk to Gmail (poll),
-or GMAIL_API_CLIENT_ID, GMAIL_API_CLIENT_SECRET and GMAIL_API_REFRESH_TOKEN with MAIL_TRANSPORT=gmail_api.
+Commands that talk to Gmail (poll) also need GMAIL_API_CLIENT_ID, GMAIL_API_CLIENT_SECRET and GMAIL_API_REFRESH_TOKEN,
+or, with MAIL_TRANSPORT=imap, IMAP_USER and IMAP_APP_PASSWORD. compare-transports needs both sets.
 
 import-roles, validate-rules --out and export-golden refuse a path git does not ignore (and one outside any git
 repository), and write nothing. --allow-unignored overrides that, with a warning. validate-rules --out also refuses to

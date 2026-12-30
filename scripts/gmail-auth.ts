@@ -16,7 +16,7 @@ async function main(): Promise<number> {
   const { GMAIL_API_CLIENT_ID: clientId, GMAIL_API_CLIENT_SECRET: clientSecret } = loadConfig();
   if (!clientId || !clientSecret) {
     console.error(
-      'Set GMAIL_API_CLIENT_ID and GMAIL_API_CLIENT_SECRET in .env first (README, "Two mail transports").',
+      'Set GMAIL_API_CLIENT_ID and GMAIL_API_CLIENT_SECRET in .env first (README, "Inbox").',
     );
     return 1;
   }
@@ -93,7 +93,7 @@ async function main(): Promise<number> {
         answer.data.refresh_token,
       ),
     );
-    console.log('Wrote GMAIL_API_REFRESH_TOKEN to .env. Next: npm run inbox -- compare-transports');
+    console.log('Wrote GMAIL_API_REFRESH_TOKEN to .env. Next: npm run inbox -- poll --dry-run');
     return 0;
   } finally {
     server.close();

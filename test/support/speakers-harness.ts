@@ -7,6 +7,8 @@ import type {
 import { ApprovalsService } from '../../src/approvals/approvals.service.js';
 import type { ApprovalGate, EnsureRequestInput } from '../../src/agents/planner/planner.graph.js';
 import type { ChasePolicy } from '../../src/agents/speakers/decide.js';
+import { type AutonomyAction, requireAutonomy } from '../../src/approvals/autonomy.js';
+import type { AutonomyCheck } from '../../src/agents/speakers/autonomy.js';
 import { type DraftContext, buildSpeakersGraph } from '../../src/agents/speakers/speakers.graph.js';
 import { SpeakersRuntime } from '../../src/agents/speakers/speakers.runtime.js';
 import { SpeakersService } from '../../src/agents/speakers/speakers.service.js';
@@ -159,7 +161,18 @@ export interface SpeakersHarnessOptions {
   retention?: RetentionPort;
   lock?: ThreadLock;
   policy?: ChasePolicy;
+  /** Default: writing on, whatever the policy says today, so the kept drafting code stays tested. */
+  autonomy?: AutonomyCheck;
 }
+
+const WRITING: readonly AutonomyAction[] = [
+  'draft_speaker_message',
+  'chase_in_existing_thread',
+  'thank_you_message',
+];
+/** The policy with message writing switched back on. */
+export const writingOn: AutonomyCheck = (action) =>
+  WRITING.includes(action) ? 'auto' : requireAutonomy(action);
 
 /** The real graph, runtime, store and services over injected repositories and a scripted model. */
 export function buildSpeakersHarness(
@@ -209,6 +222,7 @@ export function buildSpeakersHarness(
         store,
         context,
         policy,
+        autonomy: options.autonomy ?? writingOn,
         timeZone: 'Europe/Lisbon',
         decidedAt: async (id) => {
           const d = await repos.decisions.findByRequestId(id);

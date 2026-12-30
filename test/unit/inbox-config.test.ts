@@ -26,8 +26,11 @@ describe('the two labels: required, distinct, no default (spec 1.4)', () => {
     ).toHaveLength(1);
   });
 
-  it('a blank label is not a label', () => {
-    expect(() => env({ GMAIL_LABEL: '   ' })).toThrow(/GMAIL_LABEL/);
+  it('a blank label is not a label: the same as unset, so the inbox refuses to start', () => {
+    const c = env({ GMAIL_LABEL: '   ', GMAIL_CANDIDATE_LABEL: 'mug-maybe' });
+    expect(problems(() => resolveInboxConfig(c))).toEqual([
+      'GMAIL_LABEL: required, no default (the label that admits mail)',
+    ]);
   });
 
   it('the two being equal fails, ignoring case', () => {

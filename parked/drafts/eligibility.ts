@@ -1,7 +1,7 @@
-import { chooseDelivery } from '../agents/speakers/delivery.js';
-import type { Message } from '../domain/message.schema.js';
-import type { Speaker } from '../domain/speaker.schema.js';
-import { isReservedAddress } from '../domain/speaker-address.js';
+import { chooseDelivery } from '../../src/agents/speakers/delivery.js';
+import type { Message } from '../../src/domain/message.schema.js';
+import type { Speaker } from '../../src/domain/speaker.schema.js';
+import { isReservedAddress } from '../../src/domain/speaker-address.js';
 
 /**
  * Which `messages` documents may become Gmail drafts (spec 5), pure. ALL must hold:

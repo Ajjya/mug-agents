@@ -1,7 +1,7 @@
 import { Logger, Module } from '@nestjs/common';
-import { APP_CONFIG } from '../config/config.module.js';
-import { ConfigError, type AppConfig } from '../config/env.schema.js';
-import { requireImapCredentials } from '../inbox/inbox.config.js';
+import { APP_CONFIG } from '../../src/config/config.module.js';
+import { ConfigError, type AppConfig } from '../../src/config/env.schema.js';
+import { requireImapCredentials } from '../../src/inbox/inbox.config.js';
 import {
   CONTACTS_REPOSITORY,
   INBOUND_MESSAGES_REPOSITORY,
@@ -9,18 +9,18 @@ import {
   MongoInboundMessagesRepository,
   type ContactsRepository,
   type InboundMessagesRepository,
-} from '../inbox/repositories.js';
-import { MongoModule } from '../mongo/mongo.module.js';
+} from '../../src/inbox/repositories.js';
+import { MongoModule } from '../../src/mongo/mongo.module.js';
 import {
   MESSAGES_REPOSITORY,
   type MessagesRepository,
-} from '../repositories/messages.repository.js';
-import { RepositoriesModule } from '../repositories/repositories.module.js';
-import { TASKS_REPOSITORY, type TasksRepository } from '../repositories/tasks.repository.js';
+} from '../../src/repositories/messages.repository.js';
+import { RepositoriesModule } from '../../src/repositories/repositories.module.js';
+import { TASKS_REPOSITORY, type TasksRepository } from '../../src/repositories/tasks.repository.js';
 import {
   SPEAKERS_REPOSITORY,
   type SpeakersRepository,
-} from '../repositories/speakers.repository.js';
+} from '../../src/repositories/speakers.repository.js';
 import { ImapDraftsReader, ImapDraftsWriter } from './drafts-imap.js';
 import { DraftsService } from './drafts.service.js';
 

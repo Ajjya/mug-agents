@@ -41,6 +41,7 @@ import { RetrievalService } from '../../retrieval/retrieval.service.js';
 import type { ApprovalGate } from '../planner/planner.graph.js';
 import type { ChasePolicy } from './decide.js';
 import { RetrievalDraftContext } from './retrieval-context.js';
+import { requireAutonomy } from '../../approvals/autonomy.js';
 import { buildSpeakersGraph } from './speakers.graph.js';
 import { SpeakersRuntime } from './speakers.runtime.js';
 import { SpeakersService } from './speakers.service.js';
@@ -132,6 +133,7 @@ const policyOf = (c: AppConfig): ChasePolicy => ({
               store,
               context: new RetrievalDraftContext(retrieval),
               policy: policyOf(c),
+              autonomy: requireAutonomy,
               timeZone: c.EVENT_TIME_ZONE,
               decidedAt: decidedAtFrom(decisions),
             },

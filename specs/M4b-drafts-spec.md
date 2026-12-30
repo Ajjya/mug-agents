@@ -1,5 +1,7 @@
 # M4b — Gmail drafts (spec for Claude Code)
 
+**Status: off since 30 December 2026.** The mailbox is read-only; the code is kept in `parked/drafts/`.
+
 Project: **mug-agents**. Milestone: **M4b**.
 Depends on M0–M4a merged, including the triage work of 1–5 December.
 

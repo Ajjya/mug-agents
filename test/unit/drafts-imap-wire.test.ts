@@ -1,8 +1,9 @@
+import { readFileSync } from 'node:fs';
 import { inspect } from 'node:util';
 import { Writable } from 'node:stream';
 import { ImapFlow } from 'imapflow';
 import { pino } from 'pino';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseEnv } from '../../src/config/env.schema.js';
 import {
   DRAFTS_FOLDER,
@@ -12,8 +13,8 @@ import {
   WRITER_VERBS,
   restrictCommands,
   type AppendSession,
-} from '../../src/drafts/drafts-imap.js';
-import { DraftsService } from '../../src/drafts/drafts.service.js';
+} from '../../parked/drafts/drafts-imap.js';
+import { DraftsService } from '../../parked/drafts/drafts.service.js';
 import { messageIdempotencyKey } from '../../src/domain/message.schema.js';
 import { AppLogger } from '../../src/logging/logger.module.js';
 import { startFakeImapServer, type FakeImapServer } from '../support/fake-imap-server.js';
@@ -26,6 +27,9 @@ import {
   InMemorySpeakersRepository,
   InMemoryTasksRepository,
 } from '../support/in-memory.repositories.js';
+
+/** M4b is off: the policy says `never`, asserted in autonomy.test.ts. Here the parked code runs as if it were on. */
+vi.mock('../../src/approvals/autonomy.js', () => ({ requireAutonomy: () => 'auto' }));
 
 /**
  * The REAL imapflow (2.12.1) against a fake IMAP server on localhost: what actually goes over the wire.
@@ -296,5 +300,22 @@ describe("imapflow's 'error' event after connect() (review finding)", () => {
     const stored = await messages.findById(m._id);
     expect(stored?.rfcMessageIdGenerated).toBeDefined();
     expect(stored?.appendedAt).toBeUndefined();
+  });
+});
+
+describe('the parked client, by its source', () => {
+  it('has one append call, to DRAFTS_FOLDER, which is the Drafts folder', () => {
+    const code = readFileSync('parked/drafts/drafts-imap.ts', 'utf8').replace(
+      /\/\*[\s\S]*?\*\//g,
+      '',
+    );
+    expect([...code.matchAll(/\.append\s*\(([^,)]*)/g)].map((m) => m[1]?.trim())).toEqual([
+      'DRAFTS_FOLDER',
+    ]);
+    expect(code).toMatch(/export const DRAFTS_FOLDER = '\[Gmail\]\/Drafts';/);
+    expect(code.match(/DRAFTS_FOLDER\s*=/g)).toHaveLength(1);
+    expect(code).not.toMatch(
+      /\bmessage(?:Delete|Copy|Move|Flags\w+)\s*\(|\bmailbox(?:Create|Delete|Rename)\s*\(/,
+    );
   });
 });
