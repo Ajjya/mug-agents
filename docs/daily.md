@@ -46,22 +46,28 @@ The report opens with it, and the digest ends with it (`src/events/work-list.ts`
 ```
 23 February, in 7 weeks
 Can be done now
-  • activation form: submitted 8 weeks ahead; the event is in 7 weeks
-  • Luma page (new)
-  • announcement: its registration link comes from the Luma page
+  • activation form: by hand, from npm run event -- show; submitted 8 weeks ahead; the event is in 7 weeks
+  • Luma page: in a chat (new)
+  • announcement: in a chat; its registration link comes from the Luma page
 Waiting on you
   • a photo: 1 output behind this
 Waiting on the event
   • closing form, expense report
+Ready, and nothing produces it yet
+  • MC script
 
 4 November
 Waiting on you
   • the outcome: 1 output behind this
 ```
 
-- **Can be done now**: what is ready, and what is written and not out. Not the deck: the run builds it.
+- **Can be done now**: what is ready, with how it is made (in a chat, by hand, with a command), and what is written and not
+  out. Not the deck: the run builds it.
 - **Waiting on you**: one line per missing thing, with how many outputs are behind it. `event -- missing` has the detail.
 - **Waiting on the event**: the closing form and the expense report, until the day.
+- **Ready, and nothing produces it yet**: its facts are all there, and no command or chat makes it. It is said, and never
+  offered as something to do; while it is blocked, nothing is asked of you for its sake (`event -- missing` still says
+  what it lacks). How each output is made is one table, `MADE`: a new output has to be in it.
 - **It is complete, and `(new)` marks what was not on it on the last earlier day** a run was made, so a second run by hand
   keeps the marks. The very first list has none. They are kept in `private/daily/state.json`, as ids.
 - **It never judges.** A line that has been there a week looks like any other. Events that are over stay, at the bottom,

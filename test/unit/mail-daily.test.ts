@@ -179,6 +179,7 @@ describe('M9 daily loop', () => {
             now,
             you: [],
             event: [],
+            unmade: [],
           },
         ]),
       lists: { list: () => list, setList: (l) => (list = l) },

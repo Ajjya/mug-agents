@@ -89,15 +89,28 @@ describe('one event', () => {
       [
         '23 February, in 7 weeks',
         'Can be done now',
-        '  • activation form: submitted 8 weeks ahead; the event is in 7 weeks',
-        '  • Luma page',
-        '  • announcement: its registration link comes from the Luma page',
+        '  • activation form: by hand, from npm run event -- show; submitted 8 weeks ahead; the event is in 7 weeks',
+        '  • Luma page: in a chat',
+        '  • announcement: in a chat; its registration link comes from the Luma page',
         'Waiting on you',
         '  • abstracts: 2 outputs behind this',
       ].join('\n'),
     );
     expect(t).toContain('Waiting on the event\n  • closing form, expense report');
     expect(t).not.toContain('event deck');
+  });
+
+  it('what nothing produces is not something to do, and nothing is asked for its sake', () => {
+    const none = text(ctx());
+    expect(none).not.toMatch(/MC script|• a run of show/);
+    const t = text(ctx({ runOfShow: [{ kind: 'opening' }] }));
+    expect(t).toMatch(/Ready, and nothing produces it yet\n {2}• MC script$/);
+    expect(t.split('Waiting on you')[0]).not.toContain('MC script');
+  });
+
+  it('every line of what can be done says how', () => {
+    for (const w of eventWork(ctx(), NOW)?.now ?? [])
+      expect(w.text).toMatch(/: (in a chat|by hand|with npm run|written, to publish)/);
   });
 
   it('carries no title, name, address or link, whatever is missing', () => {
@@ -134,7 +147,7 @@ describe('one event', () => {
 
   it('the published Luma page gives the announcement its link', () => {
     const page = { output: 'listing' as const, on: '2026-12-30', url: 'https://luma.example/1' };
-    expect(text(ctx({ produced: [page] }))).toContain('  • announcement\n');
+    expect(text(ctx({ produced: [page] }))).toContain('  • announcement: in a chat\n');
   });
 
   it('after the event: its date alone, and what is owed is yours', () => {

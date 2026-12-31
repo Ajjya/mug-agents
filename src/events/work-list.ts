@@ -15,7 +15,7 @@ import {
 import { registrationLink, type RecordContext } from './record-view.js';
 
 /**
- * The organiser's list, across events: what can be done now, what waits on them, what waits on the event. The morning
+ * The organiser's list, across events: what can be done now, what waits on them, what waits on the event, and what nothing makes yet. The morning
  * report prints it, and sends it with the digest. It is an inventory and it never judges:
  *  - it is complete, and a line that was not on it on the last earlier day is marked "new". Nothing else sets one line
  *    apart from another: not how long it has been there, and not that the event has passed;
@@ -24,7 +24,26 @@ import { registrationLink, type RecordContext } from './record-view.js';
  *    `short` wording of a precondition is used: `what` names speakers.
  */
 
-type Section = 'now' | 'you' | 'event';
+type Section = 'now' | 'you' | 'event' | 'unmade';
+
+/** Who or what makes an output once it is ready. */
+export type Way = 'chat' | 'hand' | 'command' | 'daily run' | 'nothing yet';
+
+/**
+ * The path of each output from ready to made. An output with none is never offered as something to do, and nothing is
+ * asked of the organiser for its sake: the list must not send them to look for what does not exist. A new output has
+ * to say its path here before it compiles; when a generator is written, this is the line that changes.
+ */
+export const MADE: Record<Consumer, { way: Way; how: string }> = {
+  'Activation form': { way: 'hand', how: 'by hand, from npm run event -- show' },
+  'Listing (Luma)': { way: 'chat', how: 'in a chat' },
+  'Announcement post': { way: 'chat', how: 'in a chat' },
+  'Speaker posts': { way: 'chat', how: 'in a chat' },
+  'Event deck': { way: 'daily run', how: 'the daily run builds it' },
+  'Run of show / MC script': { way: 'nothing yet', how: 'nothing produces it yet' },
+  'Closing form': { way: 'hand', how: 'by hand, from npm run event -- show' },
+  'Expense report': { way: 'command', how: 'with npm run event -- expense' },
+};
 
 export interface WorkLine {
   text: string;
@@ -44,6 +63,8 @@ export interface EventWork {
   you: WorkLine[];
   /** Waiting on the event. */
   event: WorkLine[];
+  /** Its facts are all there, and nothing makes it yet: not something to do. */
+  unmade: WorkLine[];
 }
 
 const NAME: Record<Consumer, string> = {
@@ -66,8 +87,7 @@ const each = (list: Readiness[]): Readiness[] => list.flatMap((r) => r.parts ?? 
 function doable(r: Readiness): { state: string; note?: string } | undefined {
   switch (r.state) {
     case 'ready':
-      // The daily run builds the deck: there is nothing to do for it.
-      return r.consumer === 'Event deck' ? undefined : { state: 'ready' };
+      return { state: 'ready', note: MADE[r.consumer].how };
     case 'produced': {
       const stale = r.changed.length > 0 ? '; the record has changed since' : '';
       return {
@@ -101,10 +121,12 @@ export function eventWork(
   const key = (section: Section, ...rest: string[]): string => [e._id, section, ...rest].join('|');
 
   // ---- can be done now: one line per output, the speaker posts in the same state together ----
+  const makes = (r: Readiness, way: Way): boolean => MADE[r.consumer].way === way;
   const can = new Map<string, { text: string; note?: string; keys: string[] }>();
   for (const r of list) {
     const d = doable(r);
-    if (!d) continue;
+    // The daily run builds the deck: there is nothing to do for it.
+    if (!d || (r.state === 'ready' && (makes(r, 'daily run') || makes(r, 'nothing yet')))) continue;
     const notes = [
       ...(d.note ? [d.note] : []),
       ...(r.consumer === 'Activation form' && when !== undefined
@@ -131,7 +153,7 @@ export function eventWork(
   const waits: WorkLine[] = [];
   const missing = new Map<string, { needs: Map<string, Precondition>; behind: Set<string> }>();
   for (const r of list) {
-    if (r.state !== 'blocked') continue;
+    if (r.state !== 'blocked' || makes(r, 'nothing yet')) continue;
     const untilEvent = r.blockedBy.some((p) => p.owner === 'the event day');
     if (untilEvent) waits.push({ text: NAME[r.consumer], keys: [key('event', r.consumer)] });
     for (const p of r.blockedBy) {
@@ -163,8 +185,11 @@ export function eventWork(
     })),
     you,
     event: waits,
+    unmade: list
+      .filter((r) => r.state === 'ready' && makes(r, 'nothing yet'))
+      .map((r) => ({ text: NAME[r.consumer], keys: [key('unmade', r.consumer)] })),
   };
-  return work.now.length + work.you.length + work.event.length > 0 ? work : undefined;
+  return [work.now, work.you, work.event, work.unmade].some((l) => l.length > 0) ? work : undefined;
 }
 
 /** "23 February, in 7 weeks"; an event that is over is its date, with the year when it is another. */
@@ -216,7 +241,7 @@ export function remember(
   const before = comparedWith(m, today);
   return {
     day: today,
-    keys: list.flatMap((w) => [...w.now, ...w.you, ...w.event]).flatMap((l) => l.keys),
+    keys: list.flatMap((w) => [...w.now, ...w.you, ...w.event, ...w.unmade]).flatMap((l) => l.keys),
     ...(before ? { before } : {}),
   };
 }
@@ -226,7 +251,7 @@ export function renderWork(
   before: readonly string[] | undefined,
 ): string[] {
   const was = before && new Set(before);
-  // What waits on the event asks for nothing, so it is never marked.
+  // What waits on the event, or has nothing to make it, asks for nothing: it is never marked.
   const section = (title: string, lines: readonly WorkLine[], marked: boolean): string[] =>
     lines.length === 0
       ? []
@@ -237,17 +262,14 @@ export function renderWork(
               `  • ${l.text}${marked && was && l.keys.some((k) => !was.has(k)) ? ' (new)' : ''}`,
           ),
         ];
+  const together = (lines: readonly WorkLine[]): WorkLine[] =>
+    lines.length === 0 ? [] : [{ text: lines.map((l) => l.text).join(', '), keys: [] }];
   return list.flatMap((w, i) => [
     ...(i > 0 ? [''] : []),
     w.heading,
     ...section('Can be done now', w.now, true),
     ...section('Waiting on you', w.you, true),
-    ...(w.event.length > 0
-      ? section(
-          'Waiting on the event',
-          [{ text: w.event.map((l) => l.text).join(', '), keys: [] }],
-          false,
-        )
-      : []),
+    ...section('Waiting on the event', together(w.event), false),
+    ...section('Ready, and nothing produces it yet', together(w.unmade), false),
   ]);
 }
