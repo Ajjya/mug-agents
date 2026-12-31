@@ -50,11 +50,11 @@ describe('assertGitIgnored: real data is written only where git ignores it', () 
   it('a path git does not ignore is refused, naming the path and the .gitignore line to add', () => {
     const cwd = repo();
     const err = refusal(() => {
-      assertGitIgnored('reports/real.md', { cwd });
+      assertGitIgnored('exports/real.md', { cwd });
     });
-    expect(err.path).toBe('reports/real.md');
-    expect(err.message).toContain('reports/real.md');
-    expect(err.message).toMatch(/^ {2}\/reports\/real\.md$/m);
+    expect(err.path).toBe('exports/real.md');
+    expect(err.message).toContain('exports/real.md');
+    expect(err.message).toMatch(/^ {2}\/exports\/real\.md$/m);
     expect(err.message).toMatch(/Nothing was written/);
   });
 
@@ -96,7 +96,7 @@ describe('assertGitIgnored: real data is written only where git ignores it', () 
       lines.push(l);
     };
     assertGitIgnored(join(plainTmpDir(), 'report.md'), { allowUnignored: true, warn });
-    assertGitIgnored('reports/real.md', { cwd: repo(), allowUnignored: true, warn });
+    assertGitIgnored('exports/real.md', { cwd: repo(), allowUnignored: true, warn });
     expect(lines).toHaveLength(2);
     for (const l of lines) expect(l).toMatch(/^WARNING --allow-unignored: writing anyway/);
     expect(lines.join('\n')).not.toMatch(/Nothing was written/);

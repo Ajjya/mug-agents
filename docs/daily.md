@@ -10,7 +10,7 @@ again. A value next to "no longer", "unable", "won't"… is asked first, as in a
 mail about events that have passed are not read. Spec: `specs/M9-mail-producer.md`.
 
 ```bash
-npm run mail -- report --include-past   # what it WOULD propose; stores nothing (private/reports/mail-<day>.md)
+npm run mail -- report --include-past   # what it WOULD propose; stores nothing (private/daily/mail-<day>.md)
 npm run mail -- enable                  # after reading the report
 npm run daily                           # poll, relink, the mail pass, a report in private/daily/<day>.md
 npm run daily -- install --at 07:00     # launchd on this Mac: the daily run, the bot and the page kept running

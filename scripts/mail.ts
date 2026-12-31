@@ -20,7 +20,7 @@ waits on them (the activation form, the listing, the posts, the deck, the MC scr
 
   report [--include-past] [--reread]   what the pass WOULD propose, per event, with each sentence and its sender;
                                        what it would keep, refuse or hold back, and why. Calls the model; stores,
-                                       queues and marks nothing. Saved to private/reports/mail-<day>.md as well.
+                                       queues and marks nothing. Saved to private/daily/mail-<day>.md as well.
                                        --include-past also reads events that have happened (for quality only: nothing
                                        waits on them). --reread reads messages already read.
   enable                               turn the pass on: the daily run (npm run daily) then queues proposals
@@ -82,7 +82,7 @@ runCli(
         });
         const lines = renderMailPass(r);
         for (const l of lines) console.log(l);
-        const dir = join(process.cwd(), 'private', 'reports');
+        const dir = join(process.cwd(), 'private', 'daily');
         mkdirSync(dir, { recursive: true });
         const file = join(
           dir,

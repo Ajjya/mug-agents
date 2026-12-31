@@ -273,7 +273,7 @@ exactly as today.
   contradictions, refused spans and unreadable values, each counted and each with its sentence. It also counts the
   excluded messages by reason, and the model calls and tokens used.
 - **It writes nothing to Mongo and queues nothing.** It does not mark messages read. The printout is also saved to
-  `private/reports/mail-<date>.md`, which is git-ignored.
+  `private/daily/mail-<date>.md`, which is git-ignored.
 - `npm run mail -- enable` sets `mail.enabled` in `intake_settings`. Until then the daily loop polls and relinks but
   does not run the mail pass. The first enabled run reads the messages again, at the cost below. That is cheaper than
   a second store of "read, but only for the report".
