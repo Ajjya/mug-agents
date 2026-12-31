@@ -9,6 +9,7 @@ import {
   addDocument,
   compare,
   nothing,
+  PROGRAM_WRITES,
   publishable,
   readEnv,
   readPrivate,
@@ -149,6 +150,48 @@ describe('what the check finds', () => {
     expect(fine('wednesday 4 november 2026 18 00')).toBe(true);
     expect(fine('+351 911 222 333')).toBe(false);
     expect(fine('dinner on 4 november 2026')).toBe(false);
+  });
+
+  describe("a sentence the program writes into the record is not the organiser's", () => {
+    const [written] = PROGRAM_WRITES;
+    if (!written) throw new Error('no entry');
+    const learn = (source: string, list = PROGRAM_WRITES) => {
+      const from = join(plainTmpDir('real-content-own-'), 'private');
+      mkdirSync(join(from, 'removed'), { recursive: true });
+      writeFileSync(
+        join(from, 'removed/speaker.json'),
+        JSON.stringify({
+          name: 'Odalys Penhallow',
+          source,
+          bio: 'She keeps nine lame donkeys near a disused quarry',
+        }),
+      );
+      return readPrivate(nothing(), from, undefined, list);
+    };
+    const hits = (r: ReturnType<typeof nothing>, text: string) =>
+      compare(r, [{ path: 'a.ts', bytes: Buffer.from(text) }]).found.length;
+
+    it('alone it is not learned; what stands beside it in the same file is', () => {
+      const r = learn(written.example);
+      expect(hits(r, written.example)).toBe(0);
+      expect(hits(r, 'keeps nine lame donkeys near a disused quarry')).toBeGreaterThan(0);
+    });
+
+    it('inside something a person wrote it is learned like any other words', () => {
+      const r = learn(`${written.example}, after Odalys found it in a drawer`);
+      expect(hits(r, written.example)).toBeGreaterThan(0);
+    });
+
+    it.each(PROGRAM_WRITES)(
+      'still needed: a tracked file outside this check has it: $example',
+      (e) => {
+        expect(e.why.length).toBeGreaterThan(20);
+        expect(e.is.test(e.example)).toBe(true);
+        const own = ['test/support/real-content.ts', 'test/unit/no-real-content.test.ts'];
+        const files = publishable().filter((f) => !own.includes(f.path));
+        expect(compare(learn(e.example, []), files).found.map((f) => f.where)).not.toEqual([]);
+      },
+    );
   });
 
   it('git lists the files: this one is among them', () => {

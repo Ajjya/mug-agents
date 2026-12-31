@@ -110,6 +110,11 @@ It says what it could not read (a photo with no text in it is compared only as a
 file it cannot read fails it, and so does a database it cannot reach. With no `private/` and no `.env`, as in a fresh clone,
 it is skipped under the name NOT CHECKED.
 
+**`private/` is where it learns what the real data looks like, never where it reports.** What it reports is always a tracked file.
+A sentence the program itself writes into the record is not learned from there, or the program's own source would be a leak. Those are
+`PROGRAM_WRITES`: one today, "sent by the organiser to the bot, <day>". It is left out only when it is the whole value; within anything longer
+it was written by a person, and is learned. The pattern is made by the function that writes it, and a test fails when no tracked file has it any more.
+
 **What it cannot see:** a paraphrase; a first name alone; an amount on its own (12.00 is anybody's); a name nothing here has
 stored.
 

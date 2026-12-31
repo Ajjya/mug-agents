@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, extname, join } from 'node:path';
 import { receiptText } from '../../src/events/receipt-text.js';
+import { photoSource } from '../../src/intake/note/apply.js';
 import { isPhoneShaped, URL_RE } from '../../src/inbox/residual.js';
 
 /**
@@ -108,11 +109,26 @@ const OWN_WORDS =
 /** MongoDB's design kit and its fonts: not the organiser's, and its wording is on every deck. */
 const NOT_OURS = /^(?:design|deck\/(?:kit\.pptx|fonts|venv|work|proof))/;
 
+/**
+ * Values the program itself writes into the record, whole. The record is copied into private/ (removed/), so they stand there
+ * among the organiser's data without being any of it. One is not learned when it is ALL the value: the same words inside
+ * anything longer were written by somebody, and are learned. Each is made by the function that writes it, so it cannot
+ * be about words the program no longer uses, and a test fails when no tracked file has them.
+ */
+export const PROGRAM_WRITES: readonly { why: string; is: RegExp; example: string }[] = [
+  {
+    why: 'Where a speaker photo sent to the bot is from: speakers[].photo.source, written by src/intake/note/apply.ts.',
+    is: new RegExp(`^${photoSource('DAY').replace('DAY', String.raw`\d{4}-\d\d-\d\d`)}$`),
+    example: photoSource('2026-12-31'),
+  },
+];
+
 /** private/, file by file. `read` reads a PDF or a photo (macOS); what it cannot is reported in `unread`. */
 export function readPrivate(
   real: Real,
   root = 'private',
   read: (path: string) => string = (p) => receiptText(p).text,
+  programWrites: readonly { is: RegExp }[] = PROGRAM_WRITES,
 ): Real {
   const seen = new Set<string>();
   const file = (path: string): void => {
@@ -153,9 +169,9 @@ export function readPrivate(
         for (const k of Object.keys(pairs))
           if (kind !== 'hosts') addName(real, `private/${at} (${kind})`, k);
     } else if (receipt || /\/receipts?\//.test(`/${at}`))
-      addReceipt(real, from, strings(ext, text, COPIED));
+      addReceipt(real, from, strings(ext, text, programWrites, COPIED));
     else if (OWN_WORDS.test(at) || OFFICE.test(ext)) addFacts(real, from, text);
-    else addProse(real, from, strings(ext, text));
+    else addProse(real, from, strings(ext, text, programWrites));
   };
   const walk = (dir: string): void => {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
@@ -177,12 +193,18 @@ export function readPrivate(
 const COPIED = new Set(['text', 'merchant', 'printedMerchant', 'description']);
 
 /** The values of a JSON file, one per line: its keys are the program's words. */
-function strings(ext: string, text: string, only?: ReadonlySet<string>): string {
+function strings(
+  ext: string,
+  text: string,
+  programWrites: readonly { is: RegExp }[],
+  only?: ReadonlySet<string>,
+): string {
   if (!/^\.jsonl?$/i.test(ext)) return text;
   const out: string[] = [];
   const walk = (o: unknown, key = ''): void => {
     if (typeof o === 'string') {
-      if (only === undefined || only.has(key)) out.push(o);
+      if ((only === undefined || only.has(key)) && !programWrites.some((p) => p.is.test(o)))
+        out.push(o);
     } else if (Array.isArray(o))
       o.forEach((x) => {
         walk(x, key);

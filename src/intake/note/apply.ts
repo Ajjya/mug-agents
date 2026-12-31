@@ -26,6 +26,9 @@ import { stillUnconfirmed } from './talk-speakers.js';
 import type { Speaker } from '../../domain/speaker.schema.js';
 import { coHostPath } from '../../record/provenance.js';
 
+/** Where a photo sent to the bot is from, as the record keeps it. The program's words: test/support/real-content.ts goes by this. */
+export const photoSource = (day: string): string => `sent by the organiser to the bot, ${day}`;
+
 /**
  * M6: writes the CONFIRMED fields of one note, and nothing else, through the same validated paths as the event CLI
  * (EventAdmin, the repositories). A proposal made against one version of the event is never written over a later one:
@@ -387,7 +390,7 @@ async function applyWrites(note: FieldsToApply, deps: ApplyDeps, done: string[])
         path: f.path,
         ...(f.original ? { original: f.original } : {}),
         addedAt: at,
-        source: `sent by the organiser to the bot, ${at.slice(0, 10)}`,
+        source: photoSource(at.slice(0, 10)),
       };
     } else skipped.push('photo: the speaker is not on this event (confirm the speaker too)');
   }
