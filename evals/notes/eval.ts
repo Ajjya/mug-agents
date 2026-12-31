@@ -4,12 +4,12 @@ import { buildProposal } from '../../src/intake/note/proposal.js';
 import { questionsFor } from '../../src/intake/note/questions.js';
 
 /**
- * How the organiser types things, as cases: each is read, asked about or refused, and which one is expected. A case goes
+ * How the organiser types ONE value, as cases (a whole note is whole.ts): each is read, asked about or refused, and which one is expected. A case goes
  * through the same code as a note from the bot, up to the questions it would show. The notes are written on one fixed
  * day, so nothing here goes stale.
  */
 
-const WRITTEN_ON = '2026-12-30'; // a Wednesday
+export const WRITTEN_ON = '2026-12-30'; // a Wednesday
 
 export interface NoteCase {
   field: 'event_date' | 'start_time' | 'end_time' | 'capacity' | 'talk_duration' | 'money';
@@ -32,7 +32,7 @@ const KEY = {
   talk_duration: 'talkDuration',
 } as const;
 
-const EMPTY: NoteIntake = {
+export const EMPTY: NoteIntake = {
   event_date: null,
   start_time: null,
   end_time: null,
@@ -48,6 +48,8 @@ const EMPTY: NoteIntake = {
   speaker_confirmed: null,
   talk_duration: null,
   talk_language: null,
+  talk_title: null,
+  speaker_affiliation: null,
 };
 
 /** What a perfect model hands over: the words themselves. Leaves only the code to measure. */

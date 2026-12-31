@@ -58,6 +58,8 @@ export const NULLS: NoteIntake = {
   speaker_confirmed: null,
   talk_duration: null,
   talk_language: null,
+  talk_title: null,
+  speaker_affiliation: null,
 };
 
 export class FakeApi implements TelegramApi {

@@ -27,6 +27,8 @@ const NULLS: NoteIntake = {
   speaker_confirmed: null,
   talk_duration: null,
   talk_language: null,
+  talk_title: null,
+  speaker_affiliation: null,
 };
 const org = (id: string, name: string, aliases?: string[]): Organisation => ({
   _id: id,

@@ -32,6 +32,8 @@ const NULLS: NoteIntake = {
   speaker_confirmed: null,
   talk_duration: null,
   talk_language: null,
+  talk_title: null,
+  speaker_affiliation: null,
 };
 
 function event(over: Partial<Event> = {}): Event {

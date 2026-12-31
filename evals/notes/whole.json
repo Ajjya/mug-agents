@@ -1,0 +1,364 @@
+[
+  {
+    "why": "The note that found the gap: a title in prose, wrapped, with the role and company after the name",
+    "note": "talk 1 is Running vector search in production without surprises, by\nAna Two, Staff Engineer at Cogwheel. He confirmed.",
+    "given": {
+      "speaker_name": "Ana Two",
+      "talk_title": "Running vector search in production without surprises",
+      "speaker_affiliation": "Staff Engineer at Cogwheel",
+      "speaker_confirmed": "He confirmed"
+    },
+    "reads": [
+      "talkSpeaker 1 = Ana Two",
+      "speakerConfirmed = confirmed",
+      "talkTitle = Running vector search in production without surprises",
+      "speakerAffiliation = Staff Engineer at Cogwheel"
+    ]
+  },
+  {
+    "why": "The compact form; the deck splits on \"at\", so that is how it is kept",
+    "note": "talk 2: Running vector search in production without surprises, Ana Two (Staff Engineer, Cogwheel)",
+    "given": {
+      "speaker_name": "Ana Two",
+      "talk_title": "Running vector search in production without surprises",
+      "speaker_affiliation": "Staff Engineer, Cogwheel"
+    },
+    "reads": [
+      "talkSpeaker 2 = Ana Two",
+      "talkTitle = Running vector search in production without surprises",
+      "speakerAffiliation = Staff Engineer at Cogwheel"
+    ]
+  },
+  {
+    "why": "A title in capitals was read as a person",
+    "note": "talk 1 is Vector Search In Production, by Ana Two",
+    "given": {
+      "speaker_name": "Ana Two",
+      "talk_title": "Vector Search In Production"
+    },
+    "reads": ["talkSpeaker 1 = Ana Two", "talkTitle = Vector Search In Production"]
+  },
+  {
+    "why": "The same in the compact form",
+    "note": "talk 2: Vector Search In Production, Ana Two (Staff Engineer, Cogwheel)",
+    "given": {
+      "speaker_name": "Ana Two",
+      "talk_title": "Vector Search In Production",
+      "speaker_affiliation": "Staff Engineer, Cogwheel"
+    },
+    "reads": [
+      "talkSpeaker 2 = Ana Two",
+      "talkTitle = Vector Search In Production",
+      "speakerAffiliation = Staff Engineer at Cogwheel"
+    ]
+  },
+  {
+    "why": "A quoted title needs no talk number",
+    "note": "Ana Two will give \"Vector Search In Production\"",
+    "given": {
+      "speaker_name": "Ana Two",
+      "talk_title": "Vector Search In Production"
+    },
+    "reads": ["speaker = Ana Two", "talkTitle = Vector Search In Production"]
+  },
+  {
+    "why": "A title with commas, a question mark and \"by\" in it",
+    "note": "talk 1: \"Search by meaning, not by words: why?\", by Ana Two",
+    "given": {
+      "speaker_name": "Ana Two",
+      "talk_title": "Search by meaning, not by words: why?"
+    },
+    "reads": ["talkSpeaker 1 = Ana Two", "talkTitle = Search by meaning, not by words: why?"]
+  },
+  {
+    "why": "\"Not\" in a title says nothing about the talk or the speaker",
+    "note": "talk 1 is Why Not SQL, by Ana Two",
+    "given": {
+      "speaker_name": "Ana Two",
+      "talk_title": "Why Not SQL"
+    },
+    "reads": ["talkSpeaker 1 = Ana Two", "talkTitle = Why Not SQL"]
+  },
+  {
+    "why": "\"The title is\": said outright",
+    "note": "the title of Ana Two's talk is Indexes without tears",
+    "given": {
+      "speaker_name": "Ana Two",
+      "talk_title": "Indexes without tears"
+    },
+    "reads": ["speaker = Ana Two", "talkTitle = Indexes without tears"]
+  },
+  {
+    "why": "A topic or a title: only the organiser knows",
+    "note": "Ana Two is speaking about vector search",
+    "given": {
+      "speaker_name": "Ana Two",
+      "talk_title": "vector search"
+    },
+    "reads": ["speaker = Ana Two", "talkTitle = vector search"],
+    "asks": ["talkTitle: The title | Only the topic"]
+  },
+  {
+    "why": "The same, in capitals: still not said to be the title",
+    "note": "Ana Two will talk about Vector Search In Production",
+    "given": {
+      "speaker_name": "Ana Two",
+      "talk_title": "Vector Search In Production"
+    },
+    "reads": ["speaker = Ana Two", "talkTitle = Vector Search In Production"],
+    "asks": ["talkTitle: The title | Only the topic"]
+  },
+  {
+    "why": "A company with no role",
+    "note": "Ana Two from Cogwheel will speak",
+    "given": {
+      "speaker_name": "Ana Two",
+      "speaker_affiliation": "Cogwheel"
+    },
+    "reads": ["speaker = Ana Two", "speakerAffiliation = Cogwheel"]
+  },
+  {
+    "why": "A role with no company; it was read as a second speaker",
+    "note": "talk 1, speaker Ana Two, Staff Engineer",
+    "given": {
+      "speaker_name": "Ana Two",
+      "speaker_affiliation": "Staff Engineer"
+    },
+    "reads": ["talkSpeaker 1 = Ana Two", "speakerAffiliation = Staff Engineer"]
+  },
+  {
+    "why": "Role and company after a comma; the role was read as a second speaker",
+    "note": "talk 1, speaker Ana Two, Staff Engineer at Cogwheel",
+    "given": {
+      "speaker_name": "Ana Two",
+      "speaker_affiliation": "Staff Engineer at Cogwheel"
+    },
+    "reads": ["talkSpeaker 1 = Ana Two", "speakerAffiliation = Staff Engineer at Cogwheel"]
+  },
+  {
+    "why": "The company first: which one is the role is plain",
+    "note": "talk 1, speaker Ana Two (Cogwheel, Staff Engineer)",
+    "given": {
+      "speaker_name": "Ana Two",
+      "speaker_affiliation": "Cogwheel, Staff Engineer"
+    },
+    "reads": ["talkSpeaker 1 = Ana Two", "speakerAffiliation = Staff Engineer at Cogwheel"]
+  },
+  {
+    "why": "Neither word is a role we know: asked",
+    "note": "talk 1, speaker Ana Two (Data Gardener, Cogwheel)",
+    "given": {
+      "speaker_name": "Ana Two",
+      "speaker_affiliation": "Data Gardener, Cogwheel"
+    },
+    "reads": ["talkSpeaker 1 = Ana Two", "speakerAffiliation = Data Gardener at Cogwheel"],
+    "asks": ["speakerAffiliation: Yes, Data Gardener at Cogwheel | Cogwheel at Data Gardener"]
+  },
+  {
+    "why": "One word after a comma: a company, or a second speaker",
+    "note": "talk 1, speaker Ana Two, Cogwheel",
+    "given": {
+      "speaker_name": "Ana Two",
+      "speaker_affiliation": "Cogwheel"
+    },
+    "reads": ["talkSpeaker 1 = Ana Two", "speakerAffiliation = Cogwheel"],
+    "asks": ["speakerAffiliation: Yes, their company | No, leave it out"]
+  },
+  {
+    "why": "Two speakers stay two speakers",
+    "note": "talk 1, speakers Ana Two and Bea Three",
+    "given": {
+      "speaker_name": "Ana Two"
+    },
+    "reads": ["talkSpeaker 1 = Ana Two", "talkSpeaker 1 = Bea Three"]
+  },
+  {
+    "why": "Two talks in one note: no title is guessed for either",
+    "note": "talk 1 is Vector Search, by Ana Two. Talk 2 is Fast Indexes, by Bea Three",
+    "given": {
+      "speaker_name": "Ana Two",
+      "talk_title": "Vector Search"
+    },
+    "reads": ["talkSpeaker 1 = Ana Two", "talkSpeaker 2 = Bea Three"],
+    "says": ["more than one talk", "\"Fast Indexes\" was not read"]
+  },
+  {
+    "why": "A title and nobody to put it on",
+    "note": "talk 1 is \"Vector Search In Production\"",
+    "given": {
+      "talk_title": "Vector Search In Production"
+    },
+    "reads": [],
+    "says": ["no speaker to put it on"]
+  },
+  {
+    "why": "A title for a talk that has its speaker",
+    "note": "talk 1 is \"Fast Indexes\"",
+    "given": {
+      "talk_title": "Fast Indexes"
+    },
+    "reads": ["talkTitle = Fast Indexes (replaces Vector Search In Production)"],
+    "stored": "talk"
+  },
+  {
+    "why": "A second title replaces the first, and says so",
+    "note": "the title of Ana Two's talk is now \"Fast Indexes\"",
+    "given": {
+      "speaker_name": "Ana Two",
+      "talk_title": "Fast Indexes"
+    },
+    "reads": ["talkTitle = Fast Indexes (replaces Vector Search In Production)"],
+    "says": ["Ana Two as a speaker"],
+    "stored": "talk"
+  },
+  {
+    "why": "Everything already stored: nothing to write",
+    "note": "talk 1 is Vector Search In Production, by Ana Two, Staff Engineer at Cogwheel. She confirmed.",
+    "given": {
+      "speaker_name": "Ana Two",
+      "talk_title": "Vector Search In Production",
+      "speaker_affiliation": "Staff Engineer at Cogwheel",
+      "speaker_confirmed": "She confirmed"
+    },
+    "reads": [],
+    "says": [
+      "talk 1 with Ana Two",
+      "Ana Two confirmed",
+      "the title \"Vector Search In Production\"",
+      "Ana Two, Staff Engineer at Cogwheel"
+    ],
+    "stored": "talk"
+  },
+  {
+    "why": "An abstract is still not taken from a note",
+    "note": "Ana Two confirmed; her abstract is about vector indexes",
+    "given": {
+      "speaker_name": "Ana Two",
+      "speaker_confirmed": "confirmed"
+    },
+    "reads": ["speaker = Ana Two", "speakerConfirmed = confirmed"],
+    "says": ["Abstracts, bios"]
+  },
+  {
+    "why": "Length and language, beside a title",
+    "note": "talk 1 is \"Fast Indexes\" by Ana Two, 30 min, in English",
+    "given": {
+      "speaker_name": "Ana Two",
+      "talk_title": "Fast Indexes",
+      "talk_duration": "30 min",
+      "talk_language": "English"
+    },
+    "reads": [
+      "talkSpeaker 1 = Ana Two",
+      "talkDuration = 30",
+      "talkLanguage = English",
+      "talkTitle = Fast Indexes"
+    ]
+  },
+  {
+    "why": "The other facts of an evening, in one note",
+    "note": "We meet on 23 Feb in Lisbon at NORVELA, Rua Inventada 5, from 18:30 until 20:30. Room for 50 people, pizza provided. The contact there is Cy Four.",
+    "given": {
+      "event_date": "23 Feb",
+      "city": "Lisbon",
+      "venue_name": "NORVELA",
+      "venue_address": "Rua Inventada 5",
+      "start_time": "18:30",
+      "end_time": "20:30",
+      "capacity": "50 people",
+      "food": "pizza provided",
+      "venue_contact_name": "Cy Four"
+    },
+    "reads": [
+      "date = 2027-02-23",
+      "startTime = 18:30",
+      "endTime = 20:30",
+      "city = Lisbon",
+      "venue = NORVELA",
+      "venueAddress = Rua Inventada 5",
+      "venueContactName = Cy Four",
+      "capacity = 50",
+      "foodProvided = true"
+    ]
+  },
+  {
+    "why": "Online, with a co-host",
+    "note": "The meetup is online, Lisbon JUG is co-hosting",
+    "given": {
+      "online": "online",
+      "co_host": "Lisbon JUG"
+    },
+    "reads": ["online = virtual", "coHost = Java User Group Lisbon"]
+  },
+  {
+    "why": "Something no longer so is not a new fact",
+    "note": "Ana Two dropped out",
+    "given": {
+      "no_longer": [
+        {
+          "field": "speaker_name",
+          "name": "Ana Two",
+          "words": "dropped out"
+        }
+      ]
+    },
+    "reads": ["speakerDeclined = Ana Two (replaces confirmed)"],
+    "stored": "talk"
+  },
+  {
+    "why": "Written as it is said: name first, the title with a label",
+    "note": "Bea Three agreed to speak! Talk title: \"Queues that drain\", she is CTO at Sprocket",
+    "given": {
+      "speaker_name": "Bea Three",
+      "speaker_confirmed": "agreed to speak",
+      "talk_title": "Queues that drain",
+      "speaker_affiliation": "CTO at Sprocket"
+    },
+    "reads": [
+      "speaker = Bea Three",
+      "speakerConfirmed = confirmed",
+      "talkTitle = Queues that drain",
+      "speakerAffiliation = CTO at Sprocket"
+    ]
+  },
+  {
+    "why": "Dashes for everything; a bare company is asked",
+    "note": "talk 2 - Sharding for the rest of us - Ana Two, Sprocket",
+    "given": {
+      "speaker_name": "Ana Two",
+      "talk_title": "Sharding for the rest of us",
+      "speaker_affiliation": "Sprocket"
+    },
+    "reads": [
+      "talkSpeaker 2 = Ana Two",
+      "talkTitle = Sharding for the rest of us",
+      "speakerAffiliation = Sprocket"
+    ],
+    "asks": ["speakerAffiliation: Yes, their company | No, leave it out"]
+  },
+  {
+    "why": "The speaker before the title",
+    "note": "talk 1: Ana Two, \"Backups you can trust\"",
+    "given": {
+      "speaker_name": "Ana Two",
+      "talk_title": "Backups you can trust"
+    },
+    "reads": ["talkSpeaker 1 = Ana Two", "talkTitle = Backups you can trust"]
+  },
+  {
+    "why": "No title at all: none is made up",
+    "note": "Ana Two, developer advocate at Sprocket, confirmed for 23 Feb",
+    "given": {
+      "speaker_name": "Ana Two",
+      "speaker_affiliation": "developer advocate at Sprocket",
+      "speaker_confirmed": "confirmed for 23 Feb",
+      "event_date": "23 Feb"
+    },
+    "reads": [
+      "date = 2027-02-23",
+      "speaker = Ana Two",
+      "speakerConfirmed = confirmed",
+      "speakerAffiliation = developer advocate at Sprocket"
+    ]
+  }
+]

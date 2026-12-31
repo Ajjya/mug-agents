@@ -14,8 +14,9 @@ it, shows each one beside the part of my sentence it came from, and writes only 
 - Only my chat id (`TELEGRAM_OWNER_CHAT_ID`), in a private chat. Everything else is ignored silently: not answered,
   not stored, not read.
 - The token is in `.env` (`TELEGRAM_BOT_TOKEN`), never logged, never in an error.
-- My notes supply **facts**, never published prose. A talk title, an abstract or a bio comes from the speaker's own
-  words through `event intake`.
+- My notes supply **facts**, never published prose. An abstract or a bio comes from the speaker's own words through
+  `event intake`. A talk's title is a fact and is taken from a note (changed 31 December 2026; until then it was refused
+  with the rest), with my button like any other.
 
 ## The verbatim rule applies to the SOURCE SPAN, not to the stored value
 
@@ -44,7 +45,7 @@ zone), however late it is read. "20+10 min" is asked: the talk alone, or with it
 the question time is not stored on its own. A capacity over 200 ("1,000", "500") is asked, as more likely a slip than a
 fact, unless the venue is stored as holding that many.
 
-Every format is a case in `evals/notes/cases.json`: `npm run eval:notes` gives the number, and `npm test` runs the same cases.
+Every format is a case in `evals/notes/cases.json`, and every kind of note one in `evals/notes/whole.json`: `npm run eval:notes` gives the number, and `npm test` runs the same cases.
 
 ## Emails and phone numbers: privacy AND the field
 

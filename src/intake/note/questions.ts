@@ -10,6 +10,7 @@ import { coHostsReplaced } from './retract.js';
  *
  *  - an organisation the note names that is not stored: create it? then, only if yes, of what kind;
  *  - a list (co-hosts, talks, a person's details) that already holds others: does this join them or replace them;
+ *  - words that may not be what they look like: a title or only a topic, a company or a second speaker;
  *  - a span that reads two ways ("6:30", "03/04"): the first reading is proposed, the other offered.
  *
  * And, first of all (16 Dec), two guards that stop harm:
@@ -107,6 +108,25 @@ export function questionsFor(fields: readonly ProposedField[], offset = 0): Ques
           { label: 'No, leave it out', value: 'no' },
         ],
       });
+    if (f.doubt)
+      qs.push({
+        kind: 'doubt',
+        field: i,
+        prompt:
+          f.doubt === 'topic'
+            ? `"${f.value}": is that the title of the talk, or only what it is about?`
+            : `"${f.value}": is that the company the speaker works for?`,
+        options:
+          f.doubt === 'topic'
+            ? [
+                { label: 'The title', value: 'yes' },
+                { label: 'Only the topic', value: 'no' },
+              ]
+            : [
+                { label: 'Yes, their company', value: 'yes' },
+                { label: 'No, leave it out', value: 'no' },
+              ],
+      });
     if (f.alternatives && f.alternatives.length > 1) {
       const [first, ...rest] = f.alternatives;
       qs.push({
@@ -175,7 +195,7 @@ export function answer(
       return { fields: [...outF, ...gone], questions: outQ };
     }
   }
-  if (q.kind === 'unlikely') {
+  if (q.kind === 'unlikely' || q.kind === 'doubt') {
     const right = value === 'yes';
     const f = fields[q.field];
     return {
@@ -187,9 +207,7 @@ export function answer(
             : { ...g, dropped: true, confirmed: false },
       ),
       questions: outQ,
-      ...(right || !f
-        ? {}
-        : { note: `"${f.span}" not taken as the capacity. Send the right number as a new note.` }),
+      ...(right || !f ? {} : { note: notTaken(f) }),
     };
   }
   if (q.kind === 'choice') {
@@ -244,6 +262,15 @@ export function answer(
     }
   });
   return { fields: outF, questions: outQ };
+}
+
+/** What a No leaves out, and how to send what was meant. */
+function notTaken(f: ProposedField): string {
+  if (f.doubt === 'topic')
+    return `"${f.value}" not taken as the title. When there is one, send: talk 1 is "<title>", by <name>.`;
+  if (f.doubt === 'company')
+    return `"${f.value}" not taken as a company. If it is a second speaker, send: talk 1, speakers <full name> and <full name>.`;
+  return `"${f.span}" not taken as the capacity. Send the right number as a new note.`;
 }
 
 /** Added: held no longer, and the value goes on as any other. No longer, Neither: dropped, with what it held. */

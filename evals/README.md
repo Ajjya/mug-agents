@@ -60,5 +60,10 @@ npm run eval:notes                      # the code, given the words: instant, no
 npm run eval:notes -- --model --report  # the app's own model reads each note first; spends credits
 ```
 
+`evals/notes/whole.json`: whole notes, each with EVERYTHING that must come of it: every field, question and remark. One too
+many fails as one missing does. `cases.json` alone cannot see a field the parser never reads: until 31 December 2026 it held
+100 cases in 6 fields, one value to a note, and was green while a talk's title could not be read. `npm test` fails when a
+field of the note schema has no whole note. Given the words, the code is measured; only `--model` shows whether they are found.
+
 A new format goes in as a case first. The cases were written along with the code, so a full score is the baseline a later
 change is held to, not an estimate of how often a new note is read right.

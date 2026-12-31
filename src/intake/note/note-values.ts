@@ -369,7 +369,11 @@ export function parseFood(span: string): Parsed<boolean> {
 }
 
 /** M9: per field, the cue words its parser itself reads (only food's does). Every other cue holds the value. */
-export const PARSER_READS: Partial<Record<string, RegExp>> = { foodProvided: FOOD_NEGATION };
+export const PARSER_READS: Partial<Record<string, RegExp>> = {
+  foodProvided: FOOD_NEGATION,
+  // A title is taken as it is: "Why Not SQL" says nothing about the talk.
+  talkTitle: /./,
+};
 
 /** An email lower-cased; a phone number with its own spacing kept, trimmed. */
 export function normaliseDetail(kind: 'email' | 'phone', span: string): string {

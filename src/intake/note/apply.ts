@@ -89,6 +89,8 @@ const ABOUT_SPEAKER: ReadonlySet<ProposedField['key']> = new Set([
   'speakerConfirmed',
   'talkDuration',
   'talkLanguage',
+  'talkTitle',
+  'speakerAffiliation',
   'speakerPhoto',
 ]);
 
@@ -129,6 +131,12 @@ function pathsOf(
         .map((t) => `${t}.durationMinutes`);
     case 'talkLanguage':
       return [talk(talkId)].filter((x): x is string => x !== undefined).map((t) => `${t}.language`);
+    case 'talkTitle':
+      return [talk(talkId)].filter((x): x is string => x !== undefined).map((t) => `${t}.title`);
+    case 'speakerAffiliation':
+      return [talk(talkId)]
+        .filter((x): x is string => x !== undefined)
+        .map((t) => `${t}.affiliation`);
     case 'talkSpeaker':
       return ['runOfShow'];
     case 'speakerPhoto':
@@ -344,9 +352,20 @@ async function applyWrites(note: FieldsToApply, deps: ApplyDeps, done: string[])
   const duration = of('talkDuration');
   const language = of('talkLanguage');
   const photoField = of('speakerPhoto');
-  const talkId = speakerId ?? duration?.refId ?? language?.refId ?? photoField?.refId;
-  if ((duration || language) && !talkId)
-    skipped.push('talk length and language: no speaker to put them on');
+  const affiliation = of('speakerAffiliation');
+  const title = of('talkTitle');
+  const talkId =
+    speakerId ??
+    duration?.refId ??
+    language?.refId ??
+    affiliation?.refId ??
+    photoField?.refId ??
+    title?.refId;
+  // A shared talk's title stays on the speaker who holds it, who may not be the one the note names.
+  const titleId = title?.refId ?? talkId;
+  const facts = [duration, language, affiliation, title].filter((f) => f !== undefined);
+  const factId = (f: ProposedField): string | undefined => (f === title ? titleId : talkId);
+  for (const f of facts) if (!factId(f)) skipped.push(`${f.display}: no speaker to put it on`);
 
   // ---- the event itself, as one write ----
   const at = deps.now().toISOString();
@@ -375,7 +394,7 @@ async function applyWrites(note: FieldsToApply, deps: ApplyDeps, done: string[])
   const source = note.fieldSourceOf;
   const byPath: Record<string, WriteSource> = {};
   for (const f of chosen)
-    for (const path of pathsOf(f, talkId, speakerId, coHostOrg?._id))
+    for (const path of pathsOf(f, f === title ? titleId : talkId, speakerId, coHostOrg?._id))
       byPath[path] ??= spanSource(f);
   for (const [f, id] of gives) byPath[talkPath(id)] ??= spanSource(f);
   // Fields that live on the organisation or the speaker only (an address, a venue contact, a confirmation) leave the
@@ -393,6 +412,8 @@ async function applyWrites(note: FieldsToApply, deps: ApplyDeps, done: string[])
     'speaker',
     'talkDuration',
     'talkLanguage',
+    'talkTitle',
+    'speakerAffiliation',
     'speakerPhoto',
     'talkSpeaker',
     'contactDetail',
@@ -481,22 +502,18 @@ async function applyWrites(note: FieldsToApply, deps: ApplyDeps, done: string[])
           }
           p.runOfShow = ros;
         }
-        const duration = of('talkDuration');
-        const language = of('talkLanguage');
-        if (duration || language) {
-          const i = talks.findIndex((t) => talkId !== undefined && t.speakerId === talkId);
-          const talk = talks[i];
-          if (i >= 0 && talk)
-            talks = talks.map((t, j) =>
-              j === i
-                ? {
-                    ...talk,
-                    ...(duration ? { durationMinutes: Number(duration.value) } : {}),
-                    ...(language ? { language: language.value } : {}),
-                  }
-                : t,
-            );
-        }
+        if (facts.length > 0)
+          talks = talks.map((t) => ({
+            ...t,
+            ...(t.speakerId === talkId
+              ? {
+                  ...(duration ? { durationMinutes: Number(duration.value) } : {}),
+                  ...(language ? { language: language.value } : {}),
+                  ...(affiliation ? { affiliation: affiliation.value } : {}),
+                }
+              : {}),
+            ...(title && t.speakerId === titleId ? { title: title.value } : {}),
+          }));
         if (photo) {
           const taken = photo;
           talks = talks.map((t) => (t.speakerId === talkId ? { ...t, photo: taken } : t));
@@ -551,11 +568,12 @@ async function applyWrites(note: FieldsToApply, deps: ApplyDeps, done: string[])
         'speakerDeclined',
         'talkDuration',
         'talkLanguage',
+        'talkTitle',
+        'speakerAffiliation',
         'speakerPhoto',
       ].includes(f.key)
     )
       if (f.key !== 'coHost' || coHostOrg) written.push(f.display);
-  if (speakerField && speakerId) written.push(`${speakerField.value} on this event's talks`);
   if (photoField && photo) written.push(photoField.display);
 
   // ---- the speaker's status for this event: confirmed, through the pipeline's own transition table ----
@@ -615,14 +633,18 @@ async function applyWrites(note: FieldsToApply, deps: ApplyDeps, done: string[])
   }
 
   const after = await deps.admin.find(event._id);
-  if ((duration || language) && talkId) {
-    if ((after.speakers ?? []).some((t) => t.speakerId === talkId)) {
-      if (duration) written.push(duration.display);
-      if (language) written.push(language.display);
-    } else
-      skipped.push(
-        'talk length and language: the speaker is not on this event (confirm the speaker too)',
-      );
+  if (speakerField && speakerId) {
+    // On the event is not on a talk: said, or the next note that gives them one looks like the same thing twice.
+    const placed = (after.runOfShow ?? []).some((r) => segmentSpeakers(r).includes(speakerId));
+    written.push(
+      `${speakerField.value} added to this event${placed ? '' : ', with no talk number yet'}`,
+    );
+  }
+  for (const f of facts) {
+    const id = factId(f);
+    if (!id) continue;
+    if ((after.speakers ?? []).some((t) => t.speakerId === id)) written.push(f.display);
+    else skipped.push(`${f.display}: the speaker is not on this event (confirm the speaker too)`);
   }
   // M12: as the record now stands, everyone on the talks this note gave, not only those it named.
   const remarks: string[] = [];

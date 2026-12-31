@@ -53,7 +53,10 @@ describe('M12: talk n is the n-th speaker segment', () => {
 });
 
 describe('M12: a note gives a talk by its number', () => {
-  const read = (n: string) => talkAssignments(n).map((a) => [a.talk, ...a.names]);
+  const read = (n: string) =>
+    talkAssignments(n)
+      .filter((a) => a.names.length > 0)
+      .map((a) => [a.talk, ...a.names]);
   it.each([
     ['talk 2, speakers Ana Ferreira and João Silva', [[2, 'Ana Ferreira', 'João Silva']]],
     [
@@ -127,6 +130,85 @@ describe('M12: "talk 2, speakers ..." to the bot', () => {
     await send(s, 10, NOTE);
     expect((await payload(s)).fields).toEqual([]);
     expect((await payload(s)).notes.join()).toContain('Already on the record: talk 2');
+  });
+
+  const PROSE =
+    'talk 1 is Running vector search without surprises, by\nAna Ferreira, Staff Engineer at Cogwheel. She confirmed.';
+  const READ = {
+    ...NULLS,
+    speaker_name: 'Ana Ferreira',
+    speaker_confirmed: 'She confirmed',
+    talk_title: 'Running vector search without surprises',
+    speaker_affiliation: 'Staff Engineer at Cogwheel',
+  };
+  const about = (s: Harness) => s.admin.find(s.feb._id).then((e) => e.speakers ?? []);
+
+  it('a talk in prose: its place, title, role and company; sent again, there is nothing to write', async () => {
+    const s = await buildIntake({ extraction: READ });
+    await write(s, await send(s, 1, PROSE));
+    expect(await talksOf(s)).toEqual([['Ana Ferreira']]);
+    expect(await about(s)).toMatchObject([
+      { title: READ.talk_title, affiliation: READ.speaker_affiliation },
+    ]);
+    const { version } = await s.admin.find(s.feb._id);
+    for (const [id, note] of [
+      [100, PROSE],
+      [110, 'talk 1, speaker Ana Ferreira'],
+    ] as const) {
+      await send(s, id, note);
+      expect((await payload(s)).fields).toEqual([]);
+      expect((await payload(s)).notes.join()).toContain('Already on the record: talk 1');
+    }
+    expect((await s.admin.find(s.feb._id)).version).toBe(version);
+  });
+
+  it('each is written with its own words as the source, and one left unticked is not written', async () => {
+    const s = await buildIntake({ extraction: READ });
+    await write(s, await send(s, 1, PROSE), [READ.speaker_affiliation]);
+    expect((await about(s))[0]?.affiliation).toBeUndefined();
+    const change = s.events.ledger.entries
+      .flatMap((x) => x.changes)
+      .find((x) => x.path.endsWith('.title') && x.path.startsWith('speakers.'));
+    expect(change?.source).toMatchObject({ kind: 'note', quote: READ.talk_title });
+  });
+
+  it('only a topic: asked, and No writes no title', async () => {
+    const s = await buildIntake({
+      extraction: { ...NULLS, speaker_name: 'Ana Ferreira', talk_title: 'vector search' },
+    });
+    const p = await send(s, 1, 'Ana Ferreira is speaking about vector search');
+    expect(await shown(s)).toContain('or only what it is about');
+    await s.tap(20, p, { t: 'answer', question: 0, option: 1 });
+    expect((await payload(s)).notes.join()).toContain('not taken as the title');
+    await write(s, p, ['vector search']);
+    expect((await about(s))[0]?.title).toBeUndefined();
+    // On the event, and on no talk: the reply says which.
+    expect(await shown(s)).toContain('added to this event, with no talk number yet');
+  });
+
+  it("a shared talk's title stays on the speaker who holds it", async () => {
+    const o = { extraction: NULLS };
+    const s = await buildIntake(o);
+    await write(s, await send(s, 1, NOTE));
+    const [ana, joao] = await about(s);
+    await seed(() =>
+      s.admin.patch(s.feb._id, () => ({
+        speakers: [ana, joao].flatMap((t, i) =>
+          t ? [{ ...t, ...(i === 0 ? { title: 'Old' } : {}) }] : [],
+        ),
+      })),
+    );
+    o.extraction = {
+      ...NULLS,
+      speaker_name: 'João Silva',
+      talk_title: 'New',
+      speaker_affiliation: 'CTO',
+    };
+    await write(s, await send(s, 20, 'the title of the talk by João Silva, CTO, is "New"'));
+    expect((await about(s)).map((t) => [t.title, t.affiliation])).toEqual([
+      ['New', undefined],
+      [undefined, 'CTO'],
+    ]);
   });
 
   it('what else it says about one of them is written to that one', async () => {

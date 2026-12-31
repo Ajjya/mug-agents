@@ -144,9 +144,9 @@ function venueIntakeSchema(text: string): z.ZodType<VenueIntake> {
 }
 
 /**
- * M6: a note the organiser wrote (Telegram) after agreeing something with a venue, a speaker or a partner. FACTS only:
- * there is no field for a talk title, an abstract, a bio or listing text, which come from the speaker's own words
- * through speaker intake. Every value is a span of the note; code derives the stored value from it.
+ * M6: a note the organiser wrote (Telegram) after agreeing something with a venue, a speaker or a partner. FACTS only,
+ * a talk's title among them (31 Dec): there is no field for an abstract, a bio or listing text, which come from the
+ * speaker's own words through speaker intake. Every value is a span of the note; code derives the stored value from it.
  */
 /** M8: what a retraction can name. Single values (a date, a capacity) are never retracted by a note. */
 export const RETRACTABLE_FIELDS = ['co_host', 'venue_name', 'speaker_name'] as const;
@@ -183,6 +183,8 @@ export const NoteIntakeSchema = z
     speaker_confirmed: field,
     talk_duration: field,
     talk_language: field,
+    talk_title: field,
+    speaker_affiliation: field,
     /** M8: what the note says is no longer so. Never in the fields above. Absent is none. */
     no_longer: z.array(NoLongerSchema).max(10).optional(),
   })
@@ -216,9 +218,11 @@ const NOTE_FIELDS = [
   'co_host: the name of a partner user group or company co-hosting the event.',
   'food: the words saying whether food or drinks are provided ("pizza and drinks on them", "no food").',
   'speaker_name: the full name of the speaker the note is about, as written.',
-  'speaker_confirmed: the words saying that speaker agreed or confirmed ("Nuno confirmed", "agreed to speak").',
+  'speaker_confirmed: the words saying that speaker agreed or confirmed ("Nuno confirmed", "agreed to speak"). That they will speak, or are speaking, does not say so.',
   'talk_duration: the length of that speaker\'s talk, as written ("30 min", "1h30", "half an hour", "20+10 min").',
   'talk_language: the language of that talk, as written.',
+  'talk_title: what that speaker\'s talk is called, or what they are speaking about, the whole phrase, without quotation marks and without the speaker\'s name ("talk 1 is <title>, by <name>", "talk 2: <title>, <name> (<role>, <company>)", "<name> is speaking about <this>"). Not the title of the event. When the note gives several, the first.',
+  'speaker_affiliation: that speaker\'s role and company, whole and as written, whichever of the two the note gives ("Staff Engineer at Acme", "Data Lead, Acme", "Acme", "CTO"). Never the venue or the co-host unless the note says the speaker works there.',
 ];
 
 function notePrompt(text: string): string {
@@ -229,7 +233,7 @@ function notePrompt(text: string): string {
     [
       'For each field, copy the words EXACTLY as written: a substring of the note, same words, same case, same punctuation. Never rewrite, complete, translate or tidy. A value you cannot copy exactly is null.',
       'A field the note does not contain is null. null is a correct answer; a guess is not.',
-      'Never copy a talk title, an abstract, a bio or listing text into any field.',
+      'Never copy an abstract, a bio or listing text into any field.',
       'Never output an email address, a phone number, [email] or [phone] in any field.',
       ...NOTE_FIELDS.map((f) => `- ${f}`),
     ].join('\n'),

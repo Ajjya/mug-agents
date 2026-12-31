@@ -24,9 +24,16 @@ put the printed `TELEGRAM_OWNER_CHAT_ID` in `.env`. Only that chat is answered; 
   as a reply and is **published** (the Luma name and the brief's heading).
 - **Facts, not prose:** date, start and end time, city, venue (an organisation), its address and contact person,
   online, capacity, a stored co-host, food provided, a speaker (added to the event, confirmed through the speakers
-  pipeline's own transitions), their talk length and language, and any email address or phone number in the note. Talk
-  titles, abstracts, bios and listing text are never taken from a note: they come from the speaker's own words
-  (`event intake`).
+  pipeline's own transitions), their talk length, language and title, their role and company, and any email address or phone number in the note.
+  Abstracts, bios and listing text are never taken from a note: they come from the speaker's own words (`event intake`).
+- **A talk in prose** (`src/intake/note/talk-facts.ts`): "talk 1 is <title>, by <name>, <role> at <company>", "talk 2:
+  <title>, <name> (<role>, <company>)", a title in quotes, "the title of <name>'s talk is ...", "<name> from <company>", a
+  role alone. Role and company are kept as "Role at Company", which the deck splits; one alone is kept as it is and stands
+  on the role's line. **Asked:** "speaking about X" (the title, or only the topic), a word after a name and a comma (a
+  company, or a second speaker), a pair where neither or both look like a role. **Not taken, and said:** a title in a note
+  about two talks, a title with no speaker to put it on. A title's words are read as nothing else: not as a person, nor as
+  "not" or "joins". Words after "talk N" that nothing read are said back. A shared talk has one title, on whichever of
+  its speakers holds it.
 - **The verbatim rule is on the span.** Each proposed field shows the part of your note it came from, and that span
   must be in the note exactly as written or the field is dropped. The stored value is derived from the span in code
   ("23 Feb" -> 2027-02-23, "50 people" -> 50); day/month numbers ("23/02") and a bare "6:30" are refused, never

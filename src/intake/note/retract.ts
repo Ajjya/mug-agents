@@ -459,6 +459,10 @@ export function notRetractable(f: ProposedField, eventId: string | undefined): s
       return clear(`speakers.${f.refId ?? '<speakerId>'}.durationMinutes`);
     case 'talkLanguage':
       return clear(`speakers.${f.refId ?? '<speakerId>'}.language`);
+    case 'talkTitle':
+      return clear(`speakers.${f.refId ?? '<speakerId>'}.title`);
+    case 'speakerAffiliation':
+      return clear(`speakers.${f.refId ?? '<speakerId>'}.affiliation`);
     case 'date':
       return `"${f.span}": the date is not removed by a note. An event with no date is rarely what is meant, and the date is how notes and mail find the event: send the new date instead.`;
     case 'speakerConfirmed':
