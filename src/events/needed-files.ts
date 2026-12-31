@@ -1,9 +1,9 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import type { AppConfig } from '../config/env.schema.js';
 import { SIGNATURE_PATH, TEMPLATE_PATH } from './expense-workbook.js';
-import { sniffImage } from './material.js';
 import type { Consumer, Precondition } from './readiness.js';
+import { signatureProblem } from './signature.js';
 
 /**
  * The files on this machine that an output cannot be made without. One that is not there blocks that output, as any
@@ -17,8 +17,8 @@ interface NeededFile {
   short: string;
   /** What to do about it. */
   put: string;
-  /** Why the file that is there will not do. */
-  wrong?: (abs: string) => string | undefined;
+  /** For a file that is not simply there or not: why it will not do, '' when it is not there, undefined when it will. */
+  problem?: (root: string) => string | undefined;
 }
 
 type Paths = Pick<AppConfig, 'DECK_KIT' | 'DECK_PYTHON' | 'DECK_SOFFICE'>;
@@ -28,9 +28,8 @@ const neededFiles = (config: Paths): NeededFile[] => [
     output: 'Expense report',
     path: SIGNATURE_PATH,
     short: 'your signature',
-    put: 'put a signature image there, a PNG',
-    wrong: (abs) =>
-      sniffImage(readFileSync(abs).subarray(0, 32)) === 'png' ? undefined : 'it is not a PNG',
+    put: 'put an image of your signature there; a photo (signature.jpg, signature.heic) will do, and is converted',
+    problem: signatureProblem,
   },
   {
     output: 'Expense report',
@@ -66,9 +65,9 @@ export interface MissingFile {
 
 /** Read from the disk at every call: a file put there counts at once, also in a process that keeps running. */
 export function missingFiles(root: string, config: Paths): MissingFile[] {
-  return neededFiles(config).flatMap(({ output, path, short, put, wrong }) => {
+  return neededFiles(config).flatMap(({ output, path, short, put, problem }) => {
     const abs = isAbsolute(path) ? path : join(root, path);
-    const why = existsSync(abs) ? wrong?.(abs) : '';
+    const why = problem ? problem(root) : existsSync(abs) ? undefined : '';
     if (why === undefined) return [];
     return [
       {

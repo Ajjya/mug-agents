@@ -6,7 +6,6 @@ import { pageOrderRefusals, reportRefusals } from './expense-guards.js';
 import {
   ExpenseTemplateError,
   FORM_LINES,
-  SIGNATURE_PATH,
   TEMPLATE_PATH,
   fillExpenseForm,
   workbookRefusals,
@@ -14,10 +13,10 @@ import {
   type FormOrganiser,
 } from './expense-workbook.js';
 import { recalculationRefusals, type Recalculate } from './expense-recalc.js';
-import { sniffImage } from './material.js';
 import { insideEventFolder } from './receipt-files.js';
 import { mergeReceipts, type MergeReceipts } from './receipt-pdf.js';
 import { ReceiptTextError } from './receipt-text.js';
+import { readSignature } from './signature.js';
 
 /**
  * The two files that close an event: the expense report filled in, and its receipts as one PDF, in the order of its
@@ -31,6 +30,8 @@ interface PreparedReport {
   /** The rows as the form has them. */
   rows: { line: ExpenseLine; pages?: PageRange }[];
   files?: { form: Buffer; receipts?: Buffer };
+  /** Set when the signature was converted: keeps the PNG, and the original beside it. Not called by a check. */
+  storeSignature?: () => string;
 }
 
 export interface ReportInput {
@@ -45,18 +46,8 @@ export interface ReportInput {
   merge?: MergeReceipts;
 }
 
-/** The signature, or why there is none to sign with: a form nobody signed is not one to send. */
-function signatureOf(root: string): { signature?: Buffer; refusals: string[] } {
-  const path = join(root, SIGNATURE_PATH);
-  if (!existsSync(path)) return { refusals: [`your signature is not at ${SIGNATURE_PATH}`] };
-  const signature = readFileSync(path);
-  return sniffImage(signature.subarray(0, 32)) === 'png'
-    ? { signature, refusals: [] }
-    : { refusals: [`your signature, ${SIGNATURE_PATH}, is not a PNG`] };
-}
-
 export function prepareReport(a: ReportInput): PreparedReport {
-  const { signature, refusals: noSignature } = signatureOf(a.root);
+  const signature = readSignature(a.root);
   const missing = [
     ...(a.organiser.name ? [] : ['full name: ORGANISER_NAME']),
     ...(a.organiser.email ? [] : ['email: ORGANISER_EMAIL']),
@@ -71,7 +62,7 @@ export function prepareReport(a: ReportInput): PreparedReport {
       ? [`${String(lines.length)} lines, and the form has ${String(FORM_LINES)}`]
       : []),
     ...(existsSync(template) ? [] : [`the blank form is not at ${TEMPLATE_PATH}`]),
-    ...noSignature,
+    ...('refusal' in signature ? [signature.refusal] : []),
     // Numbered as the record has them, which is what "expense set --at" takes.
     ...reportRefusals(a.eventId, a.lines, a.root),
   ];
@@ -80,7 +71,7 @@ export function prepareReport(a: ReportInput): PreparedReport {
     missing,
     rows: lines.map((line) => ({ line })),
   });
-  if (refusals.length > 0) return none(refusals);
+  if (refusals.length > 0 || 'refusal' in signature) return none(refusals);
 
   try {
     // Two lines may share a receipt (one split earlier): its pages are there once, and both rows name them. A line
@@ -97,7 +88,7 @@ export function prepareReport(a: ReportInput): PreparedReport {
       rows,
       organiser: a.organiser,
       signedOn: a.signedOn,
-      ...(signature ? { signature } : {}),
+      signature: signature.png,
     };
     const form = fillExpenseForm(readFileSync(template), fill);
     const wrong = [...(merged ? pageOrderRefusals(merged) : []), ...workbookRefusals(form, fill)];
@@ -108,6 +99,7 @@ export function prepareReport(a: ReportInput): PreparedReport {
       refusals: [],
       missing,
       rows,
+      ...(signature.store ? { storeSignature: signature.store } : {}),
       files: { form, ...(merged ? { receipts: merged.pdf } : {}) },
     };
   } catch (err) {

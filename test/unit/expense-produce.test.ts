@@ -334,7 +334,7 @@ describe('the report: all checks before there is a file', () => {
     expect(r.files).toBeDefined();
   });
 
-  it('with no signature, or one that is not a PNG, there is no report', () => {
+  it('with no signature, or a file that is no image, there is no report', () => {
     const without = (signature: Buffer | null) =>
       prepareReport(input([sooner], repo({ 'b.pdf': pdf('B') }, signature)));
     expect(without(null)).toMatchObject({
@@ -342,9 +342,9 @@ describe('the report: all checks before there is a file', () => {
       missing: [],
     });
     expect(without(null).files).toBeUndefined();
-    const jpeg = without(Buffer.from('not png'));
-    expect(jpeg.refusals).toEqual(['your signature, private/signature.png, is not a PNG']);
-    expect(jpeg.files).toBeUndefined();
+    const text = without(Buffer.from('not an image'));
+    expect(text.refusals).toEqual(['your signature: private/signature.png is not an image']);
+    expect(text.files).toBeUndefined();
   });
 
   it.each<[string, (root: string) => ReportInput, RegExp]>([

@@ -64,7 +64,7 @@ describe('a missing file blocks its output', () => {
       blockedBy: [{ short: 'your signature', owner: 'you' }],
     });
     expect(renderReadiness([report])).toContain(
-      'Expense report: blocked on your signature\n  The event was 8 days ago, on 2 March.\n  - private/signature.png: put a signature image there, a PNG [yours]',
+      'Expense report: blocked on your signature\n  The event was 8 days ago, on 2 March.\n  - private/signature.png: put an image of your signature there; a photo (signature.jpg, signature.heic) will do, and is converted [yours]',
     );
     const others = (l: Readiness[]) => l.filter((r) => r.consumer !== 'Expense report');
     expect(others(readiness(ctx, AFTER))).toEqual(others(before));
@@ -80,10 +80,12 @@ describe('a missing file blocks its output', () => {
     ]);
   });
 
-  it('a signature that is not a PNG is as good as none, and one put there counts at once', () => {
-    put(SIGNATURE_PATH, Buffer.from('not a png'));
-    expect(missingFiles(root, PATHS)[0]?.need.what).toContain('it is not a PNG');
-    put(SIGNATURE_PATH, PNG);
+  it('a file that is no image is as good as none, and a signature put there counts at once, also a photo', () => {
+    put(SIGNATURE_PATH, Buffer.from('not an image'));
+    expect(missingFiles(root, PATHS)[0]?.need.what).toContain(
+      'private/signature.png is not an image',
+    );
+    put('private/signature.JPG', Buffer.from([0xff, 0xd8, 0xff, 0xe0]));
     expect(missingFiles(root, PATHS)).toEqual([]);
   });
 

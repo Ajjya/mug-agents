@@ -93,8 +93,11 @@ What is yours stays on your machine and never enters the record:
 
 1. In `.env`, beside `ORGANISER_NAME` and `ORGANISER_EMAIL`: `ORGANISER_PHONE` and `ORGANISER_POSTAL_ADDRESS`, each as the
    form should print it.
-2. Your signature as a PNG at `private/signature.png`. It is drawn 236 by 98 pixels over the "Requester's Signature" line,
-   so an image of another shape is stretched to that; a transparent background looks best.
+2. Your signature at `private/signature.png`. A photo of it on paper will do, as it comes from the phone: put it in
+   `private/` as `signature.jpg` or `signature.heic`. The first report turns it upright, writes the PNG and keeps the
+   original beside it (`signature-original-...`). A later `signature.jpg` replaces it the same way. Crop it close: it is
+   drawn 236 by 98 pixels over the "Requester's Signature" line, so an image of another shape is stretched to that, and
+   the paper behind it is drawn too. A PNG with a transparent background looks best.
 
 A missing name, email, phone or address is left out of the form and named; the rest of the report is still made. **A
 missing signature blocks the report** (`event -- missing` says so, from the first day): a form nobody signed is not one to

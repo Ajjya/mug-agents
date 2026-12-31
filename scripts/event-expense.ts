@@ -305,6 +305,7 @@ export async function produceReportCommand(
     console.log('It holds: every check passes. Nothing was written (--check).');
     return 0;
   }
+  if (r.storeSignature) console.log(r.storeSignature());
   const h = await handOver(r.files);
   console.log(
     `Produced, to attach to the closing form:\n  ${[h.files?.form, h.files?.receipts].filter(Boolean).join('\n  ')}\nOnce it is attached: npm run event -- produced ${a.eventId} --what expense_report`,
