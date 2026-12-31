@@ -353,3 +353,83 @@ export function deckPlan(ctx: RecordContext): DeckPlan {
     });
   return { opening, slides };
 }
+
+/** One thing a slide prints, or a picture on it. */
+export interface PrintedFact {
+  label: string;
+  /** As it is printed. For a picture, its file: a new one has a new name. */
+  value: string;
+  picture?: true | undefined;
+}
+
+/**
+ * What the record puts on one slide. Kept with the slide when it is built, and compared with the record as it is later: a
+ * picture that shows yesterday's time must not go out. The intro and the closing print nothing of the record.
+ */
+export function printedFacts(plan: DeckPlan, key: string): PrintedFact[] {
+  const out: PrintedFact[] = [];
+  const add = (label: string, value: string | undefined, picture = false): void => {
+    if (value) out.push({ label, value, ...(picture ? { picture: true as const } : {}) });
+  };
+  const o = plan.opening;
+  const talk = plan.slides.find((s) => s.key === key)?.talk;
+  if (key !== 'opening' && !talk) return out;
+  add('date', o.day);
+  add('time', o.time);
+  if (key === 'opening') {
+    add('event title', o.title);
+    add('venue', o.venue);
+    add('venue address', o.address);
+    add("co-host's logo", o.logo, true);
+    add("venue's logo", o.venueLogo, true);
+  }
+  if (talk) {
+    add('talk title', talk.title);
+    talk.speakers.forEach((s, i) => {
+      const who = talk.speakers.length > 1 ? `speaker ${String(i + 1)}` : 'speaker';
+      add(who, s.name);
+      add(`${who}'s role`, s.role);
+      add(`${who}'s company`, s.company);
+      add(`${who}'s photo`, s.photo, true);
+    });
+    add("co-host's logo", talk.logo, true);
+  }
+  return out;
+}
+
+/** A fact that is not on the record as it was printed. */
+export interface Moved {
+  label: string;
+  was: string | null;
+  now: string | null;
+  picture: boolean;
+}
+export function movedFacts(was: readonly PrintedFact[], now: readonly PrintedFact[]): Moved[] {
+  const labels = new Set([...was, ...now].map((f) => f.label));
+  return [...labels].flatMap((label) => {
+    const [a, b] = [was, now].map((l) => l.find((f) => f.label === label));
+    return a?.value === b?.value
+      ? []
+      : [
+          {
+            label,
+            was: a?.value ?? null,
+            now: b?.value ?? null,
+            picture: a?.picture ?? b?.picture ?? false,
+          },
+        ];
+  });
+}
+
+/** What a picture that waits shows and the record no longer says, one line each. Empty: it may go out. */
+export function imageChanges(
+  ctx: RecordContext,
+  shows: { key: string; facts: PrintedFact[] } | undefined,
+): string[] {
+  if (!shows) return [];
+  return movedFacts(shows.facts, printedFacts(deckPlan(ctx), shows.key)).map((m) =>
+    m.picture
+      ? `on the image, ${m.label}: another file`
+      : `on the image, ${m.label}: ${m.was ?? 'nothing'} -> ${m.now ?? 'nothing'}`,
+  );
+}

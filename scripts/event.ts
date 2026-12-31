@@ -47,7 +47,14 @@ import { localToUtcIso, utcToLocal } from '../src/events/local-time.js';
 import { PublicationError, Publications, renderPublished } from '../src/events/publications.js';
 import { readiness, renderReadiness } from '../src/events/readiness.js';
 import { segmentSpeakers, withSpeakers } from '../src/events/talk-order.js';
-import { renderBrief, renderShow, describeSource, segmentLine } from '../src/events/record-view.js';
+import {
+  renderBrief,
+  renderShow,
+  describeSource,
+  imageSourceLine,
+  segmentLine,
+} from '../src/events/record-view.js';
+import { sourceOfImage } from '../src/deck/deck-slides.js';
 import {
   contextLine,
   extractSpeaker,
@@ -349,6 +356,7 @@ runCli(
           if (!output || !isPublishedOutput(output) || !values.file) return usage();
           if ((output === 'speaker_post') !== (values.speaker !== undefined))
             throw new UsageError('--speaker is given for a speaker_post, and only for one');
+          const from = values.image ? sourceOfImage(values.image, process.cwd()) : undefined;
           const h = await app.get(Publications, { strict: false }).handOver(
             await ctxOf(e),
             {
@@ -356,11 +364,15 @@ runCli(
               text: readFileSync(values.file, 'utf8'),
               ...(values.speaker ? { speakerId: values.speaker } : {}),
               ...(values.image ? { image: values.image } : {}),
+              ...(from ? { imageFrom: from } : {}),
             },
             'event handover',
           );
           console.log(`Produced, not published yet: ${output}\n  ${h.text ?? ''}`);
-          if (h.image) console.log(`  ${h.image}`);
+          if (h.image)
+            console.log(
+              `  ${h.image}\n  ${h.imageFrom ? imageSourceLine(await ctxOf(await admin.find(e._id)), h.imageFrom) : 'not a slide made here (npm run deck -- slides): the record does not say which deck it is from'}`,
+            );
           return 0;
         }
 

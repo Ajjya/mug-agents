@@ -88,7 +88,6 @@ export async function deckDay(
       const r = await deck.build(ctx);
       out.lines.push(
         `${head}: ${r.changed ? 'rebuilt' : 'unchanged'}, ${r.folder}`,
-        ...(r.noImages ? [`  ${r.noImages}`] : []),
         ...r.notes.map((n) => `  ${n}`),
         ...r.gone.map(
           (p) =>

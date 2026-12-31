@@ -29,6 +29,8 @@ import { RecordQueries } from './record-queries.js';
  * the organiser has just said yes in that chat: where and when, and nothing else. Every fact still goes through a
  * proposal, and neither route is to grow a field that is one (why: src/events/publications.ts).
  *
+ * One read makes files: `/slides` draws the deck's images, under private/deck/slides/ (src/deck/deck-slides.ts). Not the record.
+ *
  * No route takes a file path: a receipt is asked for by its expense line, by its place in the server's own listing,
  * or by its proposal, and the path is read from the record.
  */
@@ -102,6 +104,24 @@ class HttpError extends Error {
   ) {
     super(message);
   }
+}
+
+/** For the chat's two routes: what is wrong with a body, field by field, so that it can be put right. No value is said back. */
+function chatBody<T>(schema: z.ZodType<T>, body: unknown): T {
+  const r = schema.safeParse(body);
+  if (r.success) return r.data;
+  const wrong = r.error.issues
+    .slice(0, 5)
+    .map((i) => (i.path.length > 0 ? `${i.path.join('.')}: ${i.message}` : i.message))
+    .join('; ');
+  const extra = r.error.issues.some((i) => i.code === 'unrecognized_keys' && i.path.length === 0);
+  throw new HttpError(
+    400,
+    `Malformed request: ${wrong}. Nothing was recorded.${extra ? ' No fact of the record is changed here: the organiser sends the bot a note, and confirms it.' : ''}`.slice(
+      0,
+      1000,
+    ),
+  );
 }
 
 @Controller()
@@ -252,7 +272,7 @@ export class WebController {
   ): Promise<void> {
     await this.json(res, async () =>
       ID.test(id)
-        ? await this.publications.handOverFromChat(id, HandOverBodySchema.parse(body))
+        ? await this.publications.handOverFromChat(id, chatBody(HandOverBodySchema, body))
         : null,
     );
   }
@@ -266,7 +286,7 @@ export class WebController {
   ): Promise<void> {
     await this.json(res, async () => {
       if (!ID.test(id)) return null;
-      const { output, speakerId, url, at } = PublishBodySchema.parse(body);
+      const { output, speakerId, url, at } = chatBody(PublishBodySchema, body);
       return await this.publications.markPublished(
         { eventId: id, output, url, ...(speakerId ? { speakerId } : {}), ...(at ? { at } : {}) },
         {

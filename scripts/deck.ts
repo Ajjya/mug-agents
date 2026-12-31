@@ -2,6 +2,7 @@ import { parseArgs } from 'node:util';
 import type { Db } from 'mongodb';
 import { isEntityId } from '../src/domain/common.js';
 import { DeckError } from '../src/deck/deck-tool.js';
+import { eventSlides } from '../src/deck/deck-slides.js';
 import { DeckService, renderSlides } from '../src/deck/deck.service.js';
 import { EventAdmin, EventAdminError } from '../src/events/event-admin.js';
 import { recordContextLoader } from '../src/events/record-context.js';
@@ -22,13 +23,15 @@ const USAGE = `Usage: npm run deck -- <command>
 The event deck (M12), built from the MongoDB design kit and the record. No model, no network.
 
   build <eventId> [--out <folder>] [--overwrite]
-                      deck.pptx and slides/ in the event's own folder under the assets root (DECK_OUTPUT_DIR, or --out).
+                      deck.pptx in the event's own folder under the assets root (DECK_OUTPUT_DIR, or --out). No images.
                       Rebuilt whole every time. Stops if a file there is not as the generator left it; --overwrite
                       rebuilds over it and keeps a copy in private/deck/replaced/
+  slides <eventId>    the images of the deck as it is now, your own edits included, in private/deck/slides/. A post made
+                      from the page's address has them made by itself
   check <eventId>     what each slide is blocked on, titles measured. Writes nothing
   fonts               the kit's own fonts, extracted to private/deck/fonts/
   prove               renders known strings and compares their width with the font metrics. Images are made only while
-                      this holds; build runs it by itself when the kit, LibreOffice or the tool has changed`;
+                      this holds; slides runs it by itself when the kit, LibreOffice or the tool has changed`;
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -62,7 +65,7 @@ runCli(
       );
       return r.ok ? 0 : 1;
     }
-    if ((command !== 'build' && command !== 'check') || !target || !isEntityId(target))
+    if (!['build', 'check', 'slides'].includes(command) || !target || !isEntityId(target))
       return usage();
     const event = await new EventAdmin(
       app.get<EventsRepository>(EVENTS_REPOSITORY, { strict: false }),
@@ -80,13 +83,25 @@ runCli(
       for (const l of renderSlides(await deck.check(ctx))) console.log(l);
       return 0;
     }
+    if (command === 'slides') {
+      const s = await eventSlides(ctx, config, process.cwd());
+      if (s.problem !== null) {
+        console.error(s.problem);
+        return 1;
+      }
+      for (const i of s.images)
+        console.log(`${i.path}${i.ready ? '' : `\n  NOT ready to publish: ${i.why ?? ''}`}`);
+      if (s.deck)
+        console.log(
+          `\nFrom ${s.deck.by === 'build' ? 'the deck as it was built' : 'the deck as edited by hand'}, saved ${s.deck.modifiedAt}, SHA-256 ${s.deck.sha256}`,
+        );
+      return 0;
+    }
     const r = await deck.build(ctx, {
       ...(values.out ? { out: values.out } : {}),
       ...(values.overwrite ? { overwrite: true } : {}),
     });
     console.log(`${r.deck}${r.changed ? '' : ' (unchanged)'}`);
-    for (const i of r.images) console.log(i);
-    if (r.noImages) console.log(r.noImages);
     for (const k of r.kept) console.log(`Kept a copy of what was there: ${k}`);
     for (const n of r.notes) console.log(n);
     console.log('');

@@ -7,7 +7,7 @@ stdin, a JSON answer on stdout:
   check   what each slide of a plan would lack or not fit. Writes nothing
   build   the .pptx
   prove   render known strings and compare their width with the font metrics
-  render  one PNG per slide
+  render  one PNG per slide of any deck, one edited by hand too, and the words on each
 
 Every measurement is made with the fonts embedded in the kit, so check and build need no installed font. Only prove and
 render need the fonts installed, because LibreOffice draws with them.
@@ -17,6 +17,7 @@ import copy
 import hashlib
 import io
 import json
+import re
 import struct
 import subprocess
 import sys
@@ -776,13 +777,40 @@ def prove(kit, soffice, keep=None, fonts=PROOF_FONTS):
     return out
 
 
-def render(soffice, deck, out, names):
+def words(slide):
+    """The words on a slide, in order. They tell a slide from another after an editor has saved the deck (its ids do not:
+    LibreOffice numbers them again), and whether a time or a title is on it."""
+    lines = ("".join(e.text or "" if e.tag == f"{NS_A}t" else " " for e in p.iter(f"{NS_A}t", f"{NS_A}br"))
+             for p in slide._element.iter(f"{NS_A}p"))
+    return [w for line in lines for w in re.findall(r"[^\W_]+", line.lower())]
+
+
+def lost_fonts(deck):
+    """The kit's families that a slide uses and the deck no longer has inside: LibreOffice would draw another font."""
+    data = Path(deck).read_bytes()
+    inside = {family for family, _ in embedded_parts(data)}
+    z = zipfile.ZipFile(io.BytesIO(data))
+    text = "".join(z.read(n).decode("utf8") for n in z.namelist() if re.fullmatch(r"ppt/slides/slide\d+\.xml", n))
+    return sorted({f for f, _, _ in PROOF_FONTS if f'typeface="{f}"' in text} - inside)
+
+
+def render(soffice, deck, out):
+    lost = lost_fonts(deck)
+    if lost:
+        raise DeckError(f"The deck was saved without the fonts it uses ({', '.join(lost)}): its images would be drawn with "
+                        "others, so none was made. Save it again with the fonts embedded.")
+    # A hidden slide is not drawn.
+    slides = [s for s in Presentation(str(deck)).slides if s._element.get("show") not in ("0", "false")]
     with tempfile.TemporaryDirectory() as tmp:
         images = list(pages(to_pdf(soffice, deck, tmp)))
-    if len(images) != len(names):
-        raise DeckError(f"LibreOffice drew {len(images)} slides of {len(names)}: no image was written.")
-    for im, name in zip(images, names):
+    if len(images) != len(slides):
+        raise DeckError(f"LibreOffice drew {len(images)} slides of {len(slides)}: no image was written.")
+    drawn = []
+    for i, (im, slide) in enumerate(zip(images, slides), 1):
+        name = f"{i:02d}.png"
         im.save(Path(out) / name)
+        drawn.append({"file": name, "words": words(slide)})
+    return drawn
 
 
 # ---- commands --------------------------------------------------------------------------------------------------
@@ -790,8 +818,7 @@ def render(soffice, deck, out, names):
 
 def main(command, q):
     if command == "render":
-        render(q["soffice"], q["deck"], q["out"], q["names"])
-        return {}
+        return {"pages": render(q["soffice"], q["deck"], q["out"])}
     kit = open_kit(q)
     if command == "fonts":
         used = set(q["families"])
@@ -810,6 +837,8 @@ def main(command, q):
     prs, report = assemble(kit, q["plan"])
     if command == "build":
         save(prs, q["out"])
+        for r, slide in zip([r for r in report if r["built"]], prs.slides):
+            r["words"] = words(slide)
     elif command != "check":
         raise DeckError(f"unknown command {command}")
     return {"slides": report}

@@ -1,19 +1,19 @@
 # M12: the event deck
 
-From the event record: `deck.pptx` and one PNG per slide. The MongoDB design kit is the source of every slide. It is
+From the event record: `deck.pptx`, and one PNG per slide when one is asked for (section 4a). The MongoDB design kit is the source of every slide. It is
 filled, not redesigned, with one deliberate exception (2a); no model is used, nothing is fetched.
 
 ## 1. The folder
 
 `<assets root>/<YYYYMMDD> MUG - <partners> - <venue>/`, the convention the root already has. The day is the local one, the
 names are the record's as it is now, and a part the record lacks is left out. It holds only what is a file: `deck.pptx`,
-`slides/`, `receipts.pdf`, `expenses.xlsx`. Facts stay in the app: no post text, no brief, no "to publish" folder.
+`receipts.pdf`, `expenses.xlsx`. Facts stay in the app: no post text, no brief, no "to publish" folder.
 
 The name can change, so the folder is **found by its date prefix** and by nothing else. Two folders with one prefix: stop
 and ask. When the record's names change the folder is renamed, if it still has the name the generator gave it; one named by
 hand is used and left as it is.
 
-The generator owns `deck.pptx` and the images it wrote in `slides/`, and touches nothing else. The root is `DECK_OUTPUT_DIR` (or `--out`). A root that does not exist is refused, not created: it
+The generator owns `deck.pptx`, and touches nothing else. The root is `DECK_OUTPUT_DIR` (or `--out`). A root that does not exist is refused, not created: it
 is a Drive that is not mounted. A place that resolves outside the root is refused.
 
 ## 2. The kit
@@ -63,6 +63,23 @@ no images. The kit's embedded fonts are used; none has to be installed. Three th
   inside, does not find it, and draws Bold. So it is given a temporary copy of the deck in which the two agree. The deck
   itself is not changed.
 - Lexend Deca Light is drawn as Lexend Deca Regular. The kit sets only one space in it, so it is left out of the proof.
+
+## 4a. When they are drawn
+
+Decided 2026-12-31: not by a build, and not at night. They were, and a slide edited at 09:00 was published at 11:00 as it had been
+at 07:00, with nothing to say so. An image is drawn when a post is made, from the deck as it is then.
+
+- They are kept outside the event's folder, under `private/deck/slides/`, by the deck's checksum. An image can then not outlive its deck.
+- The state of a build has its slides: name, whether something was missing, and the words on each. In an edited deck a slide is
+  found again by the words only it had, at least half of them. Not by its id or its place: LibreOffice numbers the ids again
+  when it saves, and a slide can be moved.
+- What is missing is known from the record, not from the picture, so an edited slide stays `NOT-READY` if it was. If one that was is not
+  found again, no unrecognised slide is ready.
+- The state also has what each slide prints of the record. A slide is not ready once the record says otherwise, or a speaker on it is not
+  confirmed any more, whatever the hour of the build. In a deck edited by hand the words on the slide decide whether the new value is
+  there; a picture cannot be asked (docs/outputs.md, "A slide that shows what the record no longer says").
+- Only the fonts inside the deck are drawn with. A deck saved without them is refused.
+- The handover records the deck's checksum, its modification time, and whether it was as built (docs/outputs.md, "Where an image came from").
 
 ## 5. Talks and their order
 
@@ -167,8 +184,7 @@ speaker's affiliation and, once they are confirmed, photo. The kit has one logo 
 
 `missing` shows the Event deck in parts, one per slide, by the same rule as the speaker posts.
 
-`npm run daily` **rebuilds** every upcoming deck and reports the same lines. A deck that comes out the same is not rendered
-again. A missing photo is reported once per speaker, then not again until something about that slide changes (its title,
+`npm run daily` **rebuilds** every upcoming deck, without images, and reports the same lines. A missing photo is reported once per speaker, then not again until something about that slide changes (its title,
 order, name or affiliation, or a photo that came and went). A question (a hand edit, two folders) is sent to Telegram once;
 any other failure is a failure of the run.
 
@@ -182,7 +198,7 @@ caption it is a receipt, as before. Until Write the file waits in `private/event
 
 ## 7. Edits by hand
 
-The SHA-256 of every file written is kept in `private/deck/state/<eventId>.json`. If a file there is not the one written,
+The SHA-256 of the deck written is kept in `private/deck/state/<eventId>.json`. If the one there is not the one written,
 the run stops before writing anything, and checks again at the last moment. `--overwrite` rebuilds and first copies what
 was there to `private/deck/replaced/`.
 

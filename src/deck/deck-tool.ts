@@ -22,6 +22,13 @@ export interface SlideReport {
   key: string;
   built: boolean;
   problems: string[];
+  /** From `build`, for a slide that was made: the words on it. */
+  words?: string[];
+}
+/** One slide of a deck as it was drawn: the image's file name, and the words on the slide, in order. */
+export interface DrawnPage {
+  file: string;
+  words: string[];
 }
 export interface ProofLine {
   font: string;
@@ -63,8 +70,14 @@ export class DeckTool {
     return (await this.call<{ slides: SlideReport[] }>('build', { plan: this.request(plan), out }))
       .slides;
   }
-  async render(deck: string, out: string, names: string[]): Promise<void> {
-    await this.call('render', { soffice: this.path('DECK_SOFFICE'), deck, out, names });
+  async render(deck: string, out: string): Promise<DrawnPage[]> {
+    return (
+      await this.call<{ pages: DrawnPage[] }>('render', {
+        soffice: this.path('DECK_SOFFICE'),
+        deck,
+        out,
+      })
+    ).pages;
   }
 
   path(key: 'DECK_KIT' | 'DECK_PYTHON' | 'DECK_SOFFICE'): string {

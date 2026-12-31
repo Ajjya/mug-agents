@@ -25,13 +25,18 @@ function writeRefusal(req: IncomingMessage): string | undefined {
   const method = (req.method ?? 'GET').toUpperCase();
   if (method === 'GET' || method === 'HEAD') return undefined;
   const origin = req.headers.origin;
-  if (origin !== `http://${req.headers.host ?? ''}`) return 'a write must come from this page';
+  const own = `http://${req.headers.host ?? ''}`;
+  // No secret: a browser sets this header itself, and never to what a page on another site asks for.
+  if (origin !== own)
+    return `a write must come from this page. A program on this machine sends the header Origin: ${own}`;
   const type = (req.headers['content-type'] ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
   const url = (req as IncomingMessage & { originalUrl?: string }).originalUrl ?? req.url ?? '';
   const path = url.split('?')[0] ?? '';
   if (path === '/api/receipts')
     return RECEIPT_TYPES.test(type) ? undefined : 'a receipt is a PDF or an image';
-  return type === 'application/json' ? undefined : 'a write is JSON';
+  return type === 'application/json'
+    ? undefined
+    : 'a write is JSON. Send the header Content-Type: application/json';
 }
 
 /** The guard, as Express middleware: before any route, the health checks included. */

@@ -397,6 +397,29 @@ const speakerPostNamesSpeaker = [
   'a speaker post names its speaker; no other output does',
 ] as const;
 
+/**
+ * Where a post's image came from. The deck may have been edited by hand, so the slide's name alone does not say what the
+ * picture shows: the checksum and the time are of the very file it was drawn from. `deckBy` is decided at that moment,
+ * because the build's own record of what it wrote moves on.
+ */
+const ImageSourceSchema = z
+  .object({
+    /** The slide's image, by its name then: "02-opening.png". */
+    slide: text,
+    deckSha256: z.string().regex(/^[0-9a-f]{64}$/),
+    deckModifiedAt: isoDate,
+    /** `build`: as the generator left it. `hand`: edited since, or not its own. */
+    deckBy: z.enum(['build', 'hand']),
+  })
+  .strict();
+export type ImageSource = z.infer<typeof ImageSourceSchema>;
+/** For both lists below. */
+const sourceHasImage = [
+  (p: { image?: string | undefined; imageFrom?: unknown }): boolean =>
+    p.imageFrom === undefined || p.image !== undefined,
+  'only an image has a deck it came from',
+] as const;
+
 export const ProducedSchema = z
   .object({
     output: z.enum(PRODUCED_OUTPUTS),
@@ -408,6 +431,8 @@ export const ProducedSchema = z
     /** The files it was published from, repository-relative. */
     text: text.optional(),
     image: text.optional(),
+    /** Carried over from the handover. Absent: the image is not a slide, or is from before 2026-12-31. */
+    imageFrom: ImageSourceSchema.optional(),
     /** The Luma page only: the facts it shows. It is out of date once the record says otherwise. */
     shown: z.array(ShownFactSchema).optional(),
   })
@@ -420,7 +445,8 @@ export const ProducedSchema = z
   .refine(
     (p) => p.shown === undefined || p.output === 'listing',
     'only the listing keeps what it shows',
-  );
+  )
+  .refine(...sourceHasImage);
 export type Produced = z.infer<typeof ProducedSchema>;
 
 /**
@@ -436,9 +462,26 @@ export const HandoverSchema = z
     /** Repository-relative, under private/events/<eventId>/outputs/. Every output but the expense report. */
     text: text.optional(),
     image: text.optional(),
+    /** The deck the image was drawn from. Absent: it is not a slide of the event's deck. */
+    imageFrom: ImageSourceSchema.optional(),
+    /**
+     * What the record said, at the handover, of the slide that is the image: it prints things no text does (a short title, a
+     * logo). Absent: not a slide, or one of the organiser's own, which nothing here can read.
+     */
+    imageShows: z
+      .object({
+        key: text,
+        facts: z.array(
+          z
+            .object({ label: text, value: z.string(), picture: z.literal(true).optional() })
+            .strict(),
+        ),
+      })
+      .strict()
+      .optional(),
     /** The expense report: the filled form, and the receipts as one PDF. */
     files: z.object({ form: text, receipts: text.optional() }).strict().optional(),
-    /** The facts it was made from (the listing's, the report's rows): it is stale once the record says otherwise. */
+    /** The facts it was made from (a text's, the report's rows): it is stale once the record says otherwise. */
     shown: z.array(ShownFactSchema).optional(),
   })
   .strict()
@@ -450,10 +493,7 @@ export const HandoverSchema = z
         : p.files === undefined && p.text !== undefined,
     'the expense report is files; every other output is a text',
   )
-  .refine(
-    (p) => p.shown === undefined || p.output === 'listing' || p.output === 'expense_report',
-    'only the listing and the expense report keep what they show',
-  );
+  .refine(...sourceHasImage);
 export type Handover = z.infer<typeof HandoverSchema>;
 
 const eventShape = {

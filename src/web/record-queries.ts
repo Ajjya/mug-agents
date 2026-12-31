@@ -94,8 +94,8 @@ interface RecordDeps {
   message: (id: string) => Promise<{ from: string; receivedAt: string } | null>;
   /** An M6 Telegram note by id: its text and when it was written. */
   legacyNote: (id: string) => Promise<{ text: string; receivedAt: string } | null>;
-  /** The event's slide images, where the daily run leaves them. */
-  slides: (ctx: RecordContext) => EventSlides;
+  /** The event's slide images, drawn from its deck as it is now. */
+  slides: (ctx: RecordContext) => Promise<EventSlides>;
   timeZone: string;
   now: () => Date;
   root: string;
@@ -670,7 +670,7 @@ export class RecordQueries {
       activationForm: activationForm(ctx).map((l) => ({ label: l.label, value: l.value ?? null })),
       runOfShow: (e.runOfShow ?? [])
         .filter((r) => !isSkipped(r, (s) => isDeclined(ctx, s)))
-        .map((r) => segmentLine(ctx, r)),
+        .map((r) => segmentLine(ctx, r, true)),
       outcome: e.outcome ?? null,
       readiness: renderReadiness(readiness(ctx, now, receiptsState(e._id, this.d.root))),
     };
@@ -678,7 +678,10 @@ export class RecordQueries {
 
   async slides(id: string): Promise<EventSlides | null> {
     const e = await this.d.events.findById(id);
-    return e ? this.d.slides(await this.d.context(e)) : null;
+    if (!e) return null;
+    const s = await this.d.slides(await this.d.context(e));
+    // `shows` is for the handover, which reads it itself.
+    return { ...s, images: s.images.map(({ shows: _, ...i }) => i) };
   }
 
   postExamples(): PostExamples {

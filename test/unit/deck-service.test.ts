@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
@@ -20,7 +21,12 @@ import type { ProofLine, SlideReport } from '../../src/deck/deck-tool.js';
 import type { RecordContext } from '../../src/events/record-view.js';
 import { deckDay } from '../../src/deck/deck-daily.js';
 import { DeckError } from '../../src/deck/deck-tool.js';
-import { DeckService, HandEditedError, TwoFoldersError } from '../../src/deck/deck.service.js';
+import {
+  DeckService,
+  HandEditedError,
+  readState,
+  TwoFoldersError,
+} from '../../src/deck/deck.service.js';
 import { ANA, BEA, deckContext, HOST, segment, talkOf } from '../support/deck-fixtures.js';
 
 /** The files the generator owns, with a tool that writes the plan as the "deck": what is tested is who overwrites what. */
@@ -37,10 +43,6 @@ class FakeTool {
   build = (plan: DeckPlan, out: string) => {
     writeFileSync(out, JSON.stringify(plan));
     return Promise.resolve(this.report(plan));
-  };
-  render = (deck: string, out: string, names: string[]) => {
-    for (const n of names) writeFileSync(join(out, n), `${n} of ${readFileSync(deck, 'utf8')}`);
-    return Promise.resolve();
   };
   path = () => join(root, 'soffice');
 }
@@ -75,18 +77,27 @@ beforeEach(() => {
   );
 });
 const at = (...p: string[]): string => join(drive, FOLDER, ...p);
+type State = ReturnType<typeof readState>;
+const stateFile = () => join(root, 'private', 'deck', 'state', `${complete.event._id}.json`);
+const built = () => {
+  const [folder] = Object.values(readState(root, complete.event._id).folders);
+  if (!folder) throw new Error('nothing was built');
+  return folder;
+};
 
 describe('M12: the event folder', () => {
-  it('holds the deck and its slides, nothing else; an image says whose talk it is', async () => {
+  it('holds the deck and nothing else: a build draws no image, and does not ask LibreOffice for anything', async () => {
+    tool.prove = () => Promise.reject(new Error('asked LibreOffice'));
     const r = await service.build(complete);
-    expect(readdirSync(at()).sort()).toEqual(['deck.pptx', 'slides']);
-    expect(readdirSync(at('slides'))).toEqual([
-      '01-intro.png',
-      '02-opening.png',
-      '03-talk-1-ana-ferreira.png',
-      '04-closing.png',
-    ]);
+    expect(readdirSync(at())).toEqual(['deck.pptx']);
     expect(r.changed).toBe(true);
+    expect(Object.keys(r.written)).toEqual(['deck.pptx']);
+    expect(built().slides?.map((s) => [s.name, s.ready])).toEqual([
+      ['intro', true],
+      ['opening', true],
+      ['talk-1-ana-ferreira', true],
+      ['closing', true],
+    ]);
   });
 
   it('two runs of one record write the same thing once', async () => {
@@ -97,27 +108,38 @@ describe('M12: the event folder', () => {
     expect(readFileSync(at('deck.pptx')).equals(before)).toBe(true);
   });
 
-  it('a late time: the next run picks it up, and the NOT-READY images go', async () => {
+  it('a late time: the next run picks it up, and the slides that lacked it are ready', async () => {
+    const lacking = () => built().slides?.filter((s) => !s.ready).length;
     await service.build(noTime);
-    expect(readdirSync(at('slides')).filter((n) => n.includes('NOT-READY'))).toHaveLength(2);
-    const r = await service.build(complete);
-    expect(r.changed).toBe(true);
-    expect(readdirSync(at('slides')).filter((n) => n.includes('NOT-READY'))).toEqual([]);
+    expect(lacking()).toBe(2);
+    expect((await service.build(complete)).changed).toBe(true);
+    expect(lacking()).toBe(0);
   });
 
   it('never touches a file of yours: receipts, expenses, a picture in slides', async () => {
     await service.build(complete);
+    mkdirSync(at('slides'));
     const mine = [at('receipts.pdf'), at('expenses.xlsx'), at('slides', 'mine.png')];
     for (const p of mine) writeFileSync(p, 'mine');
     await service.build(noTime);
     for (const p of mine) expect(readFileSync(p, 'utf8')).toBe('mine');
   });
 
-  it('an unchanged deck is not rendered again', async () => {
-    await service.build(complete);
-    tool.render = () => Promise.reject(new Error('rendered'));
-    await service.build(complete);
-    await expect(service.build(noTime)).rejects.toThrow('rendered');
+  it('the images an older build left go, as they are of an older deck; one changed since stays and is said', async () => {
+    await service.build(noTime);
+    mkdirSync(at('slides'));
+    writeFileSync(at('slides', '01-intro.png'), 'old');
+    writeFileSync(at('slides', '02-opening.png'), 'old');
+    const s = JSON.parse(readFileSync(stateFile(), 'utf8')) as State;
+    for (const f of Object.values(s.folders))
+      for (const n of ['01-intro.png', '02-opening.png'])
+        f.files[`slides/${n}`] = createHash('sha256').update('old').digest('hex');
+    writeFileSync(stateFile(), JSON.stringify(s));
+    writeFileSync(at('slides', '02-opening.png'), 'mine now');
+    const r = await service.build(complete);
+    expect(readdirSync(at('slides'))).toEqual(['02-opening.png']);
+    expect(r.notes.join()).toContain('02-opening.png is not as it was made');
+    expect((await service.build(complete)).notes).toEqual([]);
   });
 });
 
@@ -239,18 +261,14 @@ describe('M12: the daily run', () => {
 });
 
 describe('M12: an edit by hand is never written over', () => {
-  it.each([['deck.pptx'], ['slides/02-opening.png']])(
-    '%s edited: stops, writing nothing',
-    async (f) => {
-      await service.build(complete);
-      writeFileSync(at(f), 'edited');
-      const deck = readFileSync(at('deck.pptx'), 'utf8');
-      await expect(service.build(noTime)).rejects.toThrow(HandEditedError);
-      expect(readFileSync(at(f), 'utf8')).toBe('edited');
-      expect(readFileSync(at('deck.pptx'), 'utf8')).toBe(deck);
-      expect(readdirSync(at('slides'))).toHaveLength(4);
-    },
-  );
+  it('edited: stops, writing nothing, and what is known of its slides stays', async () => {
+    await service.build(complete);
+    const before = built();
+    writeFileSync(at('deck.pptx'), 'edited');
+    await expect(service.build(noTime)).rejects.toThrow(HandEditedError);
+    expect(readFileSync(at('deck.pptx'), 'utf8')).toBe('edited');
+    expect(built()).toEqual(before);
+  });
 
   it('a deck it never wrote stops it too', async () => {
     mkdirSync(at(), { recursive: true });
@@ -281,31 +299,29 @@ describe('M12: an edit by hand is never written over', () => {
 describe('M12: a cloud drive is watching the folder', () => {
   const memory = { get: () => undefined, set: () => undefined };
   const now = new Date('2027-01-10T12:00:00Z');
-  const state = () => join(root, 'private', 'deck', 'state', `${complete.event._id}.json`);
 
   it('a file that is there stays the same file with other contents, a shorter one too', async () => {
     await service.build(noTime);
-    const paths = ['deck.pptx', 'slides/01-intro.png'].map((n) => at(n));
-    const inodes = paths.map((p) => statSync(p).ino);
+    const inode = statSync(at('deck.pptx')).ino;
     const long = statSync(at('deck.pptx')).size;
     const r = await service.build(complete);
     expect(r.changed).toBe(true);
     expect(statSync(at('deck.pptx')).size).toBeLessThan(long);
-    expect(paths.map((p) => statSync(p).ino)).toEqual(inodes);
+    expect(statSync(at('deck.pptx')).ino).toBe(inode);
     expect(service.readBack(r)).toEqual([]);
-    expect(readdirSync(at()).sort()).toEqual(['deck.pptx', 'slides']); // nothing put aside
+    expect(readdirSync(at())).toEqual(['deck.pptx']); // nothing put aside
   });
 
   it('a run stopped halfway is taken up again: not a hand edit, and a copy is kept', async () => {
     await service.build(complete);
-    const s = JSON.parse(readFileSync(state(), 'utf8')) as {
+    const s = JSON.parse(readFileSync(stateFile(), 'utf8')) as {
       folders: Record<string, { files: Record<string, string>; writing?: object }>;
     };
     for (const f of Object.values(s.folders)) {
       expect(f.writing).toBeUndefined();
       f.writing = { ...f.files };
     }
-    writeFileSync(state(), JSON.stringify(s));
+    writeFileSync(stateFile(), JSON.stringify(s));
     writeFileSync(at('deck.pptx'), 'half');
     const r = await service.build(complete);
     expect(r.kept.map((k) => readFileSync(k, 'utf8'))).toEqual(['half']);
@@ -317,11 +333,12 @@ describe('M12: a cloud drive is watching the folder', () => {
   it('files that go right after the run wrote them: blocked in the report, and the run fails', async () => {
     const d = await deckDay([complete], service, memory, now, () => {
       rmSync(at('deck.pptx'));
-      rmSync(at('slides'), { recursive: true });
       return Promise.resolve();
     });
     const text = d.lines.join('\n');
-    expect(text).toContain('the deck is blocked on 5 files that are not there after the run wrote');
+    expect(text).toContain(
+      'the deck is blocked on a file that is not there after the run wrote it',
+    );
     expect(text).toContain(`  - ${at('deck.pptx')}: it was written, and is not there`);
     expect(d.failed).toHaveLength(1);
   });
@@ -335,11 +352,6 @@ describe('M12: a cloud drive is watching the folder', () => {
     expect(d.lines.join('\n')).toContain(`  - ${at('deck.pptx')}: it was not there any more`);
     expect(d.failed).toEqual([]);
     expect(existsSync(at('deck.pptx'))).toBe(true);
-    // An image whose name the deck no longer has is not one that went.
-    await deckDay([noTime], service, memory, now);
-    expect((await deckDay([complete], service, memory, now)).lines.join()).not.toContain(
-      'any more',
-    );
   });
 });
 
@@ -360,15 +372,6 @@ describe('M12: where it writes', () => {
     await expect(service.build(complete, { out: join(root, 'public') })).rejects.toThrow(
       /Refusing/,
     );
-  });
-  it('fonts not drawn as measured: the deck, no image, and the old images go', async () => {
-    await service.build(noTime);
-    tool.proven = false;
-    writeFileSync(join(root, 'tools', 'deck', 'deck.py'), 'changed');
-    const r = await service.build(complete);
-    expect(r.noImages).toContain('No images');
-    expect(readdirSync(at('slides'))).toEqual([]);
-    expect(existsSync(at('deck.pptx'))).toBe(true);
   });
   it('a cancelled event and one with no date have no deck', async () => {
     await expect(service.build(deckContext({ phase: 'cancelled' }))).rejects.toThrow(/cancelled/);

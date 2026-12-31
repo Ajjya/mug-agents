@@ -20,18 +20,24 @@ import { basename, dirname, join, sep } from 'node:path';
 import { utcToLocal } from '../events/local-time.js';
 import type { RecordContext } from '../events/record-view.js';
 import { assertGitIgnored } from '../privacy/git-ignored.js';
-import { deckPlan, type DeckPlan, type PlannedSlide } from './deck-plan.js';
+import {
+  deckPlan,
+  printedFacts,
+  type DeckPlan,
+  type PlannedSlide,
+  type PrintedFact,
+} from './deck-plan.js';
 import { DeckError, DeckTool, type DeckConfig, type SlideReport } from './deck-tool.js';
 
 /**
- * M12: the event's folder under the assets root, rebuilt from the record. This owns deck.pptx and slides/ and nothing
- * else in it. Every run starts from the pristine kit, so two runs of one record give the same file.
+ * M12: the event's folder under the assets root, rebuilt from the record. This owns deck.pptx and nothing else in it.
+ * Every run starts from the pristine kit, so two runs of one record give the same file. It draws no image: those are made
+ * when one is asked for, from the deck as it is then (deck-slides.ts).
  *
  * The folder is a cloud drive's, and a sync client is watching. A file that is there is written IN PLACE (writeInPlace):
- * put aside and renamed over, or deleted and made again, it can look like a deletion. The only files taken away are images
- * whose name the deck no longer has.
+ * put aside and renamed over, or deleted and made again, it can look like a deletion.
  *
- * It never writes over someone's work: the hash of every file it wrote is kept, and a file there that is not the one it
+ * It never writes over someone's work: the hash of the deck it wrote is kept, and one there that is not the one it
  * wrote (edited, or not its own) stops the run before anything is written. `overwrite` goes on, after keeping a copy.
  */
 
@@ -52,9 +58,6 @@ export interface SlideStatus {
 interface DeckResult {
   folder: string;
   deck: string;
-  images: string[];
-  /** Why there are no images, when there are none. */
-  noImages?: string;
   slides: SlideStatus[];
   /** False when the deck there was already this one. */
   changed: boolean;
@@ -63,7 +66,7 @@ interface DeckResult {
   notes: string[];
   /** File (relative to the folder) -> SHA-256: everything that must be there now. For readBack. */
   written: Record<string, string>;
-  /** Files an earlier run left there that were gone when this one started. They have been made again. */
+  /** The deck, when an earlier run left it there and it was gone when this one started. It has been made again. */
   gone: string[];
 }
 
@@ -94,6 +97,21 @@ export class TwoFoldersError extends DeckError {
   }
 }
 
+/** The one file a build makes. */
+export const DECK = 'deck.pptx';
+
+/** A slide as a build made it: what its image is called, whether something on it is missing, and the words on it. */
+export interface BuiltSlide {
+  name: string;
+  ready: boolean;
+  words: string[];
+  /** Who is on it: a slide of someone who is not confirmed any more is not one to publish. */
+  speakerIds: string[];
+  key: string;
+  /** What of the record is printed on it: it is not one to publish once the record says otherwise. */
+  facts: PrintedFact[];
+}
+
 interface FolderState {
   /** The name this gave the folder, if it did: only a folder still called that is renamed. Never used to find it. */
   named?: string;
@@ -101,13 +119,22 @@ interface FolderState {
   files: Record<string, string>;
   /** While a run writes: what it is writing. Still here at the next run, that one was stopped halfway. */
   writing?: Record<string, string>;
+  /** The slides of the deck in `files`, in order. Absent: it was built before 2026-12-31. */
+  slides?: BuiltSlide[];
 }
 interface State {
   /** `<assets root>/<YYYYMMDD>` -> what was written in the folder with that prefix. */
   folders: Record<string, FolderState>;
 }
 
-const sha = (path: string): string => createHash('sha256').update(readFileSync(path)).digest('hex');
+export const sha = (path: string): string =>
+  createHash('sha256').update(readFileSync(path)).digest('hex');
+
+/** What the builds of an event left, by folder. Reads only. */
+export function readState(root: string, eventId: string): State {
+  const file = join(root, 'private', 'deck', 'state', `${eventId}.json`);
+  return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as State) : { folders: {} };
+}
 
 /** The same file with other contents: never replaced by another one, renamed or deleted, whatever is watching it. */
 export function writeInPlace(from: string, to: string): void {
@@ -202,7 +229,7 @@ export class DeckService {
     private readonly root: string = process.cwd(),
     private readonly tool: Pick<
       DeckTool,
-      'fonts' | 'prove' | 'check' | 'build' | 'render' | 'path'
+      'fonts' | 'prove' | 'check' | 'build' | 'path'
     > = new DeckTool(config, root),
   ) {}
 
@@ -266,64 +293,36 @@ export class DeckService {
 
     // The guard first: a run that would stop does no work.
     const stateFile = join(this.privateDir('state'), `${e._id}.json`);
-    const state: State = existsSync(stateFile)
-      ? (JSON.parse(readFileSync(stateFile, 'utf8')) as State)
-      : { folders: {} };
+    const state = readState(this.root, e._id);
     const place = join(assets, prefix);
     const known = state.folders[place] ?? { files: {} };
     const wrote = known.files;
-    // A run stopped while it wrote: a file it was on is half written, not edited by hand. It is written again, and a copy
-    // of what is there is kept, in case it was edited since.
-    const halfway = known.writing ?? {};
-    const interrupted = Object.keys(halfway).filter((n) => {
-      const p = join(folder, n);
-      if (!existsSync(p)) return false;
-      const now = sha(p);
-      if (now === halfway[n]) wrote[n] = now;
-      return now !== wrote[n];
-    });
-    const gone = Object.keys(wrote).filter((n) => !existsSync(join(folder, n)));
-    const edited = (names: string[]): string[] =>
-      [...new Set([...names, ...Object.keys(wrote)])].filter((n) => {
-        const p = join(folder, n);
-        return existsSync(p) && !interrupted.includes(n) && sha(p) !== wrote[n];
-      });
-    const stop = (names: string[]): string[] => {
-      const found = edited(names);
-      if (found.length > 0 && !opts.overwrite)
-        throw new HandEditedError(found.map((n) => join(folder, n)));
-      return found;
+    const there = (): string => join(folder, DECK);
+    // A run stopped while it wrote: the deck is half written, not edited by hand. It is written again, and a copy of what
+    // is there is kept, in case it was edited since.
+    let interrupted = false;
+    const halfway = known.writing?.[DECK];
+    if (halfway !== undefined && existsSync(there())) {
+      const now = sha(there());
+      if (now === halfway) wrote[DECK] = now;
+      interrupted = now !== wrote[DECK];
+    }
+    const gone = wrote[DECK] !== undefined && !existsSync(there()) ? [there()] : [];
+    const stop = (): boolean => {
+      const edited = existsSync(there()) && !interrupted && sha(there()) !== wrote[DECK];
+      if (edited && !opts.overwrite) throw new HandEditedError([there()]);
+      return edited;
     };
-    stop(['deck.pptx']);
+    stop();
 
     const work = mkdtempSync(join(this.privateDir('work'), 'run-'));
     try {
-      const built = join(work, 'deck.pptx');
+      const built = join(work, DECK);
       const report = await this.tool.build(plan, built);
       const slides = slideStatuses(e._id, plan, report);
-      const names = report.filter((r) => r.built).map((r, i) => this.imageName(r, i, plan, slides));
-      const proof = await this.proof();
-      const files: Record<string, string> = { 'deck.pptx': built };
-      if (proof.ok) {
-        // The same deck with its images still there: nothing to render. The daily run mostly ends here.
-        const there = (n: string): boolean =>
-          existsSync(join(folder, n)) && sha(join(folder, n)) === wrote[n];
-        const same =
-          wrote['deck.pptx'] === sha(built) &&
-          there('deck.pptx') &&
-          names.every((n) => there(`slides/${n}`));
-        const images = same ? join(folder, 'slides') : join(work, 'slides');
-        if (!same) {
-          mkdirSync(images);
-          await this.tool.render(built, images, names);
-        }
-        for (const n of names) files[`slides/${n}`] = join(images, n);
-      }
 
-      // Again, at the last moment, and now for the images too: an edit made while this ran counts.
-      const kept = [...stop(Object.keys(files)), ...interrupted].map((n) =>
-        this.keepCopy(e._id, folder, n),
-      );
+      // Again, at the last moment: an edit made while this ran counts.
+      const kept = stop() || interrupted ? [this.keepCopy(e._id, folder, DECK)] : [];
       const notes: string[] = [];
       // The record's names have landed or changed: the folder follows, if its name is still the one given here.
       const was = basename(folder).normalize('NFC');
@@ -332,39 +331,42 @@ export class DeckService {
           this.inside(assets, folder);
           const to = join(assets, wanted);
           renameSync(folder, to);
-          for (const [n, from] of Object.entries(files))
-            if (from.startsWith(folder + sep)) files[n] = join(to, from.slice(folder.length + 1));
           folder = to;
           notes.push(`Renamed the folder: it was "${was}".`);
         } else
           notes.push(`The folder keeps the name you gave it; the record would say "${wanted}".`);
       }
       if (basename(folder).normalize('NFC') === wanted.normalize('NFC')) known.named = wanted;
-      this.makeFolders(assets, folder);
-      const changed =
-        !existsSync(join(folder, 'deck.pptx')) || sha(join(folder, 'deck.pptx')) !== sha(built);
-      const written = Object.fromEntries(Object.entries(files).map(([n, from]) => [n, sha(from)]));
+      mkdirSync(folder, { recursive: true });
+      this.inside(assets, folder);
+      const hash = sha(built);
+      const changed = !existsSync(there()) || sha(there()) !== hash;
       const saveState = (): void => {
         state.folders[place] = known;
         writeFileSync(stateFile, JSON.stringify(state, null, 2));
       };
-      known.writing = { ...halfway, ...written };
+      known.writing = { [DECK]: hash };
       saveState();
-      for (const [name, from] of Object.entries(files)) {
-        const to = join(folder, name);
-        if (!existsSync(to) || sha(to) !== written[name]) writeInPlace(from, to);
-        wrote[name] = written[name] ?? '';
+      if (changed) writeInPlace(built, there());
+      wrote[DECK] = hash;
+      known.slides = report
+        .filter((r) => r.built)
+        .map((r) => ({ ...this.slideName(r, plan, slides), words: r.words ?? [] }));
+      // The images that builds before 2026-12-31 left in slides/. They are of an older deck, and nothing would say so. One
+      // that is not as it was written is somebody's, and stays.
+      for (const name of Object.keys(wrote).filter((n) => n !== DECK)) {
+        const p = join(folder, name);
+        if (existsSync(p) && sha(p) !== wrote[name])
+          notes.push(
+            `${p} is not as it was made: it is left there, and is nobody's but yours now.`,
+          );
+        else rmSync(p, { force: true });
+        Reflect.deleteProperty(wrote, name);
       }
-      // An image of an earlier run that this deck no longer has: its own file, unchanged since (checked above).
-      for (const name of Object.keys(wrote))
-        if (!(name in files)) {
-          rmSync(join(folder, name), { force: true });
-          Reflect.deleteProperty(wrote, name);
-        }
       for (const other of Object.keys(state.folders)) {
         if (other === place || dirname(other) !== assets) continue;
         const left = readdirSync(assets).some(
-          (n) => n.startsWith(basename(other)) && existsSync(join(assets, n, 'deck.pptx')),
+          (n) => n.startsWith(basename(other)) && existsSync(join(assets, n, DECK)),
         );
         if (left)
           notes.push(
@@ -375,15 +377,9 @@ export class DeckService {
       saveState();
       return {
         folder,
-        written,
-        gone: gone.map((n) => join(folder, n)),
-        deck: join(folder, 'deck.pptx'),
-        images: proof.ok ? names.map((n) => join(folder, 'slides', n)) : [],
-        ...(proof.ok
-          ? {}
-          : {
-              noImages: `No images: LibreOffice does not draw the kit's fonts as measured.\n${proof.lines.map((l) => `  ${l}`).join('\n')}`,
-            }),
+        written: { [DECK]: hash },
+        gone,
+        deck: there(),
         slides,
         changed,
         kept,
@@ -411,12 +407,21 @@ export class DeckService {
     });
   }
 
-  /** 02-opening.png, 03-talk-1-ana-ferreira.png; NOT-READY in the name while the kit's own text shows on it. */
-  private imageName(r: SlideReport, i: number, plan: DeckPlan, slides: SlideStatus[]): string {
+  /** "opening", "talk-1-ana-ferreira"; not ready while the kit's own text shows on it. */
+  private slideName(
+    r: SlideReport,
+    plan: DeckPlan,
+    slides: SlideStatus[],
+  ): Omit<BuiltSlide, 'words'> {
     const at = plan.slides.findIndex((s) => s.key === r.key);
     const who = plan.slides[at]?.talk?.speakers.map((s) => slug(s.name)).join('-');
-    const blocked = (slides[at]?.blocked.length ?? 0) > 0;
-    return `${String(i + 1).padStart(2, '0')}-${r.key}${who ? `-${who}` : ''}${blocked ? '-NOT-READY' : ''}.png`;
+    return {
+      name: `${r.key}${who ? `-${who}` : ''}`,
+      ready: (slides[at]?.blocked.length ?? 0) === 0,
+      speakerIds: plan.slides[at]?.speakerIds ?? [],
+      key: r.key,
+      facts: printedFacts(plan, r.key),
+    };
   }
 
   /**
@@ -442,14 +447,6 @@ export class DeckService {
     if (real === realpathSync(this.root) || real.startsWith(realpathSync(this.root) + sep))
       assertGitIgnored(real, { cwd: this.root, directory: true });
     return real;
-  }
-
-  /** The event's folder and slides/. What else is in it (receipts.pdf, expenses.xlsx) is not this one's. */
-  private makeFolders(assets: string, folder: string): void {
-    for (const d of [folder, join(folder, 'slides')]) {
-      mkdirSync(d, { recursive: true });
-      this.inside(assets, d);
-    }
   }
 
   /** Refused if it is a link that leads out of the assets root. */

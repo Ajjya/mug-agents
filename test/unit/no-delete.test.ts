@@ -33,9 +33,12 @@ export const FILE_DELETE = /\b(?:rm|rmSync|rmdir|rmdirSync|unlink|unlinkSync)\s*
 const FILE_DELETES_ALLOWED: Record<string, number> = {
   // The staging policy (docs/intake.md, "Staged files"): the only one that removes what the organiser sent.
   [join('src', 'events', 'staging.ts')]: 1,
-  // What the tool itself made a moment before: a conversion that failed, and the deck's rendered slides and work folder.
+  // What the tool itself made a moment before: a conversion that failed, the deck's work folder, and the
+  // images that builds before 2026-12-31 left beside the deck.
   [join('src', 'events', 'material.ts')]: 1,
   [join('src', 'deck', 'deck.service.ts')]: 2,
+  // Its own images of a deck: the work folder, and those of decks before the last two.
+  [join('src', 'deck', 'deck-slides.ts')]: 2,
   // Its own work folder in the system's temporary one: the filled form holds the organiser's address and signature.
   [join('src', 'events', 'expense-recalc.ts')]: 1,
 };

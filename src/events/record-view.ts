@@ -5,6 +5,7 @@ import type {
   Event,
   EventSpeaker,
   FieldSource,
+  ImageSource,
   PersonRef,
   RunOfShowItem,
   RunnerRef,
@@ -38,6 +39,30 @@ export interface RecordContext {
   timeZone: string;
   /** The files outputs need that are not on this machine (needed-files.ts). Absent: not looked at. */
   missingFiles?: readonly MissingFile[];
+  /** The deck as it is now, looked at when an image on the record was drawn from it. Null: gone. Absent: not known. */
+  deck?: { sha256: string; modifiedAt: string } | null;
+}
+
+/** Has the deck moved on since this image was drawn from it? Undefined: not known. */
+export const deckMoved = (ctx: RecordContext, from: ImageSource): boolean | undefined =>
+  ctx.deck === undefined ? undefined : ctx.deck?.sha256 !== from.deckSha256;
+
+/** "02-opening.png, from your own edit of the deck (saved 2027-01-10 09:02, a1b2c3d4e5f6); the deck has changed since". */
+export function imageSourceLine(ctx: RecordContext, from: ImageSource): string {
+  const when = (iso: string): string => {
+    const l = utcToLocal(iso, ctx.timeZone);
+    return `${l.day} ${l.time}`;
+  };
+  const moved = deckMoved(ctx, from);
+  return `${from.slide}, from ${from.deckBy === 'build' ? 'the deck as it was built' : 'your own edit of the deck'} (saved ${when(from.deckModifiedAt)}, ${from.deckSha256.slice(0, 12)}); ${
+    moved === undefined
+      ? 'the deck cannot be read now'
+      : !moved
+        ? 'the deck is still that one'
+        : ctx.deck
+          ? `the deck has changed since (saved ${when(ctx.deck.modifiedAt)}, ${ctx.deck.sha256.slice(0, 12)})`
+          : 'the deck is not there any more'
+  }`;
 }
 
 /** The city of the event: the record's own, or else the configured one. */
@@ -251,11 +276,13 @@ export function renderShow(ctx: RecordContext): string {
   for (const p of produced)
     out.push(
       `  ${p.output}${p.speakerId ? ` (${speakerName(ctx, p.speakerId)})` : ''}: ${p.on.slice(0, 10)}${p.url ? ` ${p.url}` : ''}`,
+      ...(p.imageFrom ? [`    image: ${imageSourceLine(ctx, p.imageFrom)}`] : []),
     );
   if ((e.handovers ?? []).length > 0) out.push('', '== Produced, not out yet ==');
   for (const h of e.handovers ?? [])
     out.push(
       `  ${h.output}${h.speakerId ? ` (${speakerName(ctx, h.speakerId)})` : ''}: ${[h.text, h.image, h.files?.form, h.files?.receipts].filter(Boolean).join(', ')}`,
+      ...(h.imageFrom ? [`    image: ${imageSourceLine(ctx, h.imageFrom)}`] : []),
     );
   out.push('');
   out.push('== Identity (M4d) ==');
@@ -268,19 +295,27 @@ export function renderShow(ctx: RecordContext): string {
 const indent = (s: string, n = 4, first = false): string =>
   (first ? ' '.repeat(n) : '') + s.replace(/\n/g, `\n${' '.repeat(n)}`);
 
-export function segmentLine(ctx: RecordContext, r: RunOfShowItem): string {
+/** `sayUnconfirmed`: for a reader that must not name them in a post, and has only this line to go by. */
+export function segmentLine(ctx: RecordContext, r: RunOfShowItem, sayUnconfirmed = false): string {
+  const unconfirmed = (id: string | undefined): string =>
+    sayUnconfirmed &&
+    id !== undefined &&
+    !isDeclined(ctx, id) &&
+    !isConfirmedStatus(statusFor(ctx.speakers.get(lc(id)), ctx.event._id))
+      ? ' (NOT CONFIRMED)'
+      : '';
   const what =
     r.kind === 'speaker'
       ? `speaker: ${
           segmentSpeakers(r)
             .map(
               (id) =>
-                `${speakerName(ctx, id)}${isDeclined(ctx, id) ? (isSkipped(r, (x) => isDeclined(ctx, x)) ? ' (declined: skipped)' : ' (declined)') : ''}`,
+                `${speakerName(ctx, id)}${isDeclined(ctx, id) ? (isSkipped(r, (x) => isDeclined(ctx, x)) ? ' (declined: skipped)' : ' (declined)') : ''}${unconfirmed(id)}`,
             )
             .join(', ') || '(no speaker)'
         }`
       : r.kind === 'host_talk'
-        ? `host talk${r.presenter ? `: ${personName(ctx, r.presenter)}` : ''}`
+        ? `host talk${r.presenter ? `: ${personName(ctx, r.presenter)}${unconfirmed(r.presenter.speakerId)}` : ''}`
         : r.kind.replace('_', ' ');
   return `${what} — run by ${r.runBy ? personName(ctx, r.runBy) : '(nobody yet)'}${isFreeText(r.runBy) ? ' (not a contact)' : ''}${r.notes ? ` (${r.notes})` : ''}`;
 }

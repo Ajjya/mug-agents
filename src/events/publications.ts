@@ -7,6 +7,7 @@ import {
   type Event,
   type HandedOverOutput,
   type Handover,
+  type ImageSource,
   type Produced,
   type PublishedOutput,
   type ShownFact,
@@ -22,7 +23,8 @@ import {
   postFacts,
   type FactChange,
 } from './listing-facts.js';
-import type { EventSlides } from '../deck/deck-slides.js';
+import { imageChanges } from '../deck/deck-plan.js';
+import { imageSource, type EventSlides } from '../deck/deck-slides.js';
 import { utcToLocal } from './local-time.js';
 import { reportFacts } from './expense-form.js';
 import { storeOutput, storeReport } from './material.js';
@@ -51,7 +53,7 @@ import { speakerName, type RecordContext } from './record-view.js';
  * venue goes through the proposal queue.
  *
  * `handOverFromChat` IS THE SECOND, and is narrower still: a text, and the name of one of the event's own slides, for
- * an output that is ready. DO NOT WIDEN IT INTO A GENERAL WRITE, and here is why. The proposal queue is what makes the
+ * an output that is ready, or in place of its own text that waits. DO NOT WIDEN IT INTO A GENERAL WRITE, and here is why. The proposal queue is what makes the
  * record trustworthy: every fact in it was shown to the organiser with the words it came from, and confirmed. This
  * route skips that, and may, only because nothing it writes is a fact: a text that waits is read by the organiser
  * before it is published, and a wrong one costs a rewrite. A chat that could also "just fix the start time" here would
@@ -101,11 +103,13 @@ export interface WaitingItem {
   /** Absolute paths. */
   textPath: string | null;
   image: string | null;
+  /** The deck the image was drawn from, and in `changed`, whether that has moved on. Null: no image, or not a slide. */
+  imageFrom: ImageSource | null;
   /** The expense report's two files, absolute; null for every other output. `receipts` is null when no row has one. */
   files: { form: string | null; receipts: string | null } | null;
   producedAt: string | null;
   url: string | null;
-  /** Facts that changed since it was made (the listing, and the expense report's rows). With state `produced`: the text is stale. */
+  /** What changed since it was made: facts of its text (or the report's rows), of its image, and the deck. With `produced`: correct it first. */
   changed: string[];
   problem: string | null;
 }
@@ -132,8 +136,15 @@ interface PublicationDeps {
   context: (e: Event) => Promise<RecordContext>;
   now: () => Date;
   root: string;
-  /** The event's slide images: a chat names one of these, and nothing else on this machine. */
-  slides: (ctx: RecordContext) => EventSlides;
+  /** The event's slide images, drawn from the deck as it is now: a chat names one of these, and nothing else here. */
+  slides: (ctx: RecordContext) => Promise<EventSlides>;
+}
+
+/** The image of a text, when it has one. */
+interface WithImage {
+  image?: string;
+  imageFrom?: ImageSource;
+  imageShows?: NonNullable<Handover['imageShows']>;
 }
 
 /** One output of one event: a speaker post names its speaker. */
@@ -187,7 +198,16 @@ export class Publications {
    */
   async handOver(
     ctx: RecordContext,
-    a: { output: PublishedOutput; speakerId?: string; text: string; image?: string },
+    a: {
+      output: PublishedOutput;
+      speakerId?: string;
+      text: string;
+      image?: string;
+      /** When the image is a slide of the event's deck. */
+      imageFrom?: ImageSource;
+      /** What the record puts on that slide. */
+      imageShows?: NonNullable<Handover['imageShows']>;
+    },
     generator: string,
   ): Promise<Handover> {
     const what = this.name(ctx, a);
@@ -212,7 +232,9 @@ export class Publications {
         ...(a.speakerId ? { speakerId: a.speakerId } : {}),
         at: this.d.now().toISOString(),
         ...files,
-        ...(a.output === 'listing' ? { shown: listingFacts(ctx) } : {}),
+        ...(files.image && a.imageFrom ? { imageFrom: a.imageFrom } : {}),
+        ...(files.image && a.imageShows ? { imageShows: a.imageShows } : {}),
+        shown: factsOf(a, postFacts(ctx)),
       },
       generator,
     );
@@ -221,14 +243,16 @@ export class Publications {
   /**
    * The same, from a chat that wrote the text with the organiser: the one route that takes it. `facts` are the ones it
    * wrote from, as `/facts` gave them. They are the fingerprint, sent whole and not as a hash, because the refusal has
-   * to say what a fact WAS, and nothing here remembers what was read. They are compared, and never stored.
+   * to say what a fact WAS, and nothing here remembers what was read. They are compared, and never stored: what is kept
+   * with the text (`shown`) is the record's own, read here.
    *
-   * Only a `ready` output: a text that waits is not replaced from here, nor a page that is up.
+   * Only a `ready` output. A text that waits is replaced only when `replace` says so: a chat that knows nothing of it must
+   * not write over it unawares. A page that is up is not handed over.
    */
   async handOverFromChat(
     eventId: string,
     a: HandOverBody,
-  ): Promise<{ what: string; image: string | null }> {
+  ): Promise<{ what: string; image: string | null; imageFrom: ImageSource | null }> {
     if ((a.output === 'speaker_post') !== (a.speakerId !== undefined))
       throw new PublicationError(
         'A speaker post names its speaker (speakerId); no other output does.',
@@ -243,35 +267,71 @@ export class Publications {
     const what = this.name(ctx, target);
     this.mustBeOwed(ctx, target);
     const state = this.stateOf(ctx, target)?.state;
-    if (state !== 'ready')
+    if (state !== 'ready' && !(state === 'produced' && a.replace))
       throw new PublicationError(
         state === 'produced'
-          ? `A text for ${what} already waits to be published: nothing was recorded. To replace it: npm run event -- handover.`
-          : `${what} is already up: nothing was recorded.`,
+          ? `A text for ${what} already waits to be published (GET /api/waiting has it): nothing was recorded. If this one is to take its place, send it again with "replace": true.`
+          : state === 'outdated'
+            ? `${what} is already up, and out of date: a page that is up is not handed over, and nothing was recorded. Correct the page itself, then POST /api/events/${event._id}/published with its URL: that records that it shows what the record says now.`
+            : `${what} is already up, and shows what the record says: there is nothing to hand over, and nothing was recorded.`,
       );
     const [was, now] = [factsOf(target, a.facts), factsOf(target, postFacts(ctx))];
     const changed = factChanges(was, now);
     if (changed.length > 0)
       throw new StaleFactsError(what, changed, changedFacts(was, now), postFacts(ctx));
-    const image = a.slide === undefined ? undefined : this.slide(ctx, a.slide);
+    // A corrected text keeps the picture that waits with it, unless another slide is named.
+    const slide =
+      a.slide === undefined ? this.waitingImage(ctx, target) : await this.slide(ctx, a.slide);
     const h = await this.handOver(
       ctx,
-      { ...target, text: a.text, ...(image ? { image } : {}) },
+      { ...target, text: a.text, ...slide },
       'the publishing chat',
     );
-    return { what, image: h.image ?? null };
+    // Absolute, as `/waiting` gives it: this copy is the one to publish, and the one the record speaks of.
+    return {
+      what,
+      image: (h.image && insideEventFolder(event._id, h.image, this.d.root)) ?? null,
+      imageFrom: h.imageFrom ?? null,
+    };
+  }
+
+  /** The image of the text that waits. One that is gone is said: a post must not lose its picture in silence. */
+  private waitingImage(ctx: RecordContext, t: Which): WithImage {
+    const h = (ctx.event.handovers ?? []).find(same(t));
+    if (!h?.image) return {};
+    const image = insideEventFolder(ctx.event._id, h.image, this.d.root);
+    if (!image)
+      throw new PublicationError(
+        `The image that waits with ${this.name(ctx, t)} is not where it was recorded (${h.image}): nothing was recorded. Name a slide, from GET /api/events/${ctx.event._id}/slides.`,
+      );
+    // The text is being corrected, most likely for this very fact: the old picture must not go on with the new text.
+    const old = imageChanges(ctx, h.imageShows);
+    if (old.length > 0)
+      throw new PublicationError(
+        `The image that waits with ${this.name(ctx, t)} shows what the record no longer says (${old.join('; ')}): nothing was recorded. Name a slide that is ready, from GET /api/events/${ctx.event._id}/slides.`,
+      );
+    return {
+      image,
+      ...(h.imageFrom ? { imageFrom: h.imageFrom } : {}),
+      ...(h.imageShows ? { imageShows: h.imageShows } : {}),
+    };
   }
 
   /** By its name in the event's own list: a path, or a slide with something missing, is refused. */
-  private slide(ctx: RecordContext, name: string): string {
-    const { images, problem } = this.d.slides(ctx);
+  private async slide(ctx: RecordContext, name: string): Promise<WithImage> {
+    const { images, problem, deck } = await this.d.slides(ctx);
     const found = images.find((i) => i.name === name);
-    if (found?.ready) return found.path;
+    if (found?.ready)
+      return {
+        image: found.path,
+        ...(deck ? { imageFrom: imageSource(deck, name) } : {}),
+        ...(found.shows ? { imageShows: found.shows } : {}),
+      };
     const ready = images.filter((i) => i.ready).map((i) => i.name);
     throw new PublicationError(
       `${
         found
-          ? `The slide ${name} is not ready: something on it is missing.`
+          ? `The slide ${name} is not ready: ${found.why ?? 'something on it is missing.'}`
           : `There is no slide ${JSON.stringify(name)} for this event.${problem ? ` ${problem}` : ''}`
       }${ready.length > 0 ? ` Ready: ${ready.join(', ')}.` : ''} Nothing was recorded.`,
     );
@@ -367,6 +427,7 @@ export class Publications {
       text: textPath ? readFileSync(textPath, 'utf8').trimEnd() : null,
       textPath,
       image,
+      imageFrom: a?.imageFrom ?? null,
       files,
       producedAt: a?.at ?? null,
       url: r.state === 'outdated' ? r.url : null,
@@ -427,6 +488,7 @@ export class Publications {
             url: url.data,
             ...(files?.text ? { text: files.text } : {}),
             ...(files?.image ? { image: files.image } : {}),
+            ...(files?.imageFrom ? { imageFrom: files.imageFrom } : {}),
             ...(input.output === 'listing' ? { shown: made?.shown ?? facts } : {}),
           };
           return {
@@ -521,6 +583,8 @@ export const HandOverBodySchema = z
     text: z.string().max(20_000),
     /** A slide's `name`, from `/slides`. */
     slide: z.string().max(200).optional(),
+    /** A text for this output already waits, and this one takes its place. */
+    replace: z.boolean().optional(),
     /** `facts`, from `/facts`, as they were read. */
     facts: z
       .array(z.object({ key: z.string(), label: z.string(), value: z.string() }).strict())

@@ -16,8 +16,8 @@ blocked -> ready -> produced -> live <-> outdated         the Luma page: created
   `private/events/<id>/outputs/`. Refused while the output is blocked, and once a post is published.
 - **What waits, across all events**: `GET /api/waiting` answers `{ items: [...] }`, soonest event first. Each item has
   `eventId`, `event`, `date`, `output` (`announcement`, `speaker_post`, `listing`, `thank_you_post`, `expense_report`), `speakerId`, `speaker`, `state`
-  (`produced` or `outdated`), `text`, `textPath`, `image` (absolute paths), `files` (the expense report only), `producedAt`, `url`, `changed`, `problem`.
-  A `produced` listing with something in `changed` was written before a fact changed: its text is stale.
+  (`produced` or `outdated`), `text`, `textPath`, `image` (absolute paths), `imageFrom` ([below](#where-an-image-came-from)), `files` (the expense report only), `producedAt`, `url`, `changed`, `problem`.
+  A `produced` item with something in `changed` was made before that changed: [correct it first](#a-post-that-waits-while-the-record-changes).
 - **It is out**: `POST /api/events/<eventId>/published` with `{ output, url, speakerId?, at? }` (`speakerId` for a
   speaker post, `at` an ISO time, now by default). It needs `Content-Type: application/json` and
   `Origin: http://127.0.0.1:3000`, as every write does. The answer is `{ written, what, state, url, at, changed }`.
@@ -38,7 +38,7 @@ blocked -> ready -> produced -> live <-> outdated         the Luma page: created
 ### What a chat reads
 
 A chat writes the posts with you; the app writes none. It arrives knowing nothing, so everything it needs is a `GET` on
-the page's address (`http://127.0.0.1:3000`). These reads write nothing, and take no file path.
+the page's address (`http://127.0.0.1:3000`). These reads change nothing in the record, and take no file path.
 
 - **`/api/work`**: your list, as the morning report has it ([Your list](daily.md#your-list)), for every event. Here it has
   the title and `eventId`, and each line of `now` has its `output` (the name `/published` takes), `speakerIds` for
@@ -46,11 +46,15 @@ the page's address (`http://127.0.0.1:3000`). These reads write nothing, and tak
 - **`/api/events/<id>/facts`**: one event, to write from. `facts` are what the Luma page shows, confirmed speakers only.
   After the event `facts` has the attendance too.
   `speakers` has everyone who has not declined, with `confirmed`, `linkedin` and `photo`: one with `confirmed: false` is
-  not to be named in a post. Also the registration link, the activation form's answers, the run of show, the outcome,
+  not to be named in a post, and has `(NOT CONFIRMED)` after the name in `runOfShow`. Also the registration link, the activation form's answers, the run of show, the outcome,
   and what each output lacks. The outcome's "what went badly" is for MongoDB's form, not for a post.
-- **`/api/events/<id>/slides`**: the slide images, `{ images: [{ name, path, ready }], problem }`, paths absolute.
-  `ready: false` is a slide with something missing (`NOT-READY` in its name): not one to publish. With no images,
-  `problem` says why.
+- **`/api/events/<id>/slides`**: the slide images, `{ images: [{ name, path, ready }], problem, deck }`, paths absolute.
+  They are [drawn when asked for](#the-slide-images), from the deck as it is then: the first time takes 6 to 20 seconds,
+  after that nothing until the deck changes. `deck` is which one: `{ sha256, modifiedAt, by }`, `by` being `build` or `hand`.
+  `ready: false` is not one to publish, and `why` says so: something on it is missing (`NOT-READY` in its name), it has a
+  speaker who is not confirmed now, or [the record has changed](#a-slide-that-shows-what-the-record-no-longer-says) since it was built. The last two are
+  read from the record at every call. With no images,
+  `problem` says why, and what to run.
 - **`/api/post-examples`**: your own posts to write like, and those not to, from the files below.
 
 ### The handover
@@ -62,14 +66,53 @@ POST /api/events/<eventId>/handover
 
 - **It takes** the text, for an `announcement`, a `speaker_post` (with `speakerId`), the `listing` or a `thank_you_post`, and the `name` of one
   of the event's slides (optional). Any other field is refused, and nothing in the record's facts can be changed here.
-- **Only a `ready` output.** A text that already waits is not replaced from a chat: `event -- handover` does that.
+- **Only a `ready` output, or its own text that waits.** To correct a text before it is published, send it again with
+  `"replace": true`: without it the answer is a refusal, so that a chat that knows nothing of the first text does not write over it.
+  The image that waits stays, unless `slide` names another. The facts are compared again. A post that is out is not replaced.
+- **A Luma page that is up is not handed over.** When it is out of date, correct the page itself and call `/published` with its URL
+  again: that records that it shows what the record says now.
+- **A refusal says what to do next**: the field that is wrong in the body, the header that is missing, the call to make instead.
 - **`facts` goes back exactly as `/facts` gave it**, so keep that answer in a file rather than typing it again. It is
-  compared with the record and not stored. The whole list, not a hash: a hash could say only that something changed.
+  compared with the record and not stored (the record's own facts are kept beside the text). The whole list, not a hash: a hash could say only that something changed.
 - **If a fact changed while the text was being written**, the answer is 409 and nothing is recorded: `changed` has each one
   with `was` and `now`, and `facts` is the list to send back. Correct that in the text and send it again. A speaker's
   post is not refused for another speaker's talk, nor a thank-you for anything but the title, date, venue, co-hosts,
   attendance, and the speakers with their titles. Who ran the evening is in the run of show, and is not compared.
-- It needs the same `Content-Type` and `Origin` as every write. The answer is `{ what, image }`.
+- It needs the same `Content-Type` and `Origin` as every write. The answer is `{ what, image, imageFrom }`. `image` is the
+  copy that is kept, by its absolute path: publish that one, because it is the one the record speaks of. The slide is
+  drawn from the deck as it is at the handover, which may have been edited since `/slides` was read.
+
+### A post that waits while the record changes
+
+Every text keeps the facts it was written from until it is published, and they are compared with the record at every read: the ones
+the handover compares, so a speaker's post is not stale for another speaker's talk. A picture keeps what the record said
+of its slide, which has things no text does: the short titles and the logos. What differs is in `changed` ("start time: 18:30 -> 19:00", "on
+the image, event title: ... -> ..."), on the event's page, and in your list: "written, to publish; the record has changed since". A fact
+changed back clears it. Nothing is blocked: you may have nothing to correct, and `published` records what you say is out.
+
+To correct it, the chat reads `/facts` again and sends the text with `"replace": true`. A picture that shows something old is not kept with
+the new text: the answer is a refusal that asks for a slide. Once a post is published it is `done`, and is not compared any more.
+
+**Not compared:** a text handed over before 2026-12-31, which kept no facts, and what is on a picture you hand over yourself with
+`--image`. For that picture only the deck is compared, when it is a slide made here.
+
+### Where an image came from
+
+The deck may have been edited by hand, so a slide's name does not say what its picture shows. Each image says which deck it
+was drawn from, in two places:
+
+- **On the slide** (`deck` in `/slides`): the deck now. It is a statement about this moment and is not stored in the record.
+- **On the handover** (`imageFrom`): `slide`, `deckSha256`, `deckModifiedAt`, `deckBy`. This is the record. `deckBy` is decided
+  then, `build` (as the generator left it) or `hand` (edited since, or not its own): what the builds wrote moves on. It
+  goes with the post when it is published, so a published post keeps it.
+
+`event -- show` says it for what waits and what is out: "02-opening.png, from your own edit of the deck (saved ..., first 12 of
+the checksum); the deck has changed since". That last part is compared at every read and never stored; a drive that cannot be read is said
+as that, never as a change. While a post waits, a deck that has moved on is in `changed`, and in your list: "written, to
+publish; the deck has changed since its image was made". It is the whole deck that is compared: a change to another slide counts.
+
+`event -- handover --image <file>` records it too when the file is one that `npm run deck -- slides` made. For any other file
+(a photo, a screenshot) there is no `imageFrom`, and the command says so.
 
 ### Post examples
 
@@ -104,7 +147,7 @@ affiliation, talk title, abstract, about the author, language, duration, LinkedI
 
 ## The event deck (M12)
 
-`deck.pptx` and one image per slide, made from the MongoDB design kit and the record: the intro, the opening (solo, or
+`deck.pptx`, made from the MongoDB design kit and the record: the intro, the opening (solo, or
 joint with the co-host's logo), one slide per talk, the closing. No model is used, and the kit is filled, not redesigned. Spec: `specs/M12-deck.md`.
 
 **No slide of the deck has a registration link** (decided 2026-12-30 and 31; the kit no longer has a place for one). The deck
@@ -121,7 +164,8 @@ setting of the event: the same speaker is on light as talk 1 and on dark as talk
 
 ```bash
 npm run deck -- check <eventId>               # what each slide is blocked on; writes nothing
-npm run deck -- build <eventId>               # the event's folder under DECK_OUTPUT_DIR (a private local one by default)
+npm run deck -- build <eventId>               # deck.pptx, in the event's folder under DECK_OUTPUT_DIR (a private local one by default); no images
+npm run deck -- slides <eventId>              # the images of the deck as it is now, your own edits included
 npm run deck -- build <eventId> --out <root>  # under another assets root, for this run
 npm run deck -- prove                         # does LibreOffice draw the kit's fonts at their measured width?
 npm run events -- organisation-logo <orgId> --file <svg|pdf|png|jpg> [--for "main slide"|venue|"dark background"|"light background"]   # or send it to the bot, below
@@ -129,10 +173,43 @@ npm run event -- set <eventId> --field speakers.<id>.displayTitle --value "..." 
 ```
 
 It is rebuilt whole on every run, so a later time or speaker is picked up by running it again. A slide on which the
-kit's own text still shows is made, reported as blocked, and its image has `NOT-READY` in the name. Talks are numbered
+kit's own text still shows is made, reported as blocked, and its image will have `NOT-READY` in the name. Talks are numbered
 by the run of show; send the bot "talk 2, speakers Ana Ferreira and Bea Two" to say who gives one. If a file there is not as the generator left it, it **stops and writes nothing**; `--overwrite` goes
 on and keeps a copy. `npm run daily` rebuilds every
 upcoming deck and reports what is blocked; a missing photo is reported once, not every morning.
+
+### The slide images
+
+**A build makes no image**, and neither does the daily run. They are drawn when one is asked for (`/slides`, a handover that names a
+slide, `npm run deck -- slides`), from `deck.pptx` as it is at that moment: a slide you edit at 09:00 is what a post at 11:00
+shows. They are drawn by the request itself and not by a command you are told to run, because a chat asking for a slide is the moment
+it should exist.
+
+- They are kept in `private/deck/slides/<eventId>/`, in a folder named after the deck's checksum, for the last two decks. A deck
+  that changed has another folder, so an image is never older than its deck. Nothing is written beside the deck on the drive;
+  the images that older builds left in `slides/` there are taken away by the next build, unless one was changed since.
+- **A deck edited by hand**: a slide keeps its name while it has at least half of the words only it had, wherever it was moved to.
+  One that is not recognised is `NN-your-slide.png`. A slide that lacked something when it was built stays `NOT-READY`: what you
+  put there by hand is not seen. When it is complete, hand it over yourself with `event -- handover --image`.
+- A hidden slide is not drawn. A deck saved without the kit's fonts inside is refused, because LibreOffice would draw others.
+- **An event that is over** has its images as long as it has a deck; without one, `npm run deck -- build` still makes it.
+- LibreOffice's trouble is found when an image is asked for, not at 07:00: `npm run deck -- prove` looks ahead of time.
+
+#### A slide that shows what the record no longer says
+
+A build keeps what it printed on each slide: the date and time (on the opening and every talk), the event's title, the venue and
+its address, the talk's title, each speaker's name, role and company, and which photo and logo files. That is compared with the record
+each time the slides are asked for, and at a handover. A difference makes the slide not ready at once, and `why` says it: "time (06:30 PM -
+08:30 PM -> 07:00 PM - 08:30 PM)". Only the slides it is printed on stop. A fact changed back makes them ready again.
+
+**A deck edited by hand is asked differently**, because no build touches it: you may have put the new time there yourself. There the words on
+the slide decide: it is ready once it shows the new value and not the old one. A photo or a logo cannot be read like that, so a new one
+on the record stops the slide until you hand it over yourself. While the record has not changed, what you wrote by hand is not questioned.
+
+After the handover the picture is compared too: [a post that waits](#a-post-that-waits-while-the-record-changes).
+
+The deck is made without its images, and is not `produced`: that stage is for what leaves the system. A post never waited for a
+slide, so your list offers it whether or not one was ever drawn, and it can go out with no image.
 
 The folder is `YYYYMMDD MUG - partners - venue`, named from the record and found by its date alone, so it can be renamed.
 A speaker's photo comes from you: send it to the bot with the note about them as its caption. Nothing is fetched.
@@ -153,9 +230,8 @@ it does not know is said back, with the list, and never guessed. A slide whose p
 purpose's logo is never used for it. Purposes are one table, `LOGO_PURPOSES` in `src/domain/organisation-logo.ts`.
 
 **The folder is a cloud drive's.** A file that is there is written in place, the same file with other contents: a temporary
-file renamed over it, or a delete and a new one, can look like a deletion to the drive's app. Only an image whose name the
-deck no longer has is deleted, and the folder is renamed only when the record's names change. The daily run waits half a
-minute after writing and reads every file back: one that is not there is in the morning report, "the deck is blocked on a
+file renamed over it, or a delete and a new one, can look like a deletion to the drive's app. The folder is renamed only when the record's names change. The daily run waits half a
+minute after writing and reads every deck back: one that is not there is in the morning report, "the deck is blocked on a
 file that is not there", and the run counts as failed. One that went later is reported by the next run, which has made it
 again. `npm run deck -- build` reads back too, at once.
 

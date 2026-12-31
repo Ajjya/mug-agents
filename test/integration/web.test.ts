@@ -634,10 +634,14 @@ describe('M7: the page over the intake service, on 127.0.0.1', () => {
     await declareWrite(SEED, () =>
       new EventAdmin(new MongoEventsRepository(mongo.db), 'Europe/Lisbon').patch(e._id, {
         speakers: [{ speakerId: yes._id, title: 'Indexes' }, { speakerId: maybe._id }],
+        runOfShow: [
+          { kind: 'speaker', speakerId: yes._id, coSpeakerIds: [maybe._id] },
+          { kind: 'host_talk', presenter: { speakerId: maybe._id } },
+        ],
       }),
     );
 
-    const facts = await getJson<{ facts: unknown; speakers: unknown }>(
+    const facts = await getJson<{ facts: unknown; speakers: unknown; runOfShow: string[] }>(
       r,
       `/api/events/${e._id}/facts`,
     );
@@ -646,6 +650,8 @@ describe('M7: the page over the intake service, on 127.0.0.1', () => {
       { name: 'Ana Ferreira', confirmed: true, linkedin: 'https://example.org/confirmed' },
       { name: 'Basil Smith', confirmed: false, linkedin: 'https://example.org/invited' },
     ]);
+    expect(facts.runOfShow[0]).toContain('Ana Ferreira, Basil Smith (NOT CONFIRMED)');
+    expect(facts.runOfShow[1]).toContain('Basil Smith (NOT CONFIRMED)');
     expect(JSON.stringify(facts.facts)).toContain('Ana Ferreira');
     expect(JSON.stringify(facts.facts)).not.toContain('Basil Smith');
 
@@ -763,7 +769,14 @@ describe('M7: the page over the intake service, on 127.0.0.1', () => {
     ] as const)
       expect({ status: (await postJson(r, over, body)).status }).toEqual({ status });
     const fixed = { ...sent, facts: told.facts };
+    const why = async (body: object, origin?: string) =>
+      await (await postJson(r, over, body, origin)).text();
+    expect(await why({ ...fixed, endTime: '22:00' })).toMatch(/endTime.*sends the bot a note/);
+    expect(await why(sent)).toMatch(/Malformed request: facts: /);
     expect((await postJson(r, over, fixed, 'https://evil.example')).status).toBe(403);
+    expect(await why(fixed, 'https://evil.example')).toMatch(
+      /sends the header Origin: http:\/\/127\.0\.0\.1:\d+/,
+    );
     expect(writes.length).toBe(still);
     expect((await postJson(r, over, fixed)).status).toBe(200);
     expect(new Set(writes.slice(still).map((w) => w.collection))).toEqual(

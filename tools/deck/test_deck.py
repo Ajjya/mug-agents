@@ -200,6 +200,33 @@ class Deck(unittest.TestCase):
                 tones = ["dark" if v < 90 else "light" for v in halves]
                 self.assertEqual(tones, [talks["title"], talks["speakers"]], halves)
 
+    def test_any_deck_is_drawn_and_says_the_words_on_each_slide(self):
+        soffice = "/Applications/LibreOffice.app/Contents/MacOS/soffice"
+        if not Path(soffice).is_file():
+            self.skipTest("LibreOffice is not here")
+        prs = deck.assemble(self.kit, self.plan)[0]
+        ids = prs.slides._sldIdLst
+        ids.insert(0, ids[2])  # talk 1 moved to the front
+        prs.slides[1]._element.set("show", "0")  # the intro hidden
+        p, out = Path(self.tmp.name) / "edited.pptx", Path(self.tmp.name) / "out"
+        out.mkdir()
+        deck.save(prs, p)
+        drawn = deck.render(soffice, p, out)
+        self.assertEqual([d["file"] for d in drawn], [f"{i:02d}.png" for i in range(1, 7)])
+        self.assertEqual(sorted(x.name for x in out.iterdir()), [d["file"] for d in drawn])
+        self.assertIn(" change streams at scale ", f" {' '.join(drawn[0]['words'])} ")  # across the line breaks
+        self.assertIn(" march 2 2027 06 30 pm 08 30 pm ", f" {' '.join(drawn[0]['words'])} ")
+        self.assertIn("hosted", drawn[1]["words"])
+
+    def test_a_deck_saved_without_its_fonts_is_not_drawn_with_others(self):
+        prs = deck.assemble(self.kit, self.plan)[0]
+        fonts = prs.part._element.find(f"{deck.NS_P}embeddedFontLst")
+        fonts.getparent().remove(fonts)
+        p = Path(self.tmp.name) / "no-fonts.pptx"
+        deck.save(prs, p)
+        with self.assertRaisesRegex(deck.DeckError, "without the fonts it uses .*Special Gothic"):
+            deck.render("no soffice needed", p, self.tmp.name)
+
     def test_more_than_four_speakers_is_refused_with_the_count(self):
         talk = {"number": 1, "title": "Sharding", "speakers": [{"name": f"Name {i}"} for i in range(5)]}
         prs, report = deck.assemble(self.kit, {**self.plan, "talks": [talk]})

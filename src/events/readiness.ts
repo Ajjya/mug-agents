@@ -1,13 +1,14 @@
 import type { EventSpeaker, Handover, Produced, ProducedOutput } from '../domain/event.schema.js';
-import { deckPlan } from '../deck/deck-plan.js';
+import { deckPlan, imageChanges } from '../deck/deck-plan.js';
 import { reportFacts } from './expense-form.js';
 import { isUnexplained } from './expense-guards.js';
-import { changedFacts, listingFacts } from './listing-facts.js';
+import { changedFacts, factsOf, listingFacts, postFacts } from './listing-facts.js';
 import { utcToLocal } from './local-time.js';
 import { isSkipped, segmentSpeakers } from './talk-order.js';
 import {
   cityOf,
   activeTalks,
+  deckMoved,
   isConfirmed,
   isDeclined,
   isFreeText,
@@ -99,6 +100,9 @@ export interface Precondition {
   /** The next step, when there is a command for it. */
   how?: string;
 }
+
+/** In `changed`: the text may be right, and its picture is of a deck that is not the one there now. */
+export const DECK_MOVED = 'the deck, since the image was drawn from it';
 
 interface Common {
   consumer: Consumer;
@@ -360,8 +364,15 @@ export function readiness(
     if (blockedBy.length > 0) return { state: 'blocked', consumer, label, blockedBy, ...at };
     // After the preconditions: a text written for a speaker who is no longer confirmed must not go out.
     if (artefact) {
-      const now = output === 'expense_report' ? reportFacts(e.expenses ?? []) : listingFacts(ctx);
-      const changed = artefact.shown ? changedFacts(artefact.shown, now) : [];
+      const now =
+        artefact.output === 'expense_report'
+          ? reportFacts(e.expenses ?? [])
+          : factsOf({ output: artefact.output, speakerId }, postFacts(ctx));
+      const changed = [
+        ...(artefact.shown ? changedFacts(artefact.shown, now) : []),
+        ...imageChanges(ctx, artefact.imageShows),
+        ...(artefact.imageFrom && deckMoved(ctx, artefact.imageFrom) ? [DECK_MOVED] : []),
+      ];
       return { state: 'produced', consumer, label, artefact, changed, ...at };
     }
     return { state: 'ready', consumer, label, toFill, ...at };

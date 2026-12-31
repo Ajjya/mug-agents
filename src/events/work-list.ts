@@ -3,6 +3,7 @@ import { utcToLocal } from './local-time.js';
 import {
   dayMonth,
   daysBetween,
+  DECK_MOVED,
   GUIDANCE_WEEKS,
   isOver,
   OUTPUT_OF,
@@ -96,7 +97,12 @@ function doable(r: Readiness): { state: string; note?: string } | undefined {
     case 'ready':
       return { state: 'ready', note: MADE[r.consumer].how };
     case 'produced': {
-      const stale = r.changed.length > 0 ? '; the record has changed since' : '';
+      const stale = [
+        ...(r.changed.some((c) => c !== DECK_MOVED) ? ['; the record has changed since'] : []),
+        ...(r.changed.includes(DECK_MOVED)
+          ? ['; the deck has changed since its image was made']
+          : []),
+      ].join('');
       return {
         state: 'produced',
         note:

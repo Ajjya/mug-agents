@@ -1,3 +1,4 @@
+import { deckPlan, printedFacts } from '../../src/deck/deck-plan.js';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -7,7 +8,8 @@ import { factsOf, listingFacts, postFacts } from '../../src/events/listing-facts
 import { readPublishedNote } from '../../src/events/publication-note.js';
 import { readiness, renderReadiness, wants, type Readiness } from '../../src/events/readiness.js';
 import { loadRecordContext } from '../../src/events/record-context.js';
-import { renderBrief, type RecordContext } from '../../src/events/record-view.js';
+import { eventWork } from '../../src/events/work-list.js';
+import { renderBrief, renderShow, type RecordContext } from '../../src/events/record-view.js';
 import { speakerInput } from '../support/fixtures.js';
 import { buildIntake, msg, NOW, seed } from '../support/intake-harness.js';
 
@@ -15,6 +17,11 @@ const TZ = 'Europe/Lisbon';
 const URL = 'https://example.org/posts/1';
 const LUMA = 'https://luma.example/feb';
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0, 0, 0, 0, 0]);
+const DECK = {
+  sha256: 'ab'.repeat(32),
+  modifiedAt: '2026-12-14T09:02:00.000Z',
+  by: 'hand' as const,
+};
 const CHAT = { via: 'agent', source: { kind: 'agent', name: 'the publishing chat' } } as const;
 
 /** February with a venue, a co-host and one confirmed speaker: every output that leaves the system is ready. */
@@ -220,6 +227,7 @@ describe('a text from the chat: the text, a slide by name, an output that is rea
     const path = join(w.root, '02-opening.png');
     writeFileSync(path, PNG);
     w.slides.images.push({ name: '02-opening.png', path, ready: true });
+    w.slides.deck = DECK;
     const before = await w.admin.find(w.feb._id);
     const r = await w.pubs.handOverFromChat(w.feb._id, {
       output: 'announcement',
@@ -227,9 +235,21 @@ describe('a text from the chat: the text, a slide by name, an output that is rea
       slide: '02-opening.png',
       facts: await read(w),
     });
-    expect(r.what).toBe('the announcement post of Vector search in production');
+    const imageFrom = {
+      slide: '02-opening.png',
+      deckSha256: DECK.sha256,
+      deckModifiedAt: DECK.modifiedAt,
+      deckBy: 'hand',
+    };
+    expect(r).toMatchObject({
+      what: 'the announcement post of Vector search in production',
+      imageFrom,
+    });
     rmSync(path);
+    // The kept copy, by a path the chat can use.
+    expect(readFileSync(r.image ?? '')).toEqual(PNG);
     const [item] = await w.pubs.waiting();
+    expect(item).toMatchObject({ image: r.image, imageFrom });
     expect(item).toMatchObject({ output: 'announcement', text: 'Come!', changed: [] });
     expect(readFileSync(item?.image ?? '')).toEqual(PNG);
     const after = await w.admin.find(w.feb._id);
@@ -238,9 +258,181 @@ describe('a text from the chat: the text, a slide by name, an output that is rea
     expect(Object.keys(after.handovers?.[0] ?? {}).sort()).toEqual([
       'at',
       'image',
+      'imageFrom',
       'output',
+      'shown',
       'text',
     ]);
+    expect(after.handovers?.[0]?.shown).toContainEqual({
+      key: 'startTime',
+      label: 'start time',
+      value: '18:30',
+    });
+  });
+
+  it('where the image came from goes with the post when it is published, and the record says if the deck moved on', async () => {
+    const w = await world();
+    const path = join(w.root, '02-opening.png');
+    writeFileSync(path, PNG);
+    w.slides.images.push({ name: '02-opening.png', path, ready: true });
+    w.slides.deck = DECK;
+    await w.pubs.handOverFromChat(w.feb._id, {
+      output: 'announcement',
+      text: 'Come!',
+      slide: '02-opening.png',
+      facts: await read(w),
+    });
+    const with_ = async (deck: RecordContext['deck']) => {
+      const ctx = { ...(await w.ctx()), ...(deck === undefined ? {} : { deck }) };
+      const post = readiness(ctx, NOW).find((r) => r.consumer === 'Announcement post');
+      const list = eventWork(ctx, NOW)?.now.find((l) => l.output === 'announcement')?.text;
+      return { show: renderShow(ctx), post, list };
+    };
+    const same = await with_(DECK);
+    expect(same.show).toContain('02-opening.png, from your own edit of the deck (saved 2026-12-');
+    expect(same.show).toContain('the deck is still that one');
+    expect(same.post).toMatchObject({ state: 'produced', changed: [] });
+    const moved = await with_({ ...DECK, sha256: 'c'.repeat(64) });
+    expect(moved.show).toContain('the deck has changed since');
+    expect(moved.list).toBe(
+      'announcement: written, to publish; the deck has changed since its image was made',
+    );
+    expect((await with_(null)).show).toContain('the deck is not there any more');
+    // A drive that cannot be read is not a deck that changed.
+    expect(await with_(undefined)).toMatchObject({ post: { changed: [] } });
+
+    await w.pubs.markPublished({ eventId: w.feb._id, output: 'announcement', url: URL }, CHAT);
+    const [done] = (await w.admin.find(w.feb._id)).produced ?? [];
+    expect(done?.imageFrom).toMatchObject({ deckSha256: DECK.sha256, deckBy: 'hand' });
+    expect((await with_({ ...DECK, sha256: 'c'.repeat(64) })).show).toMatch(
+      /announcement: .*posts\/1\n {4}image: 02-opening\.png, from your own edit.*has changed since/,
+    );
+  });
+
+  describe('a post that waits, against the record as it is now', () => {
+    const waitingPost = async () => {
+      const w = await world();
+      await w.pubs.handOverFromChat(w.feb._id, {
+        output: 'announcement',
+        text: 'At 18:30',
+        facts: await read(w),
+      });
+      await w.pubs.handOverFromChat(w.feb._id, {
+        output: 'speaker_post',
+        speakerId: w.ana._id,
+        text: 'Ana!',
+        facts: await read(w),
+      });
+      const changed = async () =>
+        Object.fromEntries((await w.pubs.waiting()).map((i) => [i.output, i.changed]));
+      return { ...w, changed };
+    };
+
+    it('a changed fact is said in what waits and in the list; changed back, it is gone', async () => {
+      const w = await waitingPost();
+      expect(await w.changed()).toEqual({ announcement: [], speaker_post: [] });
+      await w.patch({ startTime: '19:00' });
+      const line = ['start time: 18:30 -> 19:00'];
+      expect(await w.changed()).toEqual({ announcement: line, speaker_post: line });
+      expect(
+        eventWork(await w.ctx(), NOW)?.now.find((l) => l.output === 'announcement')?.text,
+      ).toBe('announcement: written, to publish; the record has changed since');
+      await w.patch({ startTime: '18:30' });
+      expect(await w.changed()).toEqual({ announcement: [], speaker_post: [] });
+      // Corrected and sent again, it is compared with what it was corrected to.
+      w.clock.now = new Date(w.clock.now.getTime() + 60_000);
+      await w.patch({ startTime: '19:00' });
+      await w.pubs.handOverFromChat(w.feb._id, {
+        output: 'announcement',
+        text: 'At 19:00',
+        facts: await read(w),
+        replace: true,
+      });
+      expect(await w.changed()).toEqual({ announcement: [], speaker_post: line });
+    });
+
+    it("a speaker's post is not stale for another speaker's talk; the announcement is", async () => {
+      const w = await waitingPost();
+      const e = await w.admin.find(w.feb._id);
+      await w.patch({
+        speakers: (e.speakers ?? []).map((t) =>
+          t.speakerId === w.ana._id ? t : { ...t, title: 'Other' },
+        ),
+      });
+      expect(await w.changed()).toEqual({ announcement: [], speaker_post: [] }); // not confirmed: in no text
+      await w.patch({
+        speakers: (e.speakers ?? []).map((t) =>
+          t.speakerId === w.ana._id ? { ...t, title: 'Joins' } : t,
+        ),
+      });
+      const line = ['Ana Ferreira: title: Indexes -> Joins'];
+      expect(await w.changed()).toEqual({ announcement: line, speaker_post: line });
+    });
+
+    it('published, it is done: a later change does not reopen it, and its facts are not kept', async () => {
+      const w = await waitingPost();
+      await w.pubs.markPublished({ eventId: w.feb._id, output: 'announcement', url: URL }, CHAT);
+      await w.patch({ startTime: '19:00' });
+      expect((await w.state('Announcement post')).state).toBe('done');
+      expect(Object.keys(await w.changed())).toEqual(['speaker_post']);
+      const [done] = (await w.admin.find(w.feb._id)).produced ?? [];
+      expect(done?.shown).toBeUndefined();
+    });
+
+    it('its picture too, for what no text has; a corrected text does not take an old picture with it', async () => {
+      const w = await world();
+      const path = join(w.root, '02-opening.png');
+      writeFileSync(path, PNG);
+      const offer = async () => {
+        const facts = printedFacts(deckPlan(await w.ctx()), 'opening');
+        w.slides.images.splice(0, 9, {
+          name: '02-opening.png',
+          path,
+          ready: true,
+          shows: { key: 'opening', facts },
+        });
+      };
+      await offer();
+      w.slides.deck = DECK;
+      const give = async (a: object) => {
+        w.clock.now = new Date(w.clock.now.getTime() + 60_000);
+        return await w.pubs.handOverFromChat(w.feb._id, {
+          output: 'announcement',
+          text: 'x',
+          facts: await read(w),
+          ...a,
+        });
+      };
+      await give({ slide: '02-opening.png' });
+      expect((await w.pubs.waiting())[0]?.changed).toEqual([]);
+      await w.patch({ displayTitle: 'Vectors' });
+      const line = 'on the image, event title: Vector search in production -> Vectors';
+      expect((await w.pubs.waiting())[0]?.changed).toEqual([line]);
+      await expect(give({ replace: true })).rejects.toThrow(line);
+      expect((await w.pubs.waiting())[0]?.text).toBe('x');
+      await offer();
+      await give({ text: 'y', replace: true, slide: '02-opening.png' });
+      expect((await w.pubs.waiting())[0]).toMatchObject({ text: 'y', changed: [] });
+      // The same picture with another text keeps being compared.
+      await give({ text: 'z', replace: true });
+      await w.patch({ displayTitle: 'Vectors, again' });
+      expect((await w.pubs.waiting())[0]?.changed).toHaveLength(1);
+    });
+  });
+
+  it('a post is offered whether or not a slide of it was ever drawn', async () => {
+    const w = await world();
+    w.slides.problem = 'No slides: this event has no deck.';
+    expect(eventWork(await w.ctx(), NOW)?.now.map((l) => l.output)).toContain('announcement');
+    const facts = await read(w);
+    const post = { output: 'announcement' as const, text: 'x', facts };
+    await expect(
+      w.pubs.handOverFromChat(w.feb._id, { ...post, slide: '02-opening.png' }),
+    ).rejects.toThrow('this event has no deck');
+    expect(await w.pubs.handOverFromChat(w.feb._id, post)).toMatchObject({
+      image: null,
+      imageFrom: null,
+    });
   });
 
   it('a fact changed since: refused, naming it with what it was and is, whole; then the corrected text goes in', async () => {
@@ -308,9 +500,51 @@ describe('a text from the chat: the text, a slide by name, an output that is rea
     await expect(give({ text: 'other' })).rejects.toThrow('already waits');
     expect((await w.pubs.waiting())[0]?.text).toBe('x');
     await w.pubs.markPublished({ eventId: w.feb._id, output: 'listing', url: LUMA }, CHAT);
-    await expect(give({ output: 'listing' })).rejects.toThrow('already up');
+    await expect(give({ output: 'listing' })).rejects.toThrow('nothing to hand over');
+    // Out of date: the way out is said, and it works.
+    await w.patch({ startTime: '19:00' });
+    await expect(give({ output: 'listing', replace: true })).rejects.toThrow(
+      `POST /api/events/${w.feb._id}/published with its URL`,
+    );
+    await w.pubs.markPublished({ eventId: w.feb._id, output: 'listing', url: LUMA }, CHAT);
+    expect((await w.state('Listing (Luma)')).state).toBe('live');
     await w.patch({ phase: 'cancelled' });
     await expect(give()).rejects.toThrow('cancelled');
+  });
+
+  it('a waiting text is replaced when the chat says so: its picture stays, unless another slide is named', async () => {
+    const w = await world();
+    const path = join(w.root, 'x.png');
+    writeFileSync(path, PNG);
+    const [one, two] = ['02-opening.png', '03-talk-1-ana-ferreira.png'];
+    w.slides.images.push({ name: one, path, ready: true }, { name: two, path, ready: true });
+    w.slides.deck = DECK;
+    const give = async (a: object) =>
+      await w.pubs.handOverFromChat(w.feb._id, {
+        output: 'announcement',
+        text: 'x',
+        facts: await read(w),
+        ...a,
+      });
+    await give({ text: 'first', slide: one });
+    await expect(give({ text: 'second' })).rejects.toThrow('"replace": true');
+    w.clock.now = new Date(w.clock.now.getTime() + 60_000);
+    expect((await give({ text: 'second', replace: true })).imageFrom?.slide).toBe(one);
+    let items = await w.pubs.waiting();
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ text: 'second', problem: null });
+    expect(readFileSync(items[0]?.image ?? '')).toEqual(PNG);
+    w.clock.now = new Date(w.clock.now.getTime() + 60_000);
+    await give({ text: 'third', slide: two, replace: true });
+    items = await w.pubs.waiting();
+    expect(items[0]).toMatchObject({ text: 'third', imageFrom: { slide: two } });
+    // Still checked against the record; a picture that went is not lost in silence.
+    await stale(give({ text: 'fourth', replace: true, facts: [] }));
+    rmSync(items[0]?.image ?? '');
+    await expect(give({ text: 'fourth', replace: true })).rejects.toThrow('Name a slide');
+    // Once it is out there is nothing to replace.
+    await w.pubs.markPublished({ eventId: w.feb._id, output: 'announcement', url: URL }, CHAT);
+    await expect(give({ text: 'fifth', replace: true })).rejects.toThrow('already published');
   });
 
   it('a slide is one of the names given, ready, and never a path', async () => {
@@ -333,13 +567,14 @@ describe('a text from the chat: the text, a slide by name, an output that is rea
     expect(await w.pubs.waiting()).toEqual([]);
   });
 
-  it('the body has these five fields; any other, a field of the record above all, is refused', () => {
+  it('the body has these six fields; any other, a field of the record above all, is refused', () => {
     const body = { output: 'announcement', text: 'x', facts: [] };
     const ok = (b: object) => HandOverBodySchema.safeParse(b).success;
     expect(ok(body)).toBe(true);
     expect(Object.keys(HandOverBodySchema.shape).sort()).toEqual([
       'facts',
       'output',
+      'replace',
       'slide',
       'speakerId',
       'text',

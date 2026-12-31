@@ -9,6 +9,7 @@ import { segmentSpeakers } from './talk-order.js';
 import { missingFiles, type MissingFile } from './needed-files.js';
 import type { ContactLite } from './people.js';
 import type { RecordContext } from './record-view.js';
+import { deckNow } from '../deck/deck-slides.js';
 
 interface ContextDeps {
   organisations: OrganisationsRepository;
@@ -21,6 +22,8 @@ interface ContextDeps {
   timeZone: string;
   /** Required, so no caller of readiness can forget that a missing file blocks its output. */
   missingFiles: () => readonly MissingFile[];
+  /** The deck as it is now. Asked only when an image on the record was drawn from it: the file is large, and on a drive. */
+  deckNow?: (ctx: RecordContext) => RecordContext['deck'];
 }
 
 /** Everything the views need to name what the record refers to. Reads only. */
@@ -46,7 +49,7 @@ export async function loadRecordContext(event: Event, deps: ContextDeps): Promis
   }
   const contacts = new Map<string, ContactLite>();
   for (const c of await deps.contacts()) contacts.set(c._id.toLowerCase(), c);
-  return {
+  const ctx: RecordContext = {
     event,
     venue,
     coHosts,
@@ -57,6 +60,9 @@ export async function loadRecordContext(event: Event, deps: ContextDeps): Promis
     timeZone: deps.timeZone,
     missingFiles: deps.missingFiles(),
   };
+  if (![...(event.handovers ?? []), ...(event.produced ?? [])].some((p) => p.imageFrom)) return ctx;
+  const deck = deps.deckNow?.(ctx);
+  return deck === undefined ? ctx : { ...ctx, deck };
 }
 
 /** `loadRecordContext` for a configured app: the organiser from config, the contacts from the database. */
@@ -82,5 +88,6 @@ export function recordContextLoader(
       defaultCity: config.EVENT_CITY,
       timeZone: config.EVENT_TIME_ZONE,
       missingFiles: () => missingFiles(root, config),
+      deckNow: (ctx) => deckNow(ctx, config.DECK_OUTPUT_DIR, root),
     });
 }

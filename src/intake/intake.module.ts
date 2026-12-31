@@ -166,7 +166,7 @@ function intakeWorld(
           context: recordContextLoader(db, config, organisations, speakers, root),
           now: () => new Date(),
           root,
-          slides: (ctx) => eventSlides(ctx, config.DECK_OUTPUT_DIR, root, new Date()),
+          slides: (ctx) => eventSlides(ctx, config, root),
         }),
     },
     {

@@ -241,9 +241,9 @@ export async function buildIntake(o: IntakeOptions = {}) {
     root,
   });
   /** What the deck's folder holds; a test may put slides here. */
-  const slides: EventSlides = { images: [], problem: null };
+  const slides: EventSlides = { images: [], problem: null, deck: null };
   const publications = new Publications({
-    slides: () => slides,
+    slides: () => Promise.resolve(slides),
     admin,
     context: (e) =>
       loadRecordContext(e, {
