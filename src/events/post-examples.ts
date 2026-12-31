@@ -10,11 +10,12 @@ export const POSTS_DIR = 'private/posts';
 
 /** The folders, and what the chat uses each for: `npm run init` says it. */
 export const POST_FOLDERS = {
-  announcement: 'the examples the chat writes an announcement from',
-  speaker: "the examples the chat writes a speaker's post from",
-  thanks: 'the examples the chat writes a thank-you post from',
+  announcement: 'announcements you have published: a chat writes the next one to sound like them',
+  speaker:
+    'posts you have published about one speaker and their talk: a chat writes the next one from them',
+  thanks: 'thank-you posts you have published after an event: a chat writes the next one from them',
   'not-like-this':
-    'posts that did not work, for the chat to avoid; the first line of each says why',
+    'posts that did not work: one bad example shows a chat what to avoid, which more good ones cannot',
 } as const;
 export type PostFolder = keyof typeof POST_FOLDERS;
 const FOLDERS = Object.keys(POST_FOLDERS) as PostFolder[];

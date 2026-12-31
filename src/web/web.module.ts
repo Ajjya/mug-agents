@@ -67,7 +67,7 @@ import { RECORD_QUERIES, WEB_ROOT, WebController } from './web.controller.js';
             const n = await legacy.findById(id);
             return n ? { text: n.text, receivedAt: n.receivedAt } : null;
           },
-          slides: (ctx) => eventSlides(ctx, config.DECK_OUTPUT_DIR, root),
+          slides: (ctx) => eventSlides(ctx, config.DECK_OUTPUT_DIR, root, new Date()),
           timeZone: config.EVENT_TIME_ZONE,
           now: () => new Date(),
           root,

@@ -1,6 +1,7 @@
 import { existsSync, lstatSync, readdirSync, realpathSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import type { RecordContext } from '../events/record-view.js';
+import { isOver } from '../events/readiness.js';
 import { findFolder, folderPrefix, TwoFoldersError } from './deck.service.js';
 
 /**
@@ -28,6 +29,7 @@ export function eventSlides(
   /** DECK_OUTPUT_DIR: relative to the repository unless absolute. */
   outputDir: string,
   root: string,
+  now: Date,
 ): EventSlides {
   const none = (problem: string): EventSlides => ({ images: [], problem });
   const e = ctx.event;
@@ -41,7 +43,11 @@ export function eventSlides(
     const folder = findFolder(assets, folderPrefix(e.date, ctx.timeZone));
     const dir = folder === undefined ? undefined : join(folder, 'slides');
     if (dir === undefined || !existsSync(dir))
-      return none('No slides yet: the daily run makes them.');
+      return none(
+        isOver(ctx, now)
+          ? 'No slides: the event is over, and the daily run makes them only before it.'
+          : 'No slides yet: the daily run makes them.',
+      );
     const real = realpathSync(dir);
     if (!real.startsWith(realpathSync(assets) + sep))
       return none('The slides folder leads outside the assets folder: not read.');
