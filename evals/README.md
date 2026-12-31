@@ -31,7 +31,7 @@ Needs `OLLAMA_API_KEY` in `.env` and spends credits. Set `LLM_PRICES` to get a c
 5. No duplicate titles within a milestone.
 6. `persist-is-idempotent-for-the-same-draft`: persisting the same plan twice creates no additional
    tasks.
-7. `ensure-planned-is-idempotent-for-the-same-brief`: calling `ensurePlanned` twice on the same brief,
+7. `ensure-planned-is-idempotent-for-the-same-brief`: calling `startPlan` twice on the same brief,
    the second call returns `already_planned` and does not reach the model (the model is replaced by a
    replay of the draft, so no extra credits are spent).
 

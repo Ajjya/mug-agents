@@ -26,7 +26,7 @@
   `updateById`. `mutate` must be side-effect free: it can run several times.
 - **Schema drift** throws `SchemaDriftError` carrying `documentId`; a paging caller can resume past
   it with `after: err.documentId`.
-- **Patches** are shallow: a provided array/object replaces the stored one. Clearing an optional
-  field is not supported in M0.
+- **Patches** are shallow: a provided array/object replaces the stored one, and `undefined` means "not
+  provided". Taking an optional field off is said explicitly: `withUnset(patch, ['venueOrganisationId'])`.
 - **Indexes** are ensured at startup (`src/mongo/indexes.ts`); startup fails fast if MongoDB is
   unreachable.

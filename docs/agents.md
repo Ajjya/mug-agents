@@ -130,7 +130,7 @@ domain data (events, tasks, approvals); checkpoints are the exception because th
 ## Retrieval over MUG's own history (M3)
 
 Searches past event pages, posts, talk abstracts and notes, and suggests speakers with citations.
-Retrieval only: no long-term memory store, no Speakers agent yet (see `docs/m3-pr-description.md`).
+Retrieval only: no long-term memory store. The [Speakers agent](#speakers-agent-m3b) uses it.
 
 ### Corpus and speakers
 
@@ -287,12 +287,13 @@ address**, by either path (`test/unit/speaker-emails-writers.test.ts` fails on a
 addresses, `npm run inbox -- relink --dry-run` shows what they would link.
 Existing databases: `npm run migrate-speaker-contacts` (once; moves `email` into `emails`).
 
-Runs the speaker pipeline for one event: knows who is at which stage, decides what is overdue, drafts
-the messages, and stops for approval where the autonomy table says so. **It sends nothing.** There is no
-email channel before M4: drafts land in the `messages` collection, and you copy them out.
+Runs the speaker pipeline for one event: knows who is at which stage, decides what is overdue, says who is due a
+message, and raises the tasks. **It sends nothing**, and there is no channel to send through: a message written before
+the writing was switched off is in the `messages` collection, and you copy it out.
 
-**The pipeline is only as current as what you have told it.** Nothing reads an inbox yet, so the agent
-cannot know that a message went out or that someone answered. Two commands tell it:
+**The pipeline is only as current as what you have told it.** The [inbox](mail.md#inbox-m4a) is read, and a reply it links
+to a speaker and an event pauses their chasing. It changes no status, and it does not record what you sent. Two commands
+tell the agent the rest:
 
 ```bash
 npm run speakers -- sent <messageId>                                  # you sent it: chases count from now
@@ -317,13 +318,13 @@ npm run speakers -- list --event <id>         # speaker, status, last sent, next
 npm run speakers -- list --event <id> --all   # ... including superseded and rejected drafts
 npm run speakers -- show <messageId>          # one draft, readable, to copy out
 npm run speakers -- candidates --event <id> --topic "change streams"   # M3's suggestSpeakers
-npm run approvals -- list                     # first-contact drafts wait here
+npm run approvals -- list                     # what waits for your decision; an old draft that needs one too
 ```
 
 `run` and `list` take `--now <ISO>` to see the pipeline as of another day. A second `run` the same day
-writes nothing and calls no model. A `run` while a first-contact request is still unanswered retires
-that request (`expired`) and asks again with the same drafts, so chases for other speakers are not held
-up.
+writes nothing and calls no model. A `run` while an approval request for the event's drafts is still unanswered retires
+that request (`expired`) and asks again with the drafts still waiting, so the other speakers are not held up. Only drafts
+stored before the writing was switched off can be in one.
 
 ### How it decides
 
@@ -419,7 +420,8 @@ forbidden-fields checksum includes it), and a test fails if `src/` ever calls `s
 ### What approval means while nothing sends
 
 `approved` means "send this now"; `draft` means "written, not reviewed" (or not needing review). That is
-the whole ceremony. A first-contact draft cannot be marked sent until it is approved. In
+the whole ceremony. A draft stored as needing approval cannot be marked sent until it is approved; no new one is
+written, and there is never one for a first contact. In
 `npm run approvals`, `approve` approves every draft in the request, `reject --reason` rejects them all,
 and `edit` takes the `show --json` payload with drafts **removed**: the kept ones are approved and the
 removed ones rejected. An edit cannot reword a draft or change its recipient.
@@ -436,7 +438,7 @@ test compares those fields before and after a run.
 npm run eval:speakers
 ```
 
-Nine scenarios on a frozen clock with a scripted model (behind the real validation and ladder): never
-replies, confirms late, declines, the event moves closer, the clock jumps a month, resume
-mid-approval, slides never arrive, four speakers through the whole timeline, and an abstract chase
-that only falls due in the closing window. Writes `evals/speakers/report-<date>.md`. They also run in `npm test`.
+Twelve scenarios on a frozen clock with a scripted model (behind the real validation and ladder): never
+replies, an idea becomes a task, confirms late, declines, the event moves closer, the clock jumps a month, resume
+mid-approval, slides never arrive, five speakers through the whole timeline, an abstract chase
+that only falls due in the closing window, a reply that arrives mid-chase, and one that cannot be classified. Writes `evals/speakers/report-<date>.md`. They also run in `npm test`.

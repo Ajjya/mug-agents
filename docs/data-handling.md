@@ -78,8 +78,9 @@ What this means for the provider:
 - **Where the full body lives:** MongoDB (`inbound_messages`, classification `personal`, never embedded into the
   public corpus), behind one explicit accessor that only the inbox module and its CLI may call (a source scan
   enforces it). Nothing downstream (the Speakers agent, drafting, retrieval) ever reads it: they consume the validated
-  summary and domain fields. A reply draft in M4b will therefore be written from extracted fields, not from the
-  sender's wording: that is the price of the boundary.
+  summary and domain fields. The message-writing code (off) is therefore given extracted fields, not the
+  sender's wording: that is the price of the boundary. The parked Gmail drafts code (off) quotes the original under a
+  reply; nothing in `src/` or `scripts/` can import it.
 - **What the model can do:** nothing. The call has no tools, its output is validated against a strict schema that
   contains no ids, status values or normalised dates, and the summary changes no domain record (it raises a task for
   a human when something needs a decision). Fabricated `mentions` (spans not in the text) are refused and retried.
@@ -121,7 +122,8 @@ What this means for the provider:
   `event intake` too). The details themselves are not lost: code reads them from the note before masking, and proposes
   them as facts on the event with the note as their source (`contactDetails`). They are not added to the contacts
   allow-list.
-- **What is stored:** each note's text in `telegram_notes` (so a value's source can point back to it), the model's
+- **What is stored:** each note's text in `proposals` (so a value's source can point back to it; a note from before M7 is also
+  in `telegram_notes`, which no note is written to any more), the model's
   spans, the proposed fields and your confirmations; the poll cursor in `telegram_cursor`. A note with a bank detail is
   neither stored nor sent: the bot says so and drops it.
 - **Who is answered:** only `TELEGRAM_OWNER_CHAT_ID`, in a private chat. Anything else is ignored without a reply,
@@ -149,8 +151,8 @@ No bank detail is stored (src/privacy/bank-details.ts). Three checks, one detect
   refuses the commit naming the file (never the value). Installed by `npm install` (`prepare` sets
   `core.hooksPath`); `git commit --no-verify` skips it, and nothing stops that.
 - **In `npm run verify`:** every file in the working tree (tracked, or untracked and not ignored), and every blob
-  reachable from any ref in git history. One hit in history is accepted by name: db3de4d, the public Portuguese sample
-  IBAN, which the organiser decided on 2026-12-16 not to rewrite main for.
+  reachable from any ref in git history. The list of accepted hits in history (`ACCEPTED_HISTORY` in
+  `test/unit/no-bank-details.test.ts`) is empty: any hit fails.
 - **At write time:** the event schema refuses a bank detail in any field; the Telegram intake drops a note carrying
   one.
 

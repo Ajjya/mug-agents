@@ -10,7 +10,7 @@ carries operational data about our events. It is not a person and not noise. In 
   decided entirely in code, no model call (`rule_platform_notice`). `List-Unsubscribe` plays no part: Meetup does not
   set it (it caught 28 of 262 newsletters), so it cannot tell the two apart. Either way the message is **kept**
   (stored in full, like any other), not discarded;
-- it raises **no task**, **never moves `lastInboundAt`** (so it cannot pause a chase), is **never linked** to a speaker
+- the inbox raises **no task** from it (`tasks extract` can, question 4 below), it **never moves `lastInboundAt`** (so it cannot pause a chase), is **never linked** to a speaker
   automatically, and the sender is not recorded as having "replied to us". `inbox link` by hand still works;
 - a calendar part beats the role (`calendar_invite`: an invitation needs an RSVP), and the disagreement is counted in
   `ruleConflicts`. For platform senders that count is expected, not a problem;
@@ -73,7 +73,8 @@ sample real messages (`npm run inbox -- list`, then `show <id> --raw`) and fix t
 2. Do Luma registration mails carry capacity, or only the guest? (decides where "capacity" comes from)
 3. Are the Meetup `-announce@` group mails operational at all? They look like member-facing announcements; they may deserve
    role `noise` instead of `platform`.
-4. Relays (Slack, monday.com) now reach the model, but platform mail still never becomes a task, which means **a
-   request relayed through Slack will not raise one**; `action_required` on the stored summary is the signal.
+4. Relays (Slack, monday.com) now reach the model, and the inbox still raises no task from platform mail. `tasks extract`
+   does: it asks only that `action_required` holds and that the message names you in To or Cc, whatever the sender's
+   role, so **a request relayed through Slack becomes a task there or nowhere**.
    MongoDB Community Hub (its `community-noreply` address) relays posts and private messages too, but holds role
    `noise` and is not on the relay list.
