@@ -1,3 +1,4 @@
+import type { MissingFile } from './needed-files.js';
 import type { ContactLite } from './people.js';
 import type {
   ExpenseLine,
@@ -35,6 +36,8 @@ export interface RecordContext {
   /** Config EVENT_CITY: the city of an event whose record names none. Read it through `cityOf`. */
   defaultCity?: string;
   timeZone: string;
+  /** The files outputs need that are not on this machine (needed-files.ts). Absent: not looked at. */
+  missingFiles?: readonly MissingFile[];
 }
 
 /** The city of the event: the record's own, or else the configured one. */

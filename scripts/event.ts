@@ -41,7 +41,7 @@ import { planImport, unplacedAfter, type Effect } from '../src/events/import-pla
 import { applyImport } from '../src/events/import-apply.js';
 import { MaterialError, storePhoto, storeSpeakerDeck } from '../src/events/material.js';
 import { createSpeakerFromName } from '../src/events/new-speaker.js';
-import { loadRecordContext } from '../src/events/record-context.js';
+import { recordContextLoader } from '../src/events/record-context.js';
 import { libreOffice } from '../src/events/expense-recalc.js';
 import { localToUtcIso, utcToLocal } from '../src/events/local-time.js';
 import { PublicationError, Publications, renderPublished } from '../src/events/publications.js';
@@ -249,15 +249,7 @@ runCli(
       ...(organiserEmail ? { email: organiserEmail } : {}),
     };
     const timeZone = config.EVENT_TIME_ZONE;
-    const ctxOf = async (e: Event) =>
-      await loadRecordContext(e, {
-        organisations,
-        speakers,
-        contacts: () => mail.contacts(),
-        organiser,
-        defaultCity: config.EVENT_CITY,
-        timeZone,
-      });
+    const ctxOf = recordContextLoader(db, config, organisations, speakers, process.cwd());
     const eventArg = (v: string | undefined): string => {
       if (!v || !isEntityId(v)) throw new UsageError('an event id is required');
       return v;

@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { assertGitIgnored } from '../privacy/git-ignored.js';
-import { isOver } from '../events/readiness.js';
+import { blockedOn, isOver } from '../events/readiness.js';
 import type { RecordContext } from '../events/record-view.js';
 import { DeckError } from './deck-tool.js';
 import {
@@ -65,6 +65,15 @@ export async function deckDay(
     const head = `${e.title} (${e._id})`;
     if (!e.date) {
       out.lines.push(`${head}: no date, so no deck yet.`);
+      continue;
+    }
+    // Not a failure: the deck waits for the file as it would for a date, and the morning says so.
+    const files = (ctx.missingFiles ?? []).filter((f) => f.output === 'Event deck');
+    if (files.length > 0) {
+      out.lines.push(
+        `${head}: the deck is blocked on ${blockedOn(files.map((f) => f.need))}`,
+        ...files.map((f) => `  - ${f.need.what}`),
+      );
       continue;
     }
     const asked = `deck-asked:${e._id}`;

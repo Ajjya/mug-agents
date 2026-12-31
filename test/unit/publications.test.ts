@@ -71,6 +71,7 @@ async function world() {
       contacts: () => Promise.resolve([]),
       organiser: { name: 'Organiser' },
       timeZone: TZ,
+      missingFiles: () => [],
     });
   const ctx = async () => await load(await admin.find(feb._id));
   const state = async (consumer: string): Promise<Readiness> => {

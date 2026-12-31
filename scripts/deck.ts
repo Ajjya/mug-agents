@@ -73,6 +73,7 @@ runCli(
       config,
       app.get<OrganisationsRepository>(ORGANISATIONS_REPOSITORY, { strict: false }),
       app.get<SpeakersRepository>(SPEAKERS_REPOSITORY, { strict: false }),
+      process.cwd(),
     )(event);
     console.log(`${event.title} (${event._id})\n`);
     if (command === 'check') {

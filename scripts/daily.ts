@@ -316,6 +316,7 @@ async function runOnce(): Promise<{ failed: string[]; skipped?: string }> {
                 config,
                 app.get<OrganisationsRepository>(ORGANISATIONS_REPOSITORY, { strict: false }),
                 app.get<SpeakersRepository>(SPEAKERS_REPOSITORY, { strict: false }),
+                process.cwd(),
               );
               const contexts = [];
               for (const e of await world.events()) contexts.push(await load(e));

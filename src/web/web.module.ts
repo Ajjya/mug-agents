@@ -4,7 +4,7 @@ import { APP_CONFIG, APP_ROOT } from '../config/config.module.js';
 import { allPages } from '../agents/planner/plan-persistence.js';
 import type { AppConfig } from '../config/env.schema.js';
 import { eventMailReaderFor } from '../events/event-mail.js';
-import { loadRecordContext } from '../events/record-context.js';
+import { recordContextLoader } from '../events/record-context.js';
 import { IntakeModule } from '../intake/intake.module.js';
 import { MongoProposalsRepository } from '../intake/proposals.repository.js';
 import { MongoModule } from '../mongo/mongo.module.js';
@@ -51,25 +51,13 @@ import { RECORD_QUERIES, WEB_ROOT, WebController } from './web.controller.js';
       ): RecordQueries => {
         const mail = eventMailReaderFor(db);
         const legacy = new MongoTelegramNotesRepository(db);
-        const organiserEmail = config.ORGANISER_EMAIL ?? config.IMAP_USER;
         return new RecordQueries({
           events: {
             findById: (id) => events.findById(id),
             list: () =>
               allPages((after) => events.findMany({ limit: 200, ...(after ? { after } : {}) })),
           },
-          context: (e) =>
-            loadRecordContext(e, {
-              organisations,
-              speakers,
-              contacts: () => mail.contacts(),
-              organiser: {
-                ...(config.ORGANISER_NAME ? { name: config.ORGANISER_NAME } : {}),
-                ...(organiserEmail ? { email: organiserEmail } : {}),
-              },
-              defaultCity: config.EVENT_CITY,
-              timeZone: config.EVENT_TIME_ZONE,
-            }),
+          context: recordContextLoader(db, config, organisations, speakers, root),
           organisation: (id) => organisations.findById(id),
           ledger: new MongoLedger(db),
           proposals: new MongoProposalsRepository(db),

@@ -93,6 +93,12 @@ slide** (the opening, also accepted as "opening slide"). With no purpose in the 
 it does not know is said back, with the list, and never guessed. A slide whose purpose has no logo is blocked, and another
 purpose's logo is never used for it. Purposes are one table, `LOGO_PURPOSES` in `src/domain/organisation-logo.ts`.
 
+**A missing file blocks its output, and nothing else** (`src/events/needed-files.ts`): with no kit, or no Python for the
+tool, the deck is `blocked` and says which file goes where, and the daily run is not a failed one. The expense report waits
+the same way for your signature, the blank form and LibreOffice. The disk is read each time, so a file put there counts at
+once; an output already made is not blocked by a file that has gone since. A kit that is there but is not the measured one
+is still a failure: something changed.
+
 Set up once: the kit at `private/deck/kit.pptx` (its SHA-256 is checked on every run), LibreOffice, and
 
 ```bash

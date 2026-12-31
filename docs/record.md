@@ -180,7 +180,8 @@ writes nothing. Either every check holds and both files exist, or neither does.
   A line with no receipt has no page, and its description says why.
 - **A line that is not reimbursable refuses it.** The form's REIMBURSABLE AMT. adds up every row, so it would claim it.
 - **The name, email, phone, address and signature** are yours, from `.env` and `private/signature.png`
-  ([setup](setup.md#your-part-of-the-expense-report)), never from the record. One that is missing is left out and named.
+  ([setup](setup.md#your-part-of-the-expense-report)), never from the record. A missing name, email, phone or address is
+  left out and named. With no signature there is no report.
 - **Every total is recalculated by another program before the file exists.** Beside each formula the file keeps a result,
   which a preview shows and Excel replaces with its own. LibreOffice recalculates the finished form, headless, from a copy
   whose results are made wrong on purpose, so it cannot repeat what the file says; any difference refuses the report, and

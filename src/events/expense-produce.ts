@@ -45,23 +45,23 @@ export interface ReportInput {
   merge?: MergeReceipts;
 }
 
-function signatureOf(root: string): { signature?: Buffer; missing: string[] } {
+/** The signature, or why there is none to sign with: a form nobody signed is not one to send. */
+function signatureOf(root: string): { signature?: Buffer; refusals: string[] } {
   const path = join(root, SIGNATURE_PATH);
-  if (!existsSync(path)) return { missing: [`signature: ${SIGNATURE_PATH}`] };
+  if (!existsSync(path)) return { refusals: [`your signature is not at ${SIGNATURE_PATH}`] };
   const signature = readFileSync(path);
   return sniffImage(signature.subarray(0, 32)) === 'png'
-    ? { signature, missing: [] }
-    : { missing: [`signature: ${SIGNATURE_PATH} is not a PNG`] };
+    ? { signature, refusals: [] }
+    : { refusals: [`your signature, ${SIGNATURE_PATH}, is not a PNG`] };
 }
 
 export function prepareReport(a: ReportInput): PreparedReport {
-  const { signature, missing: noSignature } = signatureOf(a.root);
+  const { signature, refusals: noSignature } = signatureOf(a.root);
   const missing = [
     ...(a.organiser.name ? [] : ['full name: ORGANISER_NAME']),
     ...(a.organiser.email ? [] : ['email: ORGANISER_EMAIL']),
     ...(a.organiser.phone ? [] : ['phone number: ORGANISER_PHONE']),
     ...(a.organiser.postalAddress ? [] : ['postal address: ORGANISER_POSTAL_ADDRESS']),
-    ...noSignature,
   ];
   const lines = inFormOrder(a.lines);
   const template = join(a.root, TEMPLATE_PATH);
@@ -71,6 +71,7 @@ export function prepareReport(a: ReportInput): PreparedReport {
       ? [`${String(lines.length)} lines, and the form has ${String(FORM_LINES)}`]
       : []),
     ...(existsSync(template) ? [] : [`the blank form is not at ${TEMPLATE_PATH}`]),
+    ...noSignature,
     // Numbered as the record has them, which is what "expense set --at" takes.
     ...reportRefusals(a.eventId, a.lines, a.root),
   ];

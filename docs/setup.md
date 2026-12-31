@@ -96,7 +96,9 @@ What is yours stays on your machine and never enters the record:
 2. Your signature as a PNG at `private/signature.png`. It is drawn 236 by 98 pixels over the "Requester's Signature" line,
    so an image of another shape is stretched to that; a transparent background looks best.
 
-Any of them missing is left out of the form and named; the rest of the report is still made. There is no bank detail to
+A missing name, email, phone or address is left out of the form and named; the rest of the report is still made. **A
+missing signature blocks the report** (`event -- missing` says so, from the first day): a form nobody signed is not one to
+send. So do the blank form and LibreOffice. None of them stops the app from starting. There is no bank detail to
 set up: the form has no place for one.
 
 ### Health

@@ -326,16 +326,25 @@ describe('the report: all checks before there is a file', () => {
   });
 
   it('what the organiser has not set up is left out and named, and the rest is made', () => {
-    const r = prepareReport(input([sooner], repo({ 'b.pdf': pdf('B') }, null), { organiser: {} }));
+    const r = prepareReport(input([sooner], repo({ 'b.pdf': pdf('B') }), { organiser: {} }));
     expect(r.refusals).toEqual([]);
     expect(r.missing.join('\n')).toBe(
-      'full name: ORGANISER_NAME\nemail: ORGANISER_EMAIL\nphone number: ORGANISER_PHONE\npostal address: ORGANISER_POSTAL_ADDRESS\nsignature: private/signature.png',
+      'full name: ORGANISER_NAME\nemail: ORGANISER_EMAIL\nphone number: ORGANISER_PHONE\npostal address: ORGANISER_POSTAL_ADDRESS',
     );
     expect(r.files).toBeDefined();
-    const jpeg = prepareReport(
-      input([sooner], repo({ 'b.pdf': pdf('B') }, Buffer.from('not png'))),
-    );
-    expect(jpeg.missing).toEqual(['signature: private/signature.png is not a PNG']);
+  });
+
+  it('with no signature, or one that is not a PNG, there is no report', () => {
+    const without = (signature: Buffer | null) =>
+      prepareReport(input([sooner], repo({ 'b.pdf': pdf('B') }, signature)));
+    expect(without(null)).toMatchObject({
+      refusals: ['your signature is not at private/signature.png'],
+      missing: [],
+    });
+    expect(without(null).files).toBeUndefined();
+    const jpeg = without(Buffer.from('not png'));
+    expect(jpeg.refusals).toEqual(['your signature, private/signature.png, is not a PNG']);
+    expect(jpeg.files).toBeUndefined();
   });
 
   it.each<[string, (root: string) => ReportInput, RegExp]>([
@@ -497,6 +506,7 @@ describe('handed over: it waits until it is recorded as done', () => {
         contacts: () => Promise.resolve([]),
         organiser: {},
         timeZone: 'Europe/Lisbon',
+        missingFiles: () => [],
       });
     await h.publications.handOverReport(await ctx(), { form: PNG, receipts: PNG }, 'gen');
     const [w] = await h.publications.waiting();

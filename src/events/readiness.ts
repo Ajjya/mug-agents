@@ -338,7 +338,13 @@ export function readiness(
     }
     const pos = position(consumer, e.date, ctx.timeZone, now);
     const at = { ...(pos === undefined ? {} : { position: pos }), ...who };
-    const blockedBy = pre.filter((p): p is Precondition => p !== null);
+    const blockedBy = [
+      ...pre.filter((p): p is Precondition => p !== null),
+      // What was already made does not need them again.
+      ...(artefact
+        ? []
+        : (ctx.missingFiles ?? []).filter((f) => f.output === consumer).map((f) => f.need)),
+    ];
     if (blockedBy.length > 0) return { state: 'blocked', consumer, label, blockedBy, ...at };
     // After the preconditions: a text written for a speaker who is no longer confirmed must not go out.
     if (artefact) {

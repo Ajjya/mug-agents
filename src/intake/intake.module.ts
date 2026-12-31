@@ -90,7 +90,7 @@ function intakeWorld(
   root = process.cwd(),
 ): IntakeWorld {
   const admin = new EventAdmin(events, config.EVENT_TIME_ZONE);
-  const context = recordContextLoader(db, config, organisations, speakers);
+  const context = recordContextLoader(db, config, organisations, speakers, root);
   return {
     events: () => admin.list(),
     event: (id) => admin.find(id),
@@ -162,7 +162,7 @@ function intakeWorld(
       ): Publications =>
         new Publications({
           admin: new EventAdmin(events, config.EVENT_TIME_ZONE),
-          context: recordContextLoader(db, config, organisations, speakers),
+          context: recordContextLoader(db, config, organisations, speakers, root),
           now: () => new Date(),
           root,
         }),

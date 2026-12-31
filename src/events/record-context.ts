@@ -6,6 +6,7 @@ import type { OrganisationsRepository } from '../repositories/organisations.repo
 import type { SpeakersRepository } from '../repositories/speakers.repository.js';
 import { eventMailReaderFor } from './event-mail.js';
 import { segmentSpeakers } from './talk-order.js';
+import { missingFiles, type MissingFile } from './needed-files.js';
 import type { ContactLite } from './people.js';
 import type { RecordContext } from './record-view.js';
 
@@ -18,6 +19,8 @@ interface ContextDeps {
   /** Config EVENT_CITY. */
   defaultCity?: string | undefined;
   timeZone: string;
+  /** Required, so no caller of readiness can forget that a missing file blocks its output. */
+  missingFiles: () => readonly MissingFile[];
 }
 
 /** Everything the views need to name what the record refers to. Reads only. */
@@ -52,6 +55,7 @@ export async function loadRecordContext(event: Event, deps: ContextDeps): Promis
     organiser: deps.organiser,
     ...(deps.defaultCity ? { defaultCity: deps.defaultCity } : {}),
     timeZone: deps.timeZone,
+    missingFiles: deps.missingFiles(),
   };
 }
 
@@ -61,6 +65,8 @@ export function recordContextLoader(
   config: AppConfig,
   organisations: OrganisationsRepository,
   speakers: SpeakersRepository,
+  /** The repository root: private/ lives under it. */
+  root: string,
 ): (event: Event) => Promise<RecordContext> {
   const mail = eventMailReaderFor(db);
   const organiserEmail = config.ORGANISER_EMAIL ?? config.IMAP_USER;
@@ -75,5 +81,6 @@ export function recordContextLoader(
       },
       defaultCity: config.EVENT_CITY,
       timeZone: config.EVENT_TIME_ZONE,
+      missingFiles: () => missingFiles(root, config),
     });
 }
