@@ -121,7 +121,7 @@ describe('a missing file blocks its output', () => {
       build: () => Promise.reject(new Error('must not be called')),
     };
     const day = await deckDay([ctx], deck, { get: () => undefined, set: () => undefined }, BEFORE);
-    expect(day).toMatchObject({ failed: [], asks: [] });
+    expect(day).toMatchObject({ failed: [], asks: 0 });
     expect(day.lines[0]).toContain('the deck is blocked on the design kit');
     expect(day.lines[1]).toContain('private/kit.pptx: put the design kit there');
   });

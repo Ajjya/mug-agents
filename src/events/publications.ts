@@ -396,29 +396,6 @@ export function renderPublished(r: PublishResult): string {
   ].join('\n');
 }
 
-const plural = (n: number, one: string, many: string): string =>
-  `${String(n)} ${n === 1 ? one : many}`;
-
-/** The daily message's line: counts only. Undefined when nothing waits. */
-export function waitingLine(
-  items: readonly Pick<WaitingItem, 'output' | 'state'>[],
-): string | undefined {
-  const reports = items.filter((i) => i.output === 'expense_report').length;
-  const posts = items.filter((i) => i.output !== 'listing').length - reports;
-  const pages = items.filter((i) => i.output === 'listing');
-  const page = (n: number, words: string): string[] =>
-    n === 0 ? [] : [n === 1 ? `Luma page ${words}` : `${String(n)} Luma pages ${words}`];
-  const parts = [
-    ...(posts > 0 ? [`${plural(posts, 'post', 'posts')} waiting to publish`] : []),
-    ...page(pages.filter((i) => i.state === 'produced').length, 'not created yet'),
-    ...page(pages.filter((i) => i.state === 'outdated').length, 'out of date'),
-    ...(reports > 0
-      ? [`${plural(reports, 'expense report', 'expense reports')} to attach to the closing form`]
-      : []),
-  ];
-  return parts.length > 0 ? parts.join(' · ') : undefined;
-}
-
 /** The chat's route: what it may send. The event is in the path. */
 export const PublishBodySchema = z
   .object({

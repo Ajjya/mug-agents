@@ -49,7 +49,7 @@ describe('M9 daily supervisor: Mongo down at 07:00', () => {
     const r = await superviseDaily(t.d);
     expect(r.code).toBe(1);
     expect(t.sent).toEqual([
-      'The daily run FAILED: the run could not start or stopped: connect ECONNREFUSED 127.0.0.1:27017. Its record: private/daily/runs.log',
+      'The daily run FAILED: the run could not start or stopped. What went wrong: private/daily/runs.log',
     ]);
     const state = JSON.parse(readFileSync(join(t.dir, 'state.json'), 'utf8')) as DailyState;
     expect(state.lastRun?.outcome).toBe('failed');
@@ -60,6 +60,20 @@ describe('M9 daily supervisor: Mongo down at 07:00', () => {
     expect(readFileSync(join(t.dir, 'runs.log'), 'utf8')).toMatch(
       /FAILED: the run could not start or stopped: connect ECONNREFUSED/,
     );
+  });
+
+  it('Telegram hears which steps failed, never the error: that can hold what the record says', async () => {
+    const failed = [
+      'event decks: Secret title: no kit',
+      'mail pass, event abc: bad',
+      'mail pass: x',
+    ];
+    const t = setup({ run: () => Promise.resolve({ failed }) });
+    await superviseDaily(t.d);
+    expect(t.sent).toEqual([
+      'The daily run FAILED: event decks; mail pass. What went wrong: private/daily/runs.log',
+    ]);
+    expect(readFileSync(join(t.dir, 'runs.log'), 'utf8')).toContain('Secret title: no kit');
   });
 
   it('tells it once a day, however many runs fail', async () => {
@@ -89,7 +103,7 @@ describe('M9 daily supervisor: Mongo down at 07:00', () => {
     up = true;
     t.d.run = () => Promise.resolve({ failed: [] });
     await superviseDaily(t.d);
-    expect(sent[0]).toMatch(/connect ECONNREFUSED/);
+    expect(sent[0]).toMatch(/could not start/);
     expect(t.files.current().undelivered).toEqual([]);
   });
 
@@ -130,7 +144,8 @@ describe('the inbox poll that stops completing', () => {
     for (let day = 1; day <= 21; day++) {
       const [text, ...more] = await t.run(DEAD);
       expect(more).toEqual([]); // one message a day
-      expect(text).toContain('Socket timeout');
+      expect(text).toContain('inbox poll');
+      expect(text).not.toContain('Socket timeout');
       if (day < 3) expect(text).toMatch(/^The daily run FAILED/);
       else expect(LOUD.exec(text ?? '')?.[1]).toBe(String(day));
     }

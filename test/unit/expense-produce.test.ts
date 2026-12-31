@@ -33,7 +33,7 @@ import {
   recalculationRefusals,
 } from '../../src/events/expense-recalc.js';
 import { mergeReceipts, type MergeReceipts } from '../../src/events/receipt-pdf.js';
-import { waitingLine } from '../../src/events/publications.js';
+import { eventWork, renderWork } from '../../src/events/work-list.js';
 import { rewriteZip } from '../../src/events/zip-write.js';
 import { buildIntake, seed } from '../support/intake-harness.js';
 import { loadRecordContext } from '../../src/events/record-context.js';
@@ -520,7 +520,10 @@ describe('handed over: it waits until it is recorded as done', () => {
     });
     expect(readFileSync(w?.files?.form ?? '')).toEqual(PNG);
     expect(w?.files?.receipts).toMatch(/expense-receipts-.*\.pdf$/);
-    expect(waitingLine(w ? [w] : [])).toBe('1 expense report to attach to the closing form');
+    const work = eventWork(await ctx(), h.clock.now);
+    expect(renderWork(work ? [work] : [], undefined)).toContain(
+      '  • expense report: made, to attach to the closing form',
+    );
     expect(renderReadiness(readiness(await ctx(), h.clock.now))).toContain(
       'Expense report: produced, to attach to the closing form',
     );

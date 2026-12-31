@@ -11,6 +11,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import type { ExpenseLine } from '../domain/event.schema.js';
 import { isSettled, type Proposal } from '../domain/proposal.schema.js';
 import { receiptPinsPath } from './material.js';
+import type { ReceiptsState } from './readiness.js';
 import { STAGING } from './staging.js';
 
 /**
@@ -44,6 +45,11 @@ export function insideEventFolder(eventId: string, path: string, root: string): 
   if (!real.startsWith(folder + sep)) return undefined;
   return lstatSync(real).isFile() ? real : undefined;
 }
+
+/** Whether a receipts draft is written and not yet accepted: what readiness asks of this folder. */
+export const receiptsState = (eventId: string, root: string): ReceiptsState => ({
+  draftPending: existsSync(join(root, 'private', 'events', eventId, 'receipts', 'draft.json')),
+});
 
 /**
  * The receipt files kept for the event that no line points to, repository-relative and sorted. Read-only: a missing

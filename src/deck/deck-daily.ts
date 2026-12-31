@@ -43,8 +43,8 @@ export interface DeckDay {
   lines: string[];
   /** A deck that could not be made, for a reason that is not a question. */
   failed: string[];
-  /** Questions for the organiser (a deck edited by hand, two folders for one day): sent once, not every morning. */
-  asks: string[];
+  /** How many decks raise a new question (edited by hand, two folders for one day): it is in `lines`, and told once. */
+  asks: number;
 }
 
 /**
@@ -58,7 +58,7 @@ export async function deckDay(
   memory: DeckMemory,
   now: Date,
 ): Promise<DeckDay> {
-  const out: DeckDay = { lines: [], failed: [], asks: [] };
+  const out: DeckDay = { lines: [], failed: [], asks: 0 };
   for (const ctx of contexts) {
     const e = ctx.event;
     if (e.phase === 'cancelled' || isOver(ctx, now)) continue;
@@ -91,7 +91,7 @@ export async function deckDay(
       out.lines.push(`${head}: NOT rebuilt. ${err.message}`);
       if (err instanceof HandEditedError || err instanceof TwoFoldersError) {
         if (memory.get(asked) !== err.message) {
-          out.asks.push(`The deck of ${e.title}. ${err.message}`);
+          out.asks++;
           memory.set(asked, err.message);
         }
       } else out.failed.push(`${e.title}: ${err.message}`);

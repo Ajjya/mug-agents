@@ -29,14 +29,13 @@ blocked -> ready -> produced -> live <-> outdated         the Luma page: created
   and venues go through a proposal.
 - **From the phone**: "the February announcement is published, https://..." to the bot does the same, at once. It is read
   in code. If it does not name exactly one output, the bot asks and writes nothing.
-- **The daily digest** ends with a line of counts when anything waits ("2 posts waiting to publish · Luma page not created
-  yet", or "Luma page out of date"), and has no such line otherwise.
+- **The morning list** has it under "Can be done now": [Your list](daily.md#your-list).
 
 ### The expense report
 
 `npm run event -- expense <id> produce` hands over two files, `form` (.xlsx) and `receipts` (.pdf), the same way: they are in
-`GET /api/waiting` under `files`, with `text` null, and the digest counts them ("1 expense report to attach to the closing
-form"). It is not published, so it has no URL and the `published` route does not take it. You attach both to the closing
+`GET /api/waiting` under `files`, with `text` null, and the morning list has the line "expense report: made, to attach to the
+closing form". It is not published, so it has no URL and the `published` route does not take it. You attach both to the closing
 form yourself, then `npm run event -- produced <id> --what expense_report`. A line corrected in between is named in
 `changed`: run `produce` again, and the new files replace the ones that wait. What it checks first:
 [the record](record.md#what-the-expense-report-guarantees-today).

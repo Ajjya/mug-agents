@@ -7,6 +7,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
+import type { ListMemory } from '../events/work-list.js';
 
 /**
  * M9: what stands around the daily run and needs NO database. The run itself boots the app and connects to Mongo
@@ -70,6 +71,8 @@ export interface DailyState {
   notices: Partial<Record<NoticeKind, string>>;
   /** Notices that could not be delivered: sent first on the next run. */
   undelivered: string[];
+  /** The organiser's list as the last runs had it, to mark what is new on it. */
+  list?: ListMemory;
 }
 
 export type NoticeKind = 'failure' | 'stale' | 'poll' | 'unanswered';
@@ -130,6 +133,13 @@ export class DailyFiles implements NoticeDays {
   poll(): PollHistory | undefined {
     return this.current().poll;
   }
+  list(): ListMemory | undefined {
+    return this.current().list;
+  }
+  setList(list: ListMemory): void {
+    this.save({ ...this.current(), list });
+  }
+
   /** Written the moment the poll completes: whatever happens to the rest of the run, mail was read. */
   pollCompleted(stored: number, at: Date): void {
     const state = this.current();
@@ -165,6 +175,14 @@ export async function waitUntilAwake(d: {
     last = now;
   }
 }
+
+/**
+ * Which steps failed, for Telegram: "inbox poll: Error: ..." is "inbox poll". A notice carries nothing: the error text
+ * can hold what the record says (an event's title, a folder's name), and it is in runs.log and the day's report.
+ */
+export const failedSteps = (failed: readonly string[]): string[] => [
+  ...new Set(failed.map((f) => f.split(/[:,]/)[0] ?? f)),
+];
 
 export interface SuperviseDeps {
   files: Pick<DailyFiles, 'current' | 'save' | 'log'>;
@@ -278,13 +296,13 @@ export async function superviseDaily(d: SuperviseDeps): Promise<{ code: number; 
     `${run.startedAt} ${skipped ? `skipped: ${skipped}` : ok ? 'ok' : `FAILED: ${failed.join('; ')}`} (finished ${end.toISOString()})`,
   );
 
-  const problems = [...before, ...failed];
+  const problems = [...before, ...failedSteps(failed)];
   // The alarm is a notice of its own: a third failure on a day whose first was already told is still told.
   const alarm = skipped ? undefined : pollAlarm(state.poll, end);
   if (
     alarm ? state.notices.poll !== today : problems.length > 0 && state.notices.failure !== today
   ) {
-    const text = `${alarm ? `${alarm} ` : ''}The daily run ${ok ? 'ran, but' : 'FAILED'}: ${problems.join('; ')}. Its record: private/daily/runs.log`;
+    const text = `${alarm ? `${alarm} ` : ''}The daily run ${ok ? 'ran, but' : 'FAILED'}: ${problems.join('; ')}. What went wrong: private/daily/runs.log`;
     state = {
       ...state,
       notices: { ...state.notices, failure: today, ...(alarm ? { poll: today } : {}) },

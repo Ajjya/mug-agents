@@ -18,6 +18,7 @@ import { textValue } from '../../src/intake/mail/facts.js';
 import { InMemoryIntakeSettings, SETTING } from '../../src/intake/settings.js';
 import { wants } from '../../src/events/readiness.js';
 import type { RecordContext } from '../../src/events/record-view.js';
+import type { ListMemory } from '../../src/events/work-list.js';
 import type { PollHistory } from '../../src/intake/daily-supervisor.js';
 import type { Event } from '../../src/domain/event.schema.js';
 
@@ -81,11 +82,11 @@ describe('M9 daily loop', () => {
     );
     const bad = deps({
       staging: () => Promise.reject(new Error('no permission')),
-      waiting: () => Promise.resolve('1 post'),
+      work: () => Promise.resolve([]),
     });
     const r = await runDaily(bad.d);
     expect(r.failed.join()).toContain('staged files: Error: no permission');
-    expect(r.lines).toContain('1 post');
+    expect(r.lines).toContain('Nothing to do, and nothing waits.');
   });
 
   it('runs poll, then relink, then the pass (once enabled), and is silent when there is nothing', async () => {
@@ -161,6 +162,58 @@ describe('M9 daily loop', () => {
     t.d.now = () => new Date('2026-12-17T07:00:00Z');
     await runDaily(t.d);
     expect(t.sent).toHaveLength(2);
+  });
+
+  it('the list heads the report and ends the digest; what is new compares with an earlier day', async () => {
+    let list: ListMemory | undefined;
+    const line = (n: string) => ({ text: n, keys: [n] });
+    let now = [line('Luma page')];
+    const t = deps({
+      work: () =>
+        Promise.resolve([
+          {
+            eventId: 'e',
+            day: '2027-02-23',
+            over: false,
+            heading: '23 February',
+            now,
+            you: [],
+            event: [],
+          },
+        ]),
+      lists: { list: () => list, setList: (l) => (list = l) },
+    });
+    await t.d.settings.set(SETTING.dailyDigest, 'true');
+    const said = async () => {
+      const text = (await runDaily(t.d)).lines.join('\n');
+      expect(text.indexOf('## Your list')).toBeLessThan(text.indexOf('## Inbox poll'));
+      expect(t.sent.at(-1)?.split('\n\n')[1]).toBe(
+        text.split('## Your list\n\n')[1]?.split('\n\n')[0],
+      );
+      return text;
+    };
+    expect(await said()).not.toContain('(new)'); // the first list has nothing to be compared with
+    now = [...now, line('announcement')];
+    expect(await said()).not.toContain('(new)');
+    t.d.now = () => new Date('2026-12-17T07:00:00Z');
+    now = [...now, line('MC script')];
+    for (let run = 0; run < 2; run++) {
+      const text = await said(); // a second run the same day keeps the mark
+      expect(text).toContain('• MC script (new)');
+      expect(text).not.toContain('announcement (new)');
+    }
+    t.d.now = () => new Date('2026-12-18T07:00:00Z');
+    expect(await said()).not.toContain('(new)');
+  });
+
+  it('a deck with a question for the organiser: Telegram says where the question is, not what it says', async () => {
+    const lines = ['Secret title: NOT rebuilt. /Drive/20270223 MUG - Partner'];
+    const t = deps({ decks: () => Promise.resolve({ lines, failed: [], asks: 1 }) });
+    const r = await runDaily(t.d);
+    expect(t.sent).toEqual([
+      '1 deck was not rebuilt: there is a question for you in private/daily/2026-12-16.md, under "Event decks".',
+    ]);
+    expect(r.lines.join('\n')).toContain(`## Event decks\n${lines[0] ?? ''}`);
   });
 
   it('a failed step does not stop the others, and is returned for the supervisor to tell', async () => {

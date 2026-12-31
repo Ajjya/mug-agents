@@ -1,5 +1,3 @@
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import type { Event, ExpenseLine, FieldSource } from '../domain/event.schema.js';
 import type { Organisation } from '../domain/organisation.schema.js';
@@ -11,6 +9,7 @@ import {
   insideEventFolder,
   servableOrphan,
   type Orphan,
+  receiptsState,
 } from '../events/receipt-files.js';
 import { readiness, renderReadiness, type Readiness } from '../events/readiness.js';
 import { utcToLocal, weekdayName } from '../events/local-time.js';
@@ -121,7 +120,7 @@ export class RecordQueries {
     const rows = [];
     for (const e of all) {
       const ctx = await this.d.context(e);
-      const list = readiness(ctx, this.d.now(), { draftPending: this.draftPending(e._id) });
+      const list = readiness(ctx, this.d.now(), receiptsState(e._id, this.d.root));
       const count = (s: Readiness['state']) => list.filter((r) => r.state === s).length;
       rows.push({
         id: e._id,
@@ -146,10 +145,6 @@ export class RecordQueries {
     return rows.sort(
       (a, b) => (b.date ?? '').localeCompare(a.date ?? '') || (a.date ? -1 : b.date ? 1 : 0),
     );
-  }
-
-  private draftPending(eventId: string): boolean {
-    return existsSync(join(this.d.root, 'private', 'events', eventId, 'receipts', 'draft.json'));
   }
 
   // ---- 2. one event, every value with its source -----------------------------------------------------
@@ -592,9 +587,11 @@ export class RecordQueries {
   async readiness(id: string): Promise<{ items: Readiness[]; text: string } | null> {
     const e = await this.d.events.findById(id);
     if (!e) return null;
-    const items = readiness(await this.d.context(e), this.d.now(), {
-      draftPending: this.draftPending(e._id),
-    });
+    const items = readiness(
+      await this.d.context(e),
+      this.d.now(),
+      receiptsState(e._id, this.d.root),
+    );
     return { items, text: renderReadiness(items) };
   }
 
@@ -658,7 +655,7 @@ export class RecordQueries {
         name: o.path.replace(/^.*\//, ''),
         where: o.where,
       })),
-      draftPending: this.draftPending(e._id),
+      draftPending: receiptsState(e._id, this.d.root).draftPending,
     };
   }
 

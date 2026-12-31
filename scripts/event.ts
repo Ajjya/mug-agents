@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { basename } from 'node:path';
 import { parseArgs } from 'node:util';
 import type { Db } from 'mongodb';
 import { isEntityId } from '../src/domain/common.js';
@@ -30,7 +30,7 @@ import { STRUCTURED_CALL } from '../src/llm/llm.module.js';
 import type { StructuredCall } from '../src/llm/structured.js';
 import { MONGO_DB } from '../src/mongo/tokens.js';
 import { MongoProposalsRepository } from '../src/intake/proposals.repository.js';
-import { inboxOwners } from '../src/events/receipt-files.js';
+import { receiptsState, inboxOwners } from '../src/events/receipt-files.js';
 import { declareWrite, typedCommand, type WriteSource } from '../src/record/provenance.js';
 import { withUnset } from '../src/repositories/base.repository.js';
 import { EventAdmin, EventAdminError } from '../src/events/event-admin.js';
@@ -272,10 +272,11 @@ runCli(
         case 'missing': {
           const e = await admin.find(eventArg(target));
           console.log(`${e.title} (${e._id})\n`);
-          const draftPending = existsSync(
-            join(process.cwd(), 'private', 'events', e._id, 'receipts', 'draft.json'),
+          console.log(
+            renderReadiness(
+              readiness(await ctxOf(e), new Date(), receiptsState(e._id, process.cwd())),
+            ),
           );
-          console.log(renderReadiness(readiness(await ctxOf(e), new Date(), { draftPending })));
           return 0;
         }
         case 'produced': {

@@ -1,7 +1,14 @@
 import type { DeckDay } from '../deck/deck-daily.js';
 import type { MailPassReport } from './mail/mail-pass.js';
 import { mailAge, renderMailPass } from './mail/report.js';
-import { pollAlarm, type NoticeDays, type PollHistory } from './daily-supervisor.js';
+import { comparedWith, remember, renderWork, type EventWork } from '../events/work-list.js';
+import {
+  failedSteps,
+  pollAlarm,
+  type DailyFiles,
+  type NoticeDays,
+  type PollHistory,
+} from './daily-supervisor.js';
 import { SETTING, type IntakeSettings } from './settings.js';
 
 /**
@@ -15,8 +22,8 @@ import { SETTING, type IntakeSettings } from './settings.js';
  * daily-supervisor.ts, which needs no database: a run that cannot even reach Mongo still says so), loudly when the
  * inbox poll has not completed for several runs running. The report always says whether the poll made progress.
  *
- * With the `daily.digest` setting on (npm run daily -- digest on), each run also sends a digest of a few lines: counts
- * only, never the report itself, which stays in private/daily/. The rules above still hold on top of it: a failure
+ * With the `daily.digest` setting on (npm run daily -- digest on), each run also sends a digest: a few lines of counts,
+ * then the organiser's list, which carries nothing from the record. Never the report itself, which stays in private/daily/. The rules above still hold on top of it: a failure
  * heads the digest and the supervisor still tells it, and stale mail is the digest's loud line (sent once, not twice).
  */
 
@@ -30,8 +37,10 @@ export interface DailyDeps {
   decks?: () => Promise<DeckDay>;
   /** Removes the staged files that are due (events/staging.ts). */
   staging?: () => Promise<{ lines: string[] }>;
-  /** What waits to be published, across all events, as one line of counts; undefined when nothing does. */
-  waiting?: () => Promise<string | undefined>;
+  /** What the organiser can do, and what waits, across all events. */
+  work?: () => Promise<EventWork[]>;
+  /** The list as the last runs had it: the same file as the notices. */
+  lists?: Pick<DailyFiles, 'list' | 'setList'>;
   /** Sends again, on Telegram, each proposal still unanswered, except those this run made. Returns how many. */
   askAgain?: (except: readonly string[]) => Promise<number>;
   /** When the newest stored message says it was sent. */
@@ -110,9 +119,12 @@ export async function runDaily(d: DailyDeps): Promise<DailyResult> {
   const decks = d.decks ? await step('event decks', d.decks) : undefined;
   const deckLines = decks?.lines ?? [];
   for (const f of decks?.out?.failed ?? []) failed.push(`event decks: ${f}`);
-  for (const ask of decks?.out?.asks ?? []) {
-    await d.notify(ask);
-    notified.push(ask);
+  // The question itself has the event's title and the folder's name: it is in the report, and a notice carries nothing.
+  const asks = decks?.out?.asks ?? 0;
+  if (asks > 0) {
+    const text = `${count(asks, 'deck was', 'decks were')} not rebuilt: there is a question for you in private/daily/${today}.md, under "Event decks".`;
+    await d.notify(text);
+    notified.push(text);
   }
   const staging = d.staging ? await step('staged files', d.staging) : undefined;
   // Once a day, however many times the run is started by hand.
@@ -130,13 +142,16 @@ export async function runDaily(d: DailyDeps): Promise<DailyResult> {
         })
       : undefined;
   // Read last, so what this run changed (an address relinked, a deck) is already in it.
-  let waiting: string | undefined;
-  const readWaiting = d.waiting;
-  if (readWaiting)
-    await step('waiting to publish', async () => {
-      waiting = await readWaiting();
-      return { lines: [] };
-    });
+  const readWork = d.work;
+  const list = readWork
+    ? await step('your list', async () => {
+        const work = await readWork();
+        const memory = d.lists?.list();
+        const lines = renderWork(work, comparedWith(memory, today));
+        d.lists?.setList(remember(memory, today, work));
+        return { lines: lines.length > 0 ? lines : ['Nothing to do, and nothing waits.'] };
+      })
+    : undefined;
   const pollLines = poll.lines;
   const relinkLines = relink.lines;
 
@@ -146,6 +161,7 @@ export async function runDaily(d: DailyDeps): Promise<DailyResult> {
     age.line,
     progressLine(poll.out?.stored, history, alarm),
     ...(poll.out?.resync ? [poll.out.resync] : []),
+    ...(list ? ['', '## Your list', '', ...list.lines] : []),
     '',
     '## Inbox poll',
     ...pollLines,
@@ -157,7 +173,6 @@ export async function runDaily(d: DailyDeps): Promise<DailyResult> {
     ...(deckLines.length > 0 ? ['', '## Event decks', ...deckLines] : []),
     ...(staging ? ['', '## Staged files', ...staging.lines] : []),
     ...(asked ? ['', '## Waiting for your answer', ...asked.lines] : []),
-    ...(waiting ? ['', '## To publish', waiting] : []),
   ];
 
   const digest = (await d.settings.get(SETTING.dailyDigest)) === 'true';
@@ -173,7 +188,7 @@ export async function runDaily(d: DailyDeps): Promise<DailyResult> {
       ...(alarm ? { alarm } : {}),
       storedNothing: history?.storedNothing ?? 0,
       ...(poll.out?.resync ? { resync: poll.out.resync } : {}),
-      ...(waiting ? { waiting } : {}),
+      ...(list?.out ? { list: list.lines } : {}),
     });
     await d.notify(text);
     if (age.stale) d.notices.set('stale', today);
@@ -222,8 +237,8 @@ interface DigestFacts {
   storedNothing?: number;
   /** The poll was a resync: its line, as in the report. */
   resync?: string;
-  /** What waits to be published (events/publications.ts `waitingLine`). Absent when nothing does. */
-  waiting?: string;
+  /** The organiser's list (events/work-list.ts). Absent when it could not be read. */
+  list?: string[];
 }
 
 export const MONTHS = [
@@ -244,17 +259,16 @@ const count = (n: number, one: string, many: string): string =>
   `${String(n)} ${n === 1 ? one : many}`;
 
 /**
- * The digest for the phone: a few lines, counts only. Never the report: no message, no subject, no relink
- * detail. A failure is its first line, in capitals, and stale mail is said as loudly as in the report.
+ * The digest for the phone: a few lines of counts, then the organiser's list. Never the report: no message, no subject,
+ * no relink detail. A failure is its first line, in capitals, and stale mail is said as loudly as in the report.
  */
 export function renderDigest(f: DigestFacts): string {
   const [, m, dd] = /^\d{4}-(\d{2})-(\d{2})$/.exec(f.day) ?? [];
   const day = m && dd ? `${String(Number(dd))} ${MONTHS[Number(m) - 1] ?? m}` : f.day;
   const lines: string[] = f.alarm ? [f.alarm] : [];
   if (f.failed.length > 0) {
-    const steps = [...new Set(f.failed.map((x) => x.split(/[:,]/)[0] ?? x))];
     lines.push(
-      `Daily ${day} FAILED: ${steps.join(', ')}. The full report: private/daily/${f.day}.md`,
+      `Daily ${day} FAILED: ${failedSteps(f.failed).join(', ')}. The full report: private/daily/${f.day}.md`,
     );
   }
   const counts = [
@@ -279,7 +293,7 @@ export function renderDigest(f: DigestFacts): string {
           ? 'Nothing to propose.'
           : `${count(f.pass, 'proposal', 'proposals')} made: in the queue.`,
   );
-  if (f.waiting) lines.push(f.waiting);
+  if (f.list) lines.push('', ...f.list);
   return lines.join('\n');
 }
 

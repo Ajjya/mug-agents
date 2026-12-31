@@ -225,9 +225,9 @@ describe('M12: the daily run', () => {
     const m = memory();
     await deckDay([complete], service, m, now);
     writeFileSync(at('deck.pptx'), 'edited');
-    expect((await deckDay([complete], service, m, now)).asks).toHaveLength(1);
+    expect((await deckDay([complete], service, m, now)).asks).toBe(1);
     const again = await deckDay([complete], service, m, now);
-    expect(again).toMatchObject({ asks: [], failed: [] });
+    expect(again).toMatchObject({ asks: 0, failed: [] });
     expect(again.lines[0]).toContain('NOT rebuilt');
     tool.build = () => Promise.reject(new DeckError('kit CHANGED'));
     writeFileSync(at('deck.pptx'), '');

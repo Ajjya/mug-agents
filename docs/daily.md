@@ -34,10 +34,43 @@ database. A missed 07:00 (the Mac asleep) runs on wake; a Mac that was off runs 
 waits until the Mac has been awake for a minute: a sleeping Mac wakes in the background for seconds at a time, too
 short to read mail in. `MAIL_ITEMS_PER_EVENT_PER_RUN` (5) caps what one run adds to an event; the rest waits for the next.
 
-The digest (the `daily.digest` setting, off until `digest on`) is three or four lines of counts per run: new mail,
-tasks raised, how many linked to events, how long since mail last arrived, and proposals made. Never the report,
-which stays in `private/daily/`. A failure heads it in capitals (and the supervisor still tells it); stale mail is
+The digest (the `daily.digest` setting, off until `digest on`) is three or four lines of counts per run (new mail,
+tasks raised, how many linked to events, how long since mail last arrived, and proposals made), then your list. Never the
+report, which stays in `private/daily/`. A failure heads it in capitals (and the supervisor still tells it); stale mail is
 its loud line, which then counts as that day's stale notice.
+
+### Your list
+
+The report opens with it, and the digest ends with it (`src/events/work-list.ts`):
+
+```
+23 February, in 7 weeks
+Can be done now
+  • activation form: submitted 8 weeks ahead; the event is in 7 weeks
+  • Luma page (new)
+  • announcement: its registration link comes from the Luma page
+Waiting on you
+  • a photo: 1 output behind this
+Waiting on the event
+  • closing form, expense report
+
+4 November
+Waiting on you
+  • the outcome: 1 output behind this
+```
+
+- **Can be done now**: what is ready, and what is written and not out. Not the deck: the run builds it.
+- **Waiting on you**: one line per missing thing, with how many outputs are behind it. `event -- missing` has the detail.
+- **Waiting on the event**: the closing form and the expense report, until the day.
+- **It is complete, and `(new)` marks what was not on it on the last earlier day** a run was made, so a second run by hand
+  keeps the marks. The very first list has none. They are kept in `private/daily/state.json`, as ids.
+- **It never judges.** A line that has been there a week looks like any other. Events that are over stay, at the bottom,
+  by their date. The one lead time in it, the activation form's 8 weeks, is MongoDB's rule.
+
+**A proposal quotes; a notice carries nothing.** A proposal shows the words it was read from, or you would confirm blind.
+What the bot sends unasked carries no title, name, address or link: the list names events by date, a failure names the
+steps that failed (the error is in `private/daily/runs.log`), and a deck that needs your answer says only that there is a
+question in the day's report. What you ask the bot for (`/missing`, `/events`) is an answer, not a notice.
 
 ## Left running: launchd, and one status command
 

@@ -4,11 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { ProducedSchema, type Event } from '../../src/domain/event.schema.js';
 import { listingFacts } from '../../src/events/listing-facts.js';
 import { readPublishedNote } from '../../src/events/publication-note.js';
-import { waitingLine } from '../../src/events/publications.js';
 import { readiness, renderReadiness, wants, type Readiness } from '../../src/events/readiness.js';
 import { loadRecordContext } from '../../src/events/record-context.js';
 import { renderBrief, type RecordContext } from '../../src/events/record-view.js';
-import { renderDigest } from '../../src/intake/daily.js';
 import { speakerInput } from '../support/fixtures.js';
 import { buildIntake, msg, NOW, seed } from '../support/intake-harness.js';
 
@@ -408,37 +406,5 @@ describe('the registration link of the announcement', () => {
     expect(renderBrief(await w.ctx())).toContain(`Register: ${LUMA}`);
     await w.patch((e) => ({ listing: { ...e.listing, registrationUrl: URL } }));
     expect(renderBrief(await w.ctx())).toContain(`Register: ${URL}`);
-  });
-});
-
-describe('the daily line: counts only, absent when nothing waits', () => {
-  const post = { output: 'announcement', state: 'produced' } as const;
-  const page = { output: 'listing', state: 'produced' } as const;
-  it.each([
-    [[], undefined],
-    [
-      [post, { ...post, output: 'speaker_post' as const }, page],
-      '2 posts waiting to publish · Luma page not created yet',
-    ],
-    [[post], '1 post waiting to publish'],
-    [[{ ...page, state: 'outdated' as const }], 'Luma page out of date'],
-    [[page, page], '2 Luma pages not created yet'],
-  ])('%j', (items, line) => {
-    expect(waitingLine(items)).toBe(line);
-  });
-
-  it('is the last line of the digest, or not there', () => {
-    const f = {
-      day: '2026-12-17',
-      stored: 0,
-      linked: 0,
-      age: { stale: false, days: 1, line: '' },
-      pass: 0,
-      failed: [],
-    };
-    const without = renderDigest(f);
-    expect(renderDigest({ ...f, waiting: '1 post waiting to publish' })).toBe(
-      `${without}\n1 post waiting to publish`,
-    );
   });
 });

@@ -7,7 +7,9 @@ import { eventMailReaderFor } from '../src/events/event-mail.js';
 import { deckDay, DeckMemoryFile } from '../src/deck/deck-daily.js';
 import { DeckService } from '../src/deck/deck.service.js';
 import { utcToLocal } from '../src/events/local-time.js';
-import { Publications, waitingLine } from '../src/events/publications.js';
+import { Publications } from '../src/events/publications.js';
+import { receiptsState } from '../src/events/receipt-files.js';
+import { workList } from '../src/events/work-list.js';
 import { recordContextLoader } from '../src/events/record-context.js';
 import {
   ORGANISATIONS_REPOSITORY,
@@ -223,7 +225,7 @@ async function supervised(): Promise<void> {
   const watchdog = setTimeout(() => {
     const state = files.current();
     const alarm = pollAlarm(state.poll, new Date());
-    const text = `${alarm ? `${alarm} ` : ''}The daily run FAILED: it was still running after ${String(WATCHDOG_MINUTES)} minutes and was stopped. Its record: private/daily/runs.log`;
+    const text = `${alarm ? `${alarm} ` : ''}The daily run FAILED: it was still running after ${String(WATCHDOG_MINUTES)} minutes and was stopped. What went wrong: private/daily/runs.log`;
     files.save({
       ...state,
       ...(state.lastRun
@@ -276,6 +278,13 @@ async function runOnce(): Promise<{ failed: string[]; skipped?: string }> {
       const token = config.TELEGRAM_BOT_TOKEN;
       const owner = config.TELEGRAM_OWNER_CHAT_ID;
       const api = token ? new HttpTelegramApi(token) : undefined;
+      const load = recordContextLoader(
+        db,
+        config,
+        app.get<OrganisationsRepository>(ORGANISATIONS_REPOSITORY, { strict: false }),
+        app.get<SpeakersRepository>(SPEAKERS_REPOSITORY, { strict: false }),
+        process.cwd(),
+      );
       const lock = new MongoThreadLock(db, 2 * 3_600_000);
       const files = new DailyFiles(join(process.cwd(), 'private', 'daily'));
       try {
@@ -311,13 +320,6 @@ async function runOnce(): Promise<{ failed: string[]; skipped?: string }> {
               ).run({ mode: 'live' }),
             decks: async () => {
               const world = app.get<IntakeWorld>(INTAKE_WORLD, { strict: false });
-              const load = recordContextLoader(
-                db,
-                config,
-                app.get<OrganisationsRepository>(ORGANISATIONS_REPOSITORY, { strict: false }),
-                app.get<SpeakersRepository>(SPEAKERS_REPOSITORY, { strict: false }),
-                process.cwd(),
-              );
               const contexts = [];
               for (const e of await world.events()) contexts.push(await load(e));
               return await deckDay(
@@ -332,8 +334,14 @@ async function runOnce(): Promise<{ failed: string[]; skipped?: string }> {
                 root: process.cwd(),
                 now: new Date(),
               }),
-            waiting: async () =>
-              waitingLine(await app.get(Publications, { strict: false }).waiting()),
+            work: () =>
+              workList({
+                events: () => app.get<IntakeWorld>(INTAKE_WORLD, { strict: false }).events(),
+                context: load,
+                receipts: (id) => receiptsState(id, process.cwd()),
+                now: new Date(),
+              }),
+            lists: files,
             ...(api && owner !== undefined
               ? {
                   // Sends only: this one never polls, so it does not compete with the running bot for updates.

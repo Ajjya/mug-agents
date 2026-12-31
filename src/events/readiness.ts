@@ -139,7 +139,7 @@ const lc = (s: string): string => s.toLowerCase();
 const plural = (n: number, w: string): string => `${String(n)} ${w}${n === 1 ? '' : 's'}`;
 
 /** Whole calendar days from `a` to `b`, both YYYY-MM-DD. */
-function dayDiff(a: string, b: string): number {
+export function daysBetween(a: string, b: string): number {
   return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
 }
 function addDays(day: string, n: number): string {
@@ -154,7 +154,7 @@ export function dayMonth(day: string): string {
   });
 }
 /** "13 days", "6 weeks": weeks from two weeks on, whole units, never rounded up. */
-function span(days: number): string {
+export function span(days: number): string {
   const d = Math.abs(days);
   return d >= 14 ? plural(Math.floor(d / 7), 'week') : plural(d, 'day');
 }
@@ -172,7 +172,7 @@ export function position(
   if (!eventDate) return undefined;
   const eventDay = utcToLocal(eventDate, timeZone).day;
   const today = utcToLocal(now.toISOString(), timeZone).day;
-  const toEvent = dayDiff(today, eventDay);
+  const toEvent = daysBetween(today, eventDay);
   const eventNow =
     toEvent > 0
       ? `you are ${span(toEvent)} out`
@@ -196,7 +196,7 @@ export function position(
         : `The event was ${span(toEvent)} ago, on ${dayMonth(eventDay)}.`;
 
   const g = addDays(eventDay, -7 * weeks);
-  const toGuide = dayDiff(today, g);
+  const toGuide = daysBetween(today, g);
   if (consumer === 'Activation form') {
     const lead = `The form suggests ${String(weeks)} weeks before the event — `;
     if (toGuide > 0) return `${lead}that is ${dayMonth(g)}, ${span(toGuide)} away.`;
