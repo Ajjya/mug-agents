@@ -7,7 +7,13 @@ import { MongoNetworkError, MongoServerSelectionError } from 'mongodb';
 import { z } from 'zod';
 import { PURPOSES } from '../domain/organisation-logo.js';
 import { isSettled, type Proposal } from '../domain/proposal.schema.js';
-import { PublicationError, Publications, PublishBodySchema } from '../events/publications.js';
+import {
+  HandOverBodySchema,
+  PublicationError,
+  Publications,
+  PublishBodySchema,
+  StaleFactsError,
+} from '../events/publications.js';
 import { whyGone } from '../events/staging.js';
 import { ProposalService, type Action } from '../intake/proposal.service.js';
 import { MAX_RECEIPT_BYTES, sniffReceipt } from '../intake/receipt/receipt.js';
@@ -18,9 +24,10 @@ import { RecordQueries } from './record-queries.js';
  * the intake service, the same calls Telegram makes: `submitNote`, `submitReceipt`, `act`. There is no other write
  * path from the page (test/unit/web-boundary.test.ts, test/integration/web.test.ts).
  *
- * One route is the exception, for the publishing chat: `POST /api/events/:id/published` marks an output published, with
- * no proposal, because the organiser has just said yes in that chat. It takes where and when, and nothing else. Every
- * other fact still goes through a proposal (src/events/publications.ts).
+ * Two routes are the exceptions, both for the publishing chat, and neither writes a fact. `POST .../handover` keeps the
+ * text of an output that is ready, and one of the event's slides. `POST .../published` marks an output published, because
+ * the organiser has just said yes in that chat: where and when, and nothing else. Every fact still goes through a
+ * proposal, and neither route is to grow a field that is one (why: src/events/publications.ts).
  *
  * No route takes a file path: a receipt is asked for by its expense line, by its place in the server's own listing,
  * or by its proposal, and the path is read from the record.
@@ -126,6 +133,9 @@ export class WebController {
       if (err instanceof HttpError) {
         status = err.status;
         body = { error: err.message };
+      } else if (err instanceof StaleFactsError) {
+        status = 409;
+        body = { error: err.message, changed: err.changed, facts: err.facts };
       } else if (err instanceof PublicationError) {
         status = err.notFound ? 404 : 422;
         body = { error: err.message };
@@ -233,7 +243,21 @@ export class WebController {
     await this.json(res, async () => ({ items: await this.publications.waiting() }));
   }
 
-  /** The one write that is not a proposal: output X of event Y is published, there, then. */
+  /** A text the chat wrote, for an output that is ready. No fact: what it wrote from is compared, never stored. */
+  @Post('api/events/:id/handover')
+  async handover(
+    @Param('id') id: string,
+    @Body() body: unknown,
+    @Res() res: ServerResponse,
+  ): Promise<void> {
+    await this.json(res, async () =>
+      ID.test(id)
+        ? await this.publications.handOverFromChat(id, HandOverBodySchema.parse(body))
+        : null,
+    );
+  }
+
+  /** The other write that is not a proposal: output X of event Y is published, there, then. */
   @Post('api/events/:id/published')
   async published(
     @Param('id') id: string,

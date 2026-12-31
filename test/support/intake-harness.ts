@@ -1,5 +1,6 @@
 import { dirname } from 'node:path';
 import type { Proposal } from '../../src/domain/proposal.schema.js';
+import type { EventSlides } from '../../src/deck/deck-slides.js';
 import { EventAdmin } from '../../src/events/event-admin.js';
 import type { NoteIntake } from '../../src/events/speaker-intake.js';
 import { InMemoryThreadLock } from '../../src/graph/thread-lock.js';
@@ -239,7 +240,10 @@ export async function buildIntake(o: IntakeOptions = {}) {
     log: (l) => logs.push(l),
     root,
   });
+  /** What the deck's folder holds; a test may put slides here. */
+  const slides: EventSlides = { images: [], problem: null };
   const publications = new Publications({
+    slides: () => slides,
     admin,
     context: (e) =>
       loadRecordContext(e, {
@@ -281,6 +285,7 @@ export async function buildIntake(o: IntakeOptions = {}) {
     facts,
     clock,
     intake,
+    slides,
     publications,
     bot,
     api,

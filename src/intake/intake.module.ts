@@ -7,6 +7,7 @@ import type { Db } from 'mongodb';
 import { allPages } from '../agents/planner/plan-persistence.js';
 import { APP_CONFIG, APP_ROOT } from '../config/config.module.js';
 import type { AppConfig } from '../config/env.schema.js';
+import { eventSlides } from '../deck/deck-slides.js';
 import { EventAdmin } from '../events/event-admin.js';
 import { Publications } from '../events/publications.js';
 import { eventMailReaderFor } from '../events/event-mail.js';
@@ -165,6 +166,7 @@ function intakeWorld(
           context: recordContextLoader(db, config, organisations, speakers, root),
           now: () => new Date(),
           root,
+          slides: (ctx) => eventSlides(ctx, config.DECK_OUTPUT_DIR, root, new Date()),
         }),
     },
     {

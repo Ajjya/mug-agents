@@ -1,8 +1,9 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { HandOverBodySchema, StaleFactsError } from '../../src/events/publications.js';
 import { ProducedSchema, type Event } from '../../src/domain/event.schema.js';
-import { listingFacts } from '../../src/events/listing-facts.js';
+import { factsOf, listingFacts, postFacts } from '../../src/events/listing-facts.js';
 import { readPublishedNote } from '../../src/events/publication-note.js';
 import { readiness, renderReadiness, wants, type Readiness } from '../../src/events/readiness.js';
 import { loadRecordContext } from '../../src/events/record-context.js';
@@ -199,6 +200,160 @@ describe('produced: the text exists and nothing has gone out', () => {
     expect(ok({ output: 'event_deck', on: new Date(on), url: URL })).toBe(false);
     expect(ok({ output: 'announcement', on: new Date(on), url: 'ftp://x.example/a' })).toBe(false);
     expect(ok({ output: 'announcement', on: new Date(on), url: URL })).toBe(true);
+  });
+});
+
+describe('a text from the chat: the text, a slide by name, an output that is ready, and nothing else', () => {
+  type World = Awaited<ReturnType<typeof world>>;
+  const read = async (w: World) => postFacts(await w.ctx());
+  const stale = async (p: Promise<unknown>): Promise<StaleFactsError> => {
+    const err: unknown = await p.then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    if (!(err instanceof StaleFactsError)) throw new Error('not refused as stale');
+    return err;
+  };
+
+  it('waits like any other, with the slide copied; no fact of the record moves, and the facts sent are not kept', async () => {
+    const w = await world();
+    const path = join(w.root, '02-opening.png');
+    writeFileSync(path, PNG);
+    w.slides.images.push({ name: '02-opening.png', path, ready: true });
+    const before = await w.admin.find(w.feb._id);
+    const r = await w.pubs.handOverFromChat(w.feb._id, {
+      output: 'announcement',
+      text: 'Come!',
+      slide: '02-opening.png',
+      facts: await read(w),
+    });
+    expect(r.what).toBe('the announcement post of Vector search in production');
+    rmSync(path);
+    const [item] = await w.pubs.waiting();
+    expect(item).toMatchObject({ output: 'announcement', text: 'Come!', changed: [] });
+    expect(readFileSync(item?.image ?? '')).toEqual(PNG);
+    const after = await w.admin.find(w.feb._id);
+    const rest = (e: Event) => ({ ...e, handovers: 0, version: 0, updatedAt: 0 });
+    expect(rest(after)).toEqual(rest(before));
+    expect(Object.keys(after.handovers?.[0] ?? {}).sort()).toEqual([
+      'at',
+      'image',
+      'output',
+      'text',
+    ]);
+  });
+
+  it('a fact changed since: refused, naming it with what it was and is, whole; then the corrected text goes in', async () => {
+    const w = await world();
+    const facts = await read(w);
+    const long = `Join us. ${'A long description. '.repeat(10)}`.trim();
+    await w.patch({ startTime: '19:00', listing: { description: long, foodProvided: true } });
+    const post = { output: 'announcement' as const, text: 'At 18:30' };
+    const err = await stale(w.pubs.handOverFromChat(w.feb._id, { ...post, facts }));
+    expect(err.message).toContain('start time: 18:30 -> 19:00');
+    expect(err.changed).toEqual([
+      { key: 'startTime', label: 'start time', was: '18:30', now: '19:00' },
+      { key: 'description', label: 'description', was: 'Join us.', now: long },
+    ]);
+    expect(await w.pubs.waiting()).toEqual([]);
+    await w.pubs.handOverFromChat(w.feb._id, { ...post, text: 'At 19:00', facts: err.facts });
+    expect((await w.pubs.waiting())[0]?.text).toBe('At 19:00');
+  });
+
+  it('a fact that came, or went, is named too; so is the registration link a post carries', async () => {
+    const w = await world();
+    const facts = await read(w);
+    await w.pubs.markPublished({ eventId: w.feb._id, output: 'listing', url: LUMA }, CHAT);
+    await w.patch({ coHostOrganisationIds: [] });
+    const err = await stale(
+      w.pubs.handOverFromChat(w.feb._id, { output: 'announcement', text: 'x', facts }),
+    );
+    expect(err.changed).toMatchObject([
+      { label: 'co-host', was: 'Sprocket Group', now: null },
+      { label: 'registration link', was: null, now: LUMA },
+    ]);
+    // Facts left out, or made up, never pass for the record's.
+    await stale(
+      w.pubs.handOverFromChat(w.feb._id, { output: 'announcement', text: 'x', facts: [] }),
+    );
+  });
+
+  it("only what the text can be wrong about: another speaker's talk does not refuse a speaker's post", async () => {
+    const w = await world();
+    const sp = await w.speakers.findById(w.bea._id);
+    const perEvent = [
+      { eventId: w.feb._id, status: 'confirmed' as const, updatedAt: '2026-12-01T00:00:00.000Z' },
+    ];
+    const facts = await read(w);
+    await seed(() => w.speakers.updateById(w.bea._id, { perEvent }, sp?.version ?? 0));
+    await stale(w.pubs.handOverFromChat(w.feb._id, { output: 'announcement', text: 'x', facts }));
+    const ana = { output: 'speaker_post' as const, speakerId: w.ana._id };
+    await w.pubs.handOverFromChat(w.feb._id, { ...ana, text: 'Meet Ana', facts });
+    expect((await w.pubs.waiting())[0]).toMatchObject({ speaker: 'Ana Ferreira' });
+    expect(factsOf(ana, facts).some((f) => f.label === 'Ana Ferreira: title')).toBe(true);
+  });
+
+  it('only a ready output: not one that is blocked, waits already, is up, or is cancelled', async () => {
+    const w = await world();
+    const give = async (a: object = {}) =>
+      await w.pubs.handOverFromChat(w.feb._id, {
+        output: 'announcement',
+        text: 'x',
+        facts: await read(w),
+        ...a,
+      });
+    await expect(give({ output: 'speaker_post', speakerId: w.bea._id })).rejects.toThrow('blocked');
+    await expect(give({ output: 'speaker_post' })).rejects.toThrow('names its speaker');
+    await give();
+    await expect(give({ text: 'other' })).rejects.toThrow('already waits');
+    expect((await w.pubs.waiting())[0]?.text).toBe('x');
+    await w.pubs.markPublished({ eventId: w.feb._id, output: 'listing', url: LUMA }, CHAT);
+    await expect(give({ output: 'listing' })).rejects.toThrow('already up');
+    await w.patch({ phase: 'cancelled' });
+    await expect(give()).rejects.toThrow('cancelled');
+  });
+
+  it('a slide is one of the names given, ready, and never a path', async () => {
+    const w = await world();
+    const secret = join(w.root, 'secret.png');
+    writeFileSync(secret, PNG);
+    w.slides.images.push(
+      { name: '02-opening.png', path: secret, ready: true },
+      { name: '03-talk-1-NOT-READY.png', path: secret, ready: false },
+    );
+    const facts = await read(w);
+    for (const [slide, why] of [
+      [secret, 'There is no slide'],
+      ['../secret.png', 'There is no slide'],
+      ['03-talk-1-NOT-READY.png', 'is not ready'],
+    ] as const)
+      await expect(
+        w.pubs.handOverFromChat(w.feb._id, { output: 'announcement', text: 'x', slide, facts }),
+      ).rejects.toThrow(why);
+    expect(await w.pubs.waiting()).toEqual([]);
+  });
+
+  it('the body has these five fields; any other, a field of the record above all, is refused', () => {
+    const body = { output: 'announcement', text: 'x', facts: [] };
+    const ok = (b: object) => HandOverBodySchema.safeParse(b).success;
+    expect(ok(body)).toBe(true);
+    expect(Object.keys(HandOverBodySchema.shape).sort()).toEqual([
+      'facts',
+      'output',
+      'slide',
+      'speakerId',
+      'text',
+    ]);
+    for (const more of [
+      { startTime: '19:00' },
+      { title: 'Renamed' },
+      { url: URL },
+      { image: '/etc/hosts' },
+      { output: 'expense_report' },
+      { output: 'event_deck' },
+      { facts: undefined },
+    ])
+      expect({ more, ok: ok({ ...body, ...more }) }).toEqual({ more, ok: false });
   });
 });
 

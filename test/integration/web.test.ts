@@ -742,6 +742,39 @@ describe('M7: the page over the intake service, on 127.0.0.1', () => {
     const left = await getJson<{ items: WaitingItem[] }>(r, '/api/waiting');
     expect(left.items.map((i) => i.event)).toEqual(['Waits in February']);
 
+    // The text, from the chat: the facts as read go back with it, and a change in between is named.
+    const over = `/api/events/${feb._id}/handover`;
+    const { facts: seen } = await getJson<{ facts: object[] }>(r, `/api/events/${feb._id}/facts`);
+    await declareWrite(SEED, () =>
+      new EventAdmin(new MongoEventsRepository(mongo.db), 'Europe/Lisbon').patch(feb._id, {
+        endTime: '21:15',
+      }),
+    );
+    const sent = { output: 'announcement', text: 'Come in February' };
+    const still = writes.length;
+    const refused = await postJson(r, over, { ...sent, facts: seen });
+    expect(refused.status).toBe(409);
+    const told = (await refused.json()) as { changed: object[]; facts: object[] };
+    expect(told.changed).toEqual([{ key: 'endTime', label: 'end time', was: null, now: '21:15' }]);
+    for (const [body, status] of [
+      [{ ...sent, facts: told.facts, endTime: '22:00' }, 400],
+      [{ ...sent, facts: told.facts, slide: '/etc/hosts' }, 422],
+      [{ ...sent, output: 'listing', facts: told.facts }, 422],
+    ] as const)
+      expect({ status: (await postJson(r, over, body)).status }).toEqual({ status });
+    const fixed = { ...sent, facts: told.facts };
+    expect((await postJson(r, over, fixed, 'https://evil.example')).status).toBe(403);
+    expect(writes.length).toBe(still);
+    expect((await postJson(r, over, fixed)).status).toBe(200);
+    expect(new Set(writes.slice(still).map((w) => w.collection))).toEqual(
+      new Set(['events', 'record_changes']),
+    );
+    const both = await getJson<{ items: WaitingItem[] }>(r, '/api/waiting');
+    expect(both.items.map((i) => [i.output, i.text])).toContainEqual([
+      'announcement',
+      'Come in February',
+    ]);
+
     // Narrow: no other output, no other field, no other scheme, no other origin.
     const quiet = writes.length;
     const url = 'https://example.org/p/2';

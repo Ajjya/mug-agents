@@ -1,6 +1,6 @@
-import type { ShownFact } from '../domain/event.schema.js';
+import type { PublishedOutput, ShownFact } from '../domain/event.schema.js';
 import { utcToLocal } from './local-time.js';
-import { isConfirmed, speakerName, type RecordContext } from './record-view.js';
+import { isConfirmed, registrationLink, speakerName, type RecordContext } from './record-view.js';
 
 /**
  * What the Luma page shows, fact by fact, as the record has it now. Kept with the page when its text is written
@@ -61,11 +61,46 @@ export function listingFacts(ctx: RecordContext): ShownFact[] {
   return out;
 }
 
-/** Long prose and file paths are named, never printed. */
-const printable = (v: string): boolean => v.length <= 60 && !v.startsWith('private/');
+/**
+ * What a chat writes a post or the page from: what the page shows, and the link people register at, which a post
+ * carries and the page does not (it is the page).
+ */
+export function postFacts(ctx: RecordContext): ShownFact[] {
+  const link = registrationLink(ctx.event);
+  return [
+    ...listingFacts(ctx),
+    ...(link ? [{ key: REGISTRATION, label: 'registration link', value: link }] : []),
+  ];
+}
+const REGISTRATION = 'registrationLink';
 
-/** What differs, one line each: "start time: 18:00 -> 18:30", "speaker added: Ana Ferreira". Empty: nothing does. */
-export function changedFacts(shown: readonly ShownFact[], now: readonly ShownFact[]): string[] {
+/** The ones a text can be wrong about: a post about one speaker has nothing of another's talk, the page not its own link. */
+export function factsOf(
+  t: { output: PublishedOutput; speakerId?: string | undefined },
+  facts: readonly ShownFact[],
+): ShownFact[] {
+  const own = `speakers.${(t.speakerId ?? '').toLowerCase()}`;
+  return facts.filter((f) =>
+    t.output === 'listing'
+      ? f.key !== REGISTRATION
+      : t.output === 'announcement' ||
+        !f.key.startsWith('speakers.') ||
+        f.key === own ||
+        f.key.startsWith(`${own}.`),
+  );
+}
+
+export interface FactChange {
+  key: string;
+  label: string;
+  /** Whole, however long. Null: it was not there. */
+  was: string | null;
+  /** Null: it is gone. */
+  now: string | null;
+}
+
+/** What differs, fact by fact. */
+export function factChanges(shown: readonly ShownFact[], now: readonly ShownFact[]): FactChange[] {
   const was = new Map(shown.map((f) => [f.key, f]));
   const is = new Map(now.map((f) => [f.key, f]));
   /** A speaker who came or went is one change, not one per field of their talk. */
@@ -73,21 +108,31 @@ export function changedFacts(shown: readonly ShownFact[], now: readonly ShownFac
     const person = /^(speakers\.[^.]+)\./.exec(key)?.[1];
     return person !== undefined && was.has(person) !== is.has(person);
   };
-  const out: string[] = [];
+  const out: FactChange[] = [];
   for (const key of new Set([...was.keys(), ...is.keys()])) {
     if (speakerMoved(key)) continue;
     const a = was.get(key);
     const b = is.get(key);
     if (a?.value === b?.value) continue;
-    const label = (b ?? a)?.label ?? key;
-    const value = (b ?? a)?.value ?? '';
-    if (a && b)
-      out.push(
-        printable(a.value) && printable(b.value)
-          ? `${label}: ${a.value} -> ${b.value}`
-          : `${label}: changed`,
-      );
-    else out.push(`${label} ${b ? 'added' : 'removed'}${printable(value) ? `: ${value}` : ''}`);
+    out.push({
+      key,
+      label: (b ?? a)?.label ?? key,
+      was: a?.value ?? null,
+      now: b?.value ?? null,
+    });
   }
   return out;
+}
+
+/** Long prose and file paths are named, never printed. */
+const printable = (v: string): boolean => v.length <= 60 && !v.startsWith('private/');
+
+/** The same, one line each: "start time: 18:00 -> 18:30", "speaker added: Ana Ferreira". Empty: nothing differs. */
+export function changedFacts(shown: readonly ShownFact[], now: readonly ShownFact[]): string[] {
+  return factChanges(shown, now).map(({ label, was, now: is }) => {
+    if (was !== null && is !== null)
+      return printable(was) && printable(is) ? `${label}: ${was} -> ${is}` : `${label}: changed`;
+    const value = is ?? was ?? '';
+    return `${label} ${is === null ? 'removed' : 'added'}${printable(value) ? `: ${value}` : ''}`;
+  });
 }

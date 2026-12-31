@@ -13,7 +13,7 @@ import {
   receiptsState,
 } from '../events/receipt-files.js';
 import { isOver, readiness, renderReadiness, type Readiness } from '../events/readiness.js';
-import { listingFacts } from '../events/listing-facts.js';
+import { postFacts } from '../events/listing-facts.js';
 import { postExamples, type PostExamples } from '../events/post-examples.js';
 import { isSkipped } from '../events/talk-order.js';
 import { comparedWith, isNew, workList, type WorkLine } from '../events/work-list.js';
@@ -642,8 +642,8 @@ export class RecordQueries {
   }
 
   /**
-   * One event's facts, to write from. `facts` are the ones the Luma page shows, in the same words the record compares
-   * them by (listing-facts.ts): only confirmed speakers are in them. The rest is what they leave out on purpose.
+   * One event's facts, to write from. `facts` are the ones a text is checked against when it is handed over
+   * (listing-facts.ts), and go back with it as they are: only confirmed speakers are in them. The rest is what they leave out on purpose.
    */
   async facts(id: string): Promise<object | null> {
     const e = await this.d.events.findById(id);
@@ -656,7 +656,7 @@ export class RecordQueries {
       phase: e.phase,
       day: e.date ? utcToLocal(e.date, ctx.timeZone).day : null,
       over: isOver(ctx, now),
-      facts: listingFacts(ctx),
+      facts: postFacts(ctx),
       registrationLink: registrationLink(e) ?? null,
       capacity: e.capacity?.value ?? null,
       city: cityOf(ctx) ?? null,

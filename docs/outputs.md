@@ -11,9 +11,9 @@ blocked -> ready -> produced -> done                      a post: produced once
 blocked -> ready -> produced -> live <-> outdated         the Luma page: created once, then updated
 ```
 
-- **A generator hands over** with `Publications.handOver` (or `event -- handover`): the text and the image are copied to
-  `private/events/<id>/outputs/`. Refused while the output is blocked, and once a post is published. No post or listing
-  generator exists yet; this is the call it makes when it finishes.
+- **A chat hands over** the text it wrote with you: `POST /api/events/<eventId>/handover`, [below](#the-handover). From
+  the terminal, `event -- handover` does it with a file. The text and the image are copied to
+  `private/events/<id>/outputs/`. Refused while the output is blocked, and once a post is published.
 - **What waits, across all events**: `GET /api/waiting` answers `{ items: [...] }`, soonest event first. Each item has
   `eventId`, `event`, `date`, `output` (`announcement`, `speaker_post`, `listing`, `expense_report`), `speakerId`, `speaker`, `state`
   (`produced` or `outdated`), `text`, `textPath`, `image` (absolute paths), `files` (the expense report only), `producedAt`, `url`, `changed`, `problem`.
@@ -24,9 +24,9 @@ blocked -> ready -> produced -> live <-> outdated         the Luma page: created
   Calling it again changes nothing; another URL replaces a wrong one.
 - **The announcement's registration link** is the published Luma page's URL, unless the record has a registration link
   of its own. The brief says the same one.
-- **That route is the exception, and is not to be widened.** It has no proposal because the organiser has just said yes
-  in the chat, and a wrong call can only put a bad URL on something already published. Dates, speakers, organisations
-  and venues go through a proposal.
+- **That route and the handover are the two exceptions, and are not to be widened.** They have no proposal because
+  neither writes a fact: one puts a URL on something the organiser has just said is out, the other keeps a text they read
+  before it is published. Dates, speakers, organisations and venues go through a proposal.
 - **From the phone**: "the February announcement is published, https://..." to the bot does the same, at once. It is read
   in code. If it does not name exactly one output, the bot asks and writes nothing.
 - **The morning list** has it under "Can be done now": [Your list](daily.md#your-list).
@@ -47,6 +47,23 @@ the page's address (`http://127.0.0.1:3000`). These reads write nothing, and tak
   `ready: false` is a slide with something missing (`NOT-READY` in its name): not one to publish. With no images,
   `problem` says why.
 - **`/api/post-examples`**: your own posts to write like, and those not to, from the files below.
+
+### The handover
+
+```
+POST /api/events/<eventId>/handover
+{ "output": "announcement", "text": "...", "slide": "02-opening.png", "facts": [ ... ] }
+```
+
+- **It takes** the text, for an `announcement`, a `speaker_post` (with `speakerId`) or the `listing`, and the `name` of one
+  of the event's slides (optional). Any other field is refused, and nothing in the record's facts can be changed here.
+- **Only a `ready` output.** A text that already waits is not replaced from a chat: `event -- handover` does that.
+- **`facts` goes back exactly as `/facts` gave it**, so keep that answer in a file rather than typing it again. It is
+  compared with the record and not stored. The whole list, not a hash: a hash could say only that something changed.
+- **If a fact changed while the text was being written**, the answer is 409 and nothing is recorded: `changed` has each one
+  with `was` and `now`, and `facts` is the list to send back. Correct that in the text and send it again. A speaker's
+  post is not refused for another speaker's talk.
+- It needs the same `Content-Type` and `Origin` as every write. The answer is `{ what, image }`.
 
 ### Post examples
 

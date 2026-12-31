@@ -213,6 +213,12 @@ description is one of the template's sample PHRASES, word for word ("TAXI TO THE
 "PIZZAS" is anyone's wording and is not flagged. The old
 expense template, with its wire-transfer block, is not used.
 
+### Known limit: a text changed after the handover
+
+The record keeps the text of a post as it was handed over. If you change a word in LinkedIn's own box before you publish,
+the record still has the earlier text, beside the right URL. Nothing detects it, on purpose: the published post is the
+one that counts. The facts are not affected, as no fact is ever read from a post.
+
 ## The provenance ledger (M7)
 
 - **Every write declares its source, or is refused.** The events, organisations and (M8) speakers repositories record each changed

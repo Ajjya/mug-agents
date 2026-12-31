@@ -8,11 +8,20 @@ import {
   type Handover,
   type Produced,
   type PublishedOutput,
+  type ShownFact,
 } from '../domain/event.schema.js';
 import { findBankDetails } from '../privacy/bank-details.js';
 import { declareWrite, type WriteDeclaration } from '../record/provenance.js';
 import type { EventAdmin } from './event-admin.js';
-import { listingFacts } from './listing-facts.js';
+import {
+  changedFacts,
+  factChanges,
+  factsOf,
+  listingFacts,
+  postFacts,
+  type FactChange,
+} from './listing-facts.js';
+import type { EventSlides } from '../deck/deck-slides.js';
 import { utcToLocal } from './local-time.js';
 import { reportFacts } from './expense-form.js';
 import { storeOutput, storeReport } from './material.js';
@@ -31,6 +40,14 @@ import { speakerName, type RecordContext } from './record-view.js';
  * chat, and the worst a wrong call does is put a bad URL on something already published. It writes where an output is
  * and when it went out, on three outputs, and nothing else. Do not widen it: a date, a speaker, an organisation or a
  * venue goes through the proposal queue.
+ *
+ * `handOverFromChat` IS THE SECOND, and is narrower still: a text, and the name of one of the event's own slides, for
+ * an output that is ready. DO NOT WIDEN IT INTO A GENERAL WRITE, and here is why. The proposal queue is what makes the
+ * record trustworthy: every fact in it was shown to the organiser with the words it came from, and confirmed. This
+ * route skips that, and may, only because nothing it writes is a fact: a text that waits is read by the organiser
+ * before it is published, and a wrong one costs a rewrite. A chat that could also "just fix the start time" here would
+ * put a fact in the record that nobody confirmed, and every later page, post and form would repeat it. So the facts it
+ * is sent are compared and thrown away, never stored; and a field that would make it handier belongs in a proposal.
  */
 
 /** Refused, and why, in words for the organiser. Nothing was written. */
@@ -41,6 +58,22 @@ export class PublicationError extends Error {
   ) {
     super(message);
     this.name = 'PublicationError';
+  }
+}
+
+/** The record changed while the text was being written: which facts, what they were and are. Nothing was recorded. */
+export class StaleFactsError extends PublicationError {
+  constructor(
+    what: string,
+    readonly changed: FactChange[],
+    lines: string[],
+    /** As they are now: sent back with the corrected text. */
+    readonly facts: ShownFact[],
+  ) {
+    super(
+      `The record changed since ${what} was written: ${lines.join('; ')}. Nothing was recorded. Correct only that in the text, and send it again with the facts given here.`,
+    );
+    this.name = 'StaleFactsError';
   }
 }
 
@@ -90,6 +123,8 @@ interface PublicationDeps {
   context: (e: Event) => Promise<RecordContext>;
   now: () => Date;
   root: string;
+  /** The event's slide images: a chat names one of these, and nothing else on this machine. */
+  slides: (ctx: RecordContext) => EventSlides;
 }
 
 /** One output of one event: a speaker post names its speaker. */
@@ -169,6 +204,65 @@ export class Publications {
         ...(a.output === 'listing' ? { shown: listingFacts(ctx) } : {}),
       },
       generator,
+    );
+  }
+
+  /**
+   * The same, from a chat that wrote the text with the organiser: the one route that takes it. `facts` are the ones it
+   * wrote from, as `/facts` gave them. They are the fingerprint, sent whole and not as a hash, because the refusal has
+   * to say what a fact WAS, and nothing here remembers what was read. They are compared, and never stored.
+   *
+   * Only a `ready` output: a text that waits is not replaced from here, nor a page that is up.
+   */
+  async handOverFromChat(
+    eventId: string,
+    a: HandOverBody,
+  ): Promise<{ what: string; image: string | null }> {
+    if ((a.output === 'speaker_post') !== (a.speakerId !== undefined))
+      throw new PublicationError(
+        'A speaker post names its speaker (speakerId); no other output does.',
+      );
+    const event = (await this.d.admin.list()).find((e) => lc(e._id) === lc(eventId));
+    if (!event) throw new PublicationError('No such event.', true);
+    const ctx = await this.d.context(event);
+    const target: Which & { output: PublishedOutput } = {
+      output: a.output,
+      ...(a.speakerId ? { speakerId: a.speakerId } : {}),
+    };
+    const what = this.name(ctx, target);
+    this.mustBeOwed(ctx, target);
+    const state = this.stateOf(ctx, target)?.state;
+    if (state !== 'ready')
+      throw new PublicationError(
+        state === 'produced'
+          ? `A text for ${what} already waits to be published: nothing was recorded. To replace it: npm run event -- handover.`
+          : `${what} is already up: nothing was recorded.`,
+      );
+    const [was, now] = [factsOf(target, a.facts), factsOf(target, postFacts(ctx))];
+    const changed = factChanges(was, now);
+    if (changed.length > 0)
+      throw new StaleFactsError(what, changed, changedFacts(was, now), postFacts(ctx));
+    const image = a.slide === undefined ? undefined : this.slide(ctx, a.slide);
+    const h = await this.handOver(
+      ctx,
+      { ...target, text: a.text, ...(image ? { image } : {}) },
+      'the publishing chat',
+    );
+    return { what, image: h.image ?? null };
+  }
+
+  /** By its name in the event's own list: a path, or a slide with something missing, is refused. */
+  private slide(ctx: RecordContext, name: string): string {
+    const { images, problem } = this.d.slides(ctx);
+    const found = images.find((i) => i.name === name);
+    if (found?.ready) return found.path;
+    const ready = images.filter((i) => i.ready).map((i) => i.name);
+    throw new PublicationError(
+      `${
+        found
+          ? `The slide ${name} is not ready: something on it is missing.`
+          : `There is no slide ${JSON.stringify(name)} for this event.${problem ? ` ${problem}` : ''}`
+      }${ready.length > 0 ? ` Ready: ${ready.join(', ')}.` : ''} Nothing was recorded.`,
     );
   }
 
@@ -396,7 +490,26 @@ export function renderPublished(r: PublishResult): string {
   ].join('\n');
 }
 
-/** The chat's route: what it may send. The event is in the path. */
+/** The handover route: all it may send. The event is in the path. Strict: a field of the record is refused, not ignored. */
+export const HandOverBodySchema = z
+  .object({
+    output: z.enum(['announcement', 'speaker_post', 'listing']),
+    speakerId: z
+      .string()
+      .regex(/^[0-9a-f]{24}$/i)
+      .optional(),
+    text: z.string().max(20_000),
+    /** A slide's `name`, from `/slides`. */
+    slide: z.string().max(200).optional(),
+    /** `facts`, from `/facts`, as they were read. */
+    facts: z
+      .array(z.object({ key: z.string(), label: z.string(), value: z.string() }).strict())
+      .max(500),
+  })
+  .strict();
+type HandOverBody = z.infer<typeof HandOverBodySchema>;
+
+/** The published route: what it may send. The event is in the path. */
 export const PublishBodySchema = z
   .object({
     output: z.enum(['announcement', 'speaker_post', 'listing']),
