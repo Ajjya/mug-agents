@@ -18,7 +18,6 @@ export const HeldUpdateSchema = z.object({
   received_at: z.string(),
   body: z.string(),
 });
-export type HeldUpdate = z.infer<typeof HeldUpdateSchema>;
 
 /** What the relay's cap evicted (relay/src/worker.ts): all time, and those you have not yet been told about. */
 const EvictedSchema = z.object({

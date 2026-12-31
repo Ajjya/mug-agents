@@ -7,7 +7,6 @@ import {
   type MailFact,
   type MailFactInput,
   type MailFactPatch,
-  type MailFactState,
 } from '../../domain/mail.schema.js';
 import { entityId } from '../../domain/common.js';
 import { COLLECTIONS } from '../../mongo/indexes.js';
@@ -19,7 +18,6 @@ import { BaseRepository, type Repository } from '../../repositories/base.reposit
  */
 export interface MailFactsRepository extends Repository<MailFactInput, MailFact, MailFactPatch> {
   forEvent(eventId: string): Promise<MailFact[]>;
-  inStates(states: readonly MailFactState[]): Promise<MailFact[]>;
 }
 
 export class MongoMailFactsRepository
@@ -39,9 +37,6 @@ export class MongoMailFactsRepository
   }
   async forEvent(eventId: string): Promise<MailFact[]> {
     return await this.every({ eventId: toStorage(entityId, eventId) });
-  }
-  async inStates(states: readonly MailFactState[]): Promise<MailFact[]> {
-    return await this.every({ state: { $in: [...states] } });
   }
   private async every(filter: Record<string, unknown>): Promise<MailFact[]> {
     const out: MailFact[] = [];

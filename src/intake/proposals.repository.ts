@@ -11,8 +11,6 @@ import { isoDate, toStorage } from '../domain/common.js';
 import { COLLECTIONS } from '../mongo/indexes.js';
 import { BaseRepository, type Repository } from '../repositories/base.repository.js';
 
-export const PROPOSALS_REPOSITORY = Symbol('PROPOSALS_REPOSITORY');
-
 export interface ProposalsRepository extends Repository<ProposalInput, Proposal, ProposalPatch> {
   findByTelegramUpdate(updateId: number): Promise<Proposal | null>;
   findByClientId(clientId: string): Promise<Proposal | null>;

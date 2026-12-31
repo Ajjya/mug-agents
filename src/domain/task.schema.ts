@@ -164,7 +164,6 @@ export const TaskPatchSchema = taskBase
   .superRefine(cancellationRule);
 
 export type TaskStatus = (typeof TASK_STATUSES)[number];
-export type TaskSource = (typeof TASK_SOURCES)[number];
 export type TaskInput = z.infer<typeof TaskInputSchema>;
 export type Task = z.infer<typeof TaskSchema>;
 export type TaskPatch = z.infer<typeof TaskPatchSchema>;

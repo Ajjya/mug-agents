@@ -42,7 +42,6 @@ export const SURFACES = ['telegram', 'web'] as const;
 export type Surface = (typeof SURFACES)[number];
 
 export const PRODUCERS = ['note', 'receipt', 'mail', 'logo'] as const;
-export type Producer = (typeof PRODUCERS)[number];
 
 export const OriginSchema = z.discriminatedUnion('surface', [
   z
@@ -256,7 +255,6 @@ export const PayloadSchema = z.discriminatedUnion('kind', [
   MailPayloadSchema,
   LogoPayloadSchema,
 ]);
-export type Payload = z.infer<typeof PayloadSchema>;
 
 export const ResultSchema = z
   .object({

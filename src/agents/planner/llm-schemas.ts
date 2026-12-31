@@ -14,7 +14,6 @@ export const OWNER_ROLES = [
   'co-host',
   'volunteer',
 ] as const;
-export type OwnerRole = (typeof OWNER_ROLES)[number];
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 

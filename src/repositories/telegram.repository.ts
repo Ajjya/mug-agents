@@ -19,15 +19,11 @@ import {
 import { COLLECTIONS } from '../mongo/indexes.js';
 import { BaseRepository, type Repository } from './base.repository.js';
 
-export interface TelegramNotesRepository extends Repository<
+export type TelegramNotesRepository = Repository<
   TelegramNoteInput,
   TelegramNote,
   TelegramNotePatch
-> {
-  findByUpdateId(updateId: number): Promise<TelegramNote | null>;
-  /** The note waiting for a title, if any: the next plain message is that title. Most recent first. */
-  awaitingTitle(): Promise<TelegramNote | null>;
-}
+>;
 
 export class MongoTelegramNotesRepository
   extends BaseRepository<
@@ -44,15 +40,6 @@ export class MongoTelegramNotesRepository
       patch: TelegramNotePatchSchema,
     });
   }
-  async findByUpdateId(updateId: number): Promise<TelegramNote | null> {
-    return (await this.findWhere({ updateId }, { limit: 1 })).items[0] ?? null;
-  }
-  async awaitingTitle(): Promise<TelegramNote | null> {
-    return (
-      (await this.findWhere({ state: 'awaiting_title' }, { limit: 1, sort: 'desc' })).items[0] ??
-      null
-    );
-  }
 }
 
 export interface TelegramCursorStore {
@@ -66,7 +53,6 @@ export interface TelegramCursorStore {
 /** M7: which message shows which proposal, and at which version. */
 export interface TelegramMessagesStore {
   forProposal(proposalId: string): Promise<TelegramMessage | null>;
-  byMessageId(messageId: number): Promise<TelegramMessage | null>;
   /** The newest message the bot sent for any proposal. */
   newest(): Promise<TelegramMessage | null>;
   /** Records (or moves) the message of a proposal and the version it shows. */
@@ -92,9 +78,6 @@ export class MongoTelegramMessagesRepository
     return (
       (await this.findWhere({ proposalId: toObjectId(proposalId) }, { limit: 1 })).items[0] ?? null
     );
-  }
-  async byMessageId(messageId: number): Promise<TelegramMessage | null> {
-    return (await this.findWhere({ messageId }, { limit: 1 })).items[0] ?? null;
   }
   async newest(): Promise<TelegramMessage | null> {
     const all = await this.collection.find({}).sort({ messageId: -1 }).limit(1).toArray();

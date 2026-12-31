@@ -118,4 +118,3 @@ export const ApprovalDecisionPatchSchema = z.object({ reason: nonEmpty }).partia
 export type ApprovalDecisionInput = z.infer<typeof ApprovalDecisionInputSchema>;
 export type ApprovalDecision = z.infer<typeof ApprovalDecisionSchema>;
 export type ApprovalDecisionPatch = z.infer<typeof ApprovalDecisionPatchSchema>;
-export type ApprovalDecisionKind = (typeof APPROVAL_DECISIONS)[number];

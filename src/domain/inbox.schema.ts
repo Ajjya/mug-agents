@@ -410,7 +410,6 @@ export const ImapFolderCursorSchema = z
     lastUid: z.number().int().min(0),
   })
   .strict();
-export type ImapFolderCursor = z.infer<typeof ImapFolderCursorSchema>;
 
 /**
  * M11, the Gmail API: the mailbox's history id when the label was last read. `listing` is there only while a listing

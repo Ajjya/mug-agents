@@ -26,14 +26,6 @@ import { segmentSpeakers } from '../../events/talk-order.js';
  * a speaker is declined for the event through the pipeline's own table (their talk, documents and files stay).
  */
 
-/** The keys a retraction writes. A field with one of them is never itself held for its cue: its cue is the point. */
-export const RETRACTION_KEYS: ReadonlySet<ProposedField['key']> = new Set([
-  'coHostRemoved',
-  'venueRemoved',
-  'capacityRemoved',
-  'speakerDeclined',
-]);
-
 /** What a retraction of each kind replaces among the plain fields, when the model also put its name there. */
 export const PLAIN_KEY: Record<RetractableField, ProposedField['key']> = {
   co_host: 'coHost',

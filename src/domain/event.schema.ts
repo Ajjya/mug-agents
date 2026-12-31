@@ -507,7 +507,6 @@ export const EventSchema = EventInputSchema.extend(documentShape);
 export const EventPatchSchema = EventInputSchema.partial();
 
 export type EventPhase = (typeof EVENT_PHASES)[number];
-export type AgendaItem = z.infer<typeof AgendaItemSchema>;
 export type EventInput = z.infer<typeof EventInputSchema>;
 export type Event = z.infer<typeof EventSchema>;
 export type EventPatch = z.infer<typeof EventPatchSchema>;

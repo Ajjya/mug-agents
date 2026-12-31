@@ -1023,14 +1023,6 @@ export class InMemoryTelegramNotesRepository
     if (this.all().some((d) => d._id !== previous?._id && d.updateId === next.updateId))
       unique('telegram_notes', { updateId: 1 });
   }
-  async findByUpdateId(updateId: number) {
-    return this.where((d) => d.updateId === updateId, { limit: 1 }).items[0] ?? null;
-  }
-  async awaitingTitle() {
-    return (
-      this.where((d) => d.state === 'awaiting_title', { limit: 1, sort: 'desc' }).items[0] ?? null
-    );
-  }
 }
 
 export class InMemoryTelegramCursorRepository
@@ -1150,9 +1142,6 @@ export class InMemoryTelegramMessagesRepository
   async forProposal(proposalId: string): Promise<TelegramMessage | null> {
     return this.where((d) => d.proposalId === proposalId, { limit: 1 }).items[0] ?? null;
   }
-  async byMessageId(messageId: number): Promise<TelegramMessage | null> {
-    return this.where((d) => d.messageId === messageId, { limit: 1 }).items[0] ?? null;
-  }
   async newest(): Promise<TelegramMessage | null> {
     return [...this.all()].sort((a, b) => b.messageId - a.messageId)[0] ?? null;
   }
@@ -1173,7 +1162,6 @@ import {
   MailFactPatchSchema,
   MailFactSchema,
   type MailFact,
-  type MailFactState,
 } from '../../src/domain/mail.schema.js';
 import type { MailFactsRepository } from '../../src/intake/mail/facts.repository.js';
 
@@ -1201,8 +1189,5 @@ export class InMemoryMailFactsRepository
   }
   async forEvent(eventId: string): Promise<MailFact[]> {
     return this.where((d) => d.eventId === eventId.toLowerCase(), { limit: 1000 }).items;
-  }
-  async inStates(states: readonly MailFactState[]): Promise<MailFact[]> {
-    return this.where((d) => states.includes(d.state), { limit: 1000 }).items;
   }
 }

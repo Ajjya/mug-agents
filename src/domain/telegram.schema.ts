@@ -58,7 +58,6 @@ export const NOTE_FIELD_KEYS = [
   /** M12: "talk 2, speakers A and B": one field per speaker, `talk` the number. */
   'talkSpeaker',
 ] as const;
-export type NoteFieldKey = (typeof NOTE_FIELD_KEYS)[number];
 
 export const ProposedFieldSchema = z
   .object({

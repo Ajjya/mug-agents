@@ -75,7 +75,6 @@ export const OrganisationSchema = OrganisationInputSchema.extend(documentShape);
 export const OrganisationPatchSchema = OrganisationInputSchema.partial();
 
 export type OrganisationKind = (typeof ORGANISATION_KINDS)[number];
-export type OrganisationEventRole = (typeof ORGANISATION_EVENT_ROLES)[number];
 export type OrganisationInput = z.infer<typeof OrganisationInputSchema>;
 export type Organisation = z.infer<typeof OrganisationSchema>;
 export type OrganisationPatch = z.infer<typeof OrganisationPatchSchema>;

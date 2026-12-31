@@ -62,7 +62,6 @@ export const SpeakerEventStatusSchema = z
  * on another speaker, adopted or seeded), the seed says so and changes neither: nothing is silently preferred.
  */
 export const EMAIL_SOURCES = ['seeded', 'adopted'] as const;
-export type EmailSource = (typeof EMAIL_SOURCES)[number];
 export const SpeakerEmailSourceSchema = z
   .object({
     address: z.email().toLowerCase(),

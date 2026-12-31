@@ -518,10 +518,3 @@ export function renderExpenseForm(recorded: readonly ExpenseLine[]): string {
   }
   return out.join('\n');
 }
-
-/** For tests and the CLI: a printed amount that must be read, or a clear error. */
-export function mustCents(printed: string): number {
-  const c = printedToCents(printed);
-  if (c === undefined) throw new Error(`"${printed}" is not a printed amount`);
-  return c;
-}

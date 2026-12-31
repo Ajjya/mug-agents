@@ -71,10 +71,6 @@ export function receiptPrompt(text: string): string {
   ].join('\n\n');
 }
 
-export interface FieldValue {
-  value: string;
-}
-
 export interface ReceiptProposal {
   text: string;
   merchant?: string;

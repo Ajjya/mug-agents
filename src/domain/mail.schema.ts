@@ -139,10 +139,3 @@ export const MailItemSchema = ProposedFieldSchema.extend({
   closedWhy: text.max(300).optional(),
 }).strict();
 export type MailItem = z.infer<typeof MailItemSchema>;
-
-export const mailFactKey = (f: {
-  eventId: string;
-  field: MailFieldKey;
-  subjectId?: string | undefined;
-  value: string;
-}): string => `${f.eventId}|${f.field}|${f.subjectId ?? ''}|${f.value}`;
