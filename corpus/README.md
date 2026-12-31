@@ -1,4 +1,5 @@
-The sample corpus in `corpus/sample/` is FICTION, not MUG history: every person, company, event and talk in it is invented.
+The sample corpus in `corpus/sample/` is FICTION, not MUG history. `test/unit/no-real-content.test.ts` holds it to that, as
+it does every tracked file: nothing in it may be found in `private/` or in the database.
 
 # Corpus
 
@@ -60,9 +61,9 @@ updates only the fields in the file and never touches contacts or history alread
 
 ## inbox-golden/ (a different dataset, not corpus documents)
 
-`corpus/sample/inbox-golden/` holds ten **fictional** emails with hand-written, verified labels for the inbox triage
+`corpus/sample/inbox-golden/` holds **fictional** emails with hand-written, verified labels for the inbox triage
 eval (`npm run inbox -- check-golden corpus/sample/inbox-golden`, `npm run eval:triage`). They are JSON, not markdown,
-so ingestion ignores them, and nothing here is ever indexed. Every name, company and address is invented, the bodies
+so ingestion ignores them, and nothing here is ever indexed. The bodies
 keep quoted history, signatures, phone numbers and postal lines on purpose (the eval runs the real redaction on them),
 and the labels were written by hand, not seeded by a model. Your real set (anonymised mail you have corrected) goes in
 `private/corpus/inbox-golden/`, which git ignores. Do not add a `.md` file under `corpus/`: the loader requires every

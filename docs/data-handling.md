@@ -92,7 +92,34 @@ What this means for the provider:
 - **Logs:** counts and flags only. When a message is dropped for lacking the label, nothing about it (no subject, no
   address) is logged.
 - **The golden set:** real mail is exported anonymised (stable fictional names through a mapping file that stays out of
-  git) and only into a path git ignores. The committed sample is fictional.
+  git) and only into a path git ignores. The committed sample is fictional, and the check below
+  holds it to that.
+
+## Nothing real in a tracked file: the check, and what it cannot see
+
+The repository is public. Two tests stand between it and your data, and both run with the unit tests:
+
+- `test/unit/no-real-data-tracked.test.ts`: WHERE files are. Nothing under `private/` is tracked.
+- `test/unit/no-real-content.test.ts`: what is IN them. It reads `private/` (receipts and photos too, through macOS),
+  the settings in `.env` that differ from the example's, and the database, and looks for all of it in the name and every
+  line of every tracked file, of every file about to be, and in the messages of commits not pushed yet. It fails with the
+  file, the line and the words. It compares names of two words or more, titles, addresses, phone numbers, links, ids, five
+  words in a row of a receipt line, six in a row of a mail, a note, a post or an abstract, and whole files.
+
+It says what it could not read (a photo with no text in it is compared only as a whole file) and what it left out. A tracked
+file it cannot read fails it, and so does a database it cannot reach. With no `private/` and no `.env`, as in a fresh clone,
+it is skipped under the name NOT CHECKED.
+
+**What it cannot see:** a paraphrase; a first name alone; an amount on its own (12.00 is anybody's); a name nothing here has
+stored.
+
+**It cannot tell a name that must be there from a name that leaked.** Both are a stored name in a tracked file. Your name
+is in the licence, and in `src/inbox/anonymise.ts` because that function exists to recognise it. Only a person can say which
+is which, so what belongs is written down in `ACCEPTED` (`test/support/real-content.ts`), each entry with why. An event's
+date and the February title are there: a meetup's date and title are public the moment it is listed.
+
+A comment that says test data is invented is not a control. Two said so over the figures of a real receipt. Do not write
+one: the test says it, or nobody does.
 
 ## The event record (M5): three model calls, and one that is not
 
