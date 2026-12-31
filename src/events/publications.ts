@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { z } from 'zod';
 import {
+  PUBLISHED_OUTPUTS,
   PublishedUrlSchema,
   isPublishedOutput,
   type Event,
@@ -26,7 +27,15 @@ import { utcToLocal } from './local-time.js';
 import { reportFacts } from './expense-form.js';
 import { storeOutput, storeReport } from './material.js';
 import { readPublishedNote, resolvePublished, type Target } from './publication-note.js';
-import { blockedOn, dayMonth, isOver, OUTPUT_OF, readiness, type Readiness } from './readiness.js';
+import {
+  blockedOn,
+  dayMonth,
+  hasHappened,
+  isOver,
+  OUTPUT_OF,
+  readiness,
+  type Readiness,
+} from './readiness.js';
 import { insideEventFolder } from './receipt-files.js';
 import { speakerName, type RecordContext } from './record-view.js';
 
@@ -38,7 +47,7 @@ import { speakerName, type RecordContext } from './record-view.js';
  *
  * `markPublished` IS THE EXCEPTION to "every write is a proposal you confirm": the organiser has just said yes to the
  * chat, and the worst a wrong call does is put a bad URL on something already published. It writes where an output is
- * and when it went out, on three outputs, and nothing else. Do not widen it: a date, a speaker, an organisation or a
+ * and when it went out, on what is published, and nothing else. Do not widen it: a date, a speaker, an organisation or a
  * venue goes through the proposal queue.
  *
  * `handOverFromChat` IS THE SECOND, and is narrower still: a text, and the name of one of the event's own slides, for
@@ -163,7 +172,9 @@ export class Publications {
           ? 'the announcement post'
           : t.output === 'expense_report'
             ? 'the expense report'
-            : `the post about ${speakerName(ctx, t.speakerId ?? '')}`;
+            : t.output === 'thank_you_post'
+              ? 'the thank-you post'
+              : `the post about ${speakerName(ctx, t.speakerId ?? '')}`;
     return `${what} of ${ctx.event.title}`;
   }
 
@@ -395,6 +406,8 @@ export class Publications {
       throw new PublicationError("That speaker is not on this event's record.");
 
     const ctx = await this.d.context(event);
+    if (input.output === 'thank_you_post' && !hasHappened(ctx, this.d.now()))
+      throw new PublicationError('That event has not happened yet: nothing was marked.');
     const facts = listingFacts(ctx);
     const target = same(input);
     const before = (event.produced ?? []).find(target);
@@ -443,12 +456,10 @@ export class Publications {
   async typed(text: string, at: string): Promise<string | undefined> {
     const note = readPublishedNote(text);
     if (!note) return undefined;
-    const contexts: RecordContext[] = [];
-    for (const e of await this.d.admin.list()) {
-      if (e.phase === 'cancelled') continue;
-      const ctx = await this.d.context(e);
-      if (!isOver(ctx, this.d.now())) contexts.push(ctx);
-    }
+    const now = this.d.now();
+    const all: RecordContext[] = [];
+    for (const e of await this.d.admin.list())
+      if (e.phase !== 'cancelled') all.push(await this.d.context(e));
     const waiting = (await this.waiting())
       .filter((w) => w.state === 'produced')
       .flatMap((w): Target[] =>
@@ -462,6 +473,15 @@ export class Publications {
             ]
           : [],
       );
+    // A thank-you is about an event that has been, everything else about one to come. "The post" can be either, so an
+    // event that is over counts for it while its thank-you waits.
+    const thanksWaits = (c: RecordContext): boolean =>
+      waiting.some((w) => w.output === 'thank_you_post' && w.eventId === c.event._id);
+    const contexts = all.filter((c) =>
+      note.what === 'thank_you_post'
+        ? hasHappened(c, now)
+        : !isOver(c, now) || (note.what === 'post' && thanksWaits(c)),
+    );
     const r = resolvePublished(note, contexts, waiting);
     if (r.kind === 'note') return undefined;
     if (r.kind === 'ask')
@@ -493,7 +513,7 @@ export function renderPublished(r: PublishResult): string {
 /** The handover route: all it may send. The event is in the path. Strict: a field of the record is refused, not ignored. */
 export const HandOverBodySchema = z
   .object({
-    output: z.enum(['announcement', 'speaker_post', 'listing']),
+    output: z.enum(PUBLISHED_OUTPUTS),
     speakerId: z
       .string()
       .regex(/^[0-9a-f]{24}$/i)
@@ -512,7 +532,7 @@ type HandOverBody = z.infer<typeof HandOverBodySchema>;
 /** The published route: what it may send. The event is in the path. */
 export const PublishBodySchema = z
   .object({
-    output: z.enum(['announcement', 'speaker_post', 'listing']),
+    output: z.enum(PUBLISHED_OUTPUTS),
     speakerId: z
       .string()
       .regex(/^[0-9a-f]{24}$/i)

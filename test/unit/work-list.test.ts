@@ -96,7 +96,7 @@ describe('one event', () => {
         '  • abstracts: 2 outputs behind this',
       ].join('\n'),
     );
-    expect(t).toContain('Waiting on the event\n  • closing form, expense report');
+    expect(t).toContain('Waiting on the event\n  • thank-you post, closing form, expense report');
     expect(t).not.toContain('event deck');
   });
 
@@ -154,6 +154,8 @@ describe('one event', () => {
     const t = text(ctx({ date: '2026-03-19T18:30:00.000Z' }));
     expect(t.split('\n')).toEqual([
       '19 March',
+      'Can be done now',
+      '  • thank-you post: in a chat',
       'Waiting on you',
       '  • the outcome: 1 output behind this',
       '  • receipts: 1 output behind this',

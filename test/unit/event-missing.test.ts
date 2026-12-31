@@ -339,15 +339,15 @@ describe('missing: each output by its preconditions, never by a date', () => {
     }
   });
 
-  it('an event that is over owes only the closing form and the expense report', () => {
+  it('an event that is over owes only the thank-you post, the closing form and the expense report', () => {
     const labels = (e: Event, now: Date): string[] => readiness(ctx(e), now).map((r) => r.label);
-    const owed = ['Closing form', 'Expense report'];
+    const owed = ['Thank-you post', 'Closing form', 'Expense report'];
     // Its local day has passed, whatever the phase says.
     expect(labels(event(), new Date('2027-03-03T00:00:00Z'))).toEqual(owed);
     // Marked done, even on the day.
     expect(labels(event({ phase: 'done' }), new Date('2027-03-02T22:00:00Z'))).toEqual(owed);
     // The evening itself: not over, everything is still listed.
-    expect(labels(event(), new Date('2027-03-02T22:00:00Z'))).toHaveLength(8);
+    expect(labels(event(), new Date('2027-03-02T22:00:00Z'))).toHaveLength(9);
   });
 
   it('an event that is over keeps what was recorded as produced, speaker posts by speaker', () => {
@@ -364,6 +364,7 @@ describe('missing: each output by its preconditions, never by a date', () => {
     expect(list.map((r) => `${r.label}: ${r.state}`)).toEqual([
       'Listing (Luma): done',
       'Speaker posts: done',
+      'Thank-you post: ready',
       'Closing form: blocked',
       'Expense report: blocked',
     ]);
@@ -372,7 +373,7 @@ describe('missing: each output by its preconditions, never by a date', () => {
 
   it('every consumer is reported', () => {
     const consumers = new Set<Consumer>(readiness(ctx(event()), NOW).map((r) => r.consumer));
-    expect(consumers.size).toBe(8);
+    expect(consumers.size).toBe(9);
   });
 });
 

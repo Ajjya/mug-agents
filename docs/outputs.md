@@ -2,7 +2,7 @@
 
 ## From produced to published
 
-An output that leaves the system (the announcement post, a speaker's post, the Luma page) has a stage between "can be
+An output that leaves the system (the announcement post, a speaker's post, the Luma page, the thank-you post) has a stage between "can be
 produced" and "published": its text and any image exist, and nothing has gone out. That stage is `produced`, and it is
 the handover to a chat. In the record it is `handovers`; the older `produced` list still means done.
 
@@ -15,7 +15,7 @@ blocked -> ready -> produced -> live <-> outdated         the Luma page: created
   the terminal, `event -- handover` does it with a file. The text and the image are copied to
   `private/events/<id>/outputs/`. Refused while the output is blocked, and once a post is published.
 - **What waits, across all events**: `GET /api/waiting` answers `{ items: [...] }`, soonest event first. Each item has
-  `eventId`, `event`, `date`, `output` (`announcement`, `speaker_post`, `listing`, `expense_report`), `speakerId`, `speaker`, `state`
+  `eventId`, `event`, `date`, `output` (`announcement`, `speaker_post`, `listing`, `thank_you_post`, `expense_report`), `speakerId`, `speaker`, `state`
   (`produced` or `outdated`), `text`, `textPath`, `image` (absolute paths), `files` (the expense report only), `producedAt`, `url`, `changed`, `problem`.
   A `produced` listing with something in `changed` was written before a fact changed: its text is stale.
 - **It is out**: `POST /api/events/<eventId>/published` with `{ output, url, speakerId?, at? }` (`speakerId` for a
@@ -29,6 +29,10 @@ blocked -> ready -> produced -> live <-> outdated         the Luma page: created
   before it is published. Dates, speakers, organisations and venues go through a proposal.
 - **From the phone**: "the February announcement is published, https://..." to the bot does the same, at once. It is read
   in code. If it does not name exactly one output, the bot asks and writes nothing.
+- **The thank-you post** is the one output of this kind made after the event. It waits for the event day, needs a confirmed
+  speaker to thank, and is `ready` from the moment the event starts; how many came is asked for but does not block. Until
+  then no text is taken and it cannot be marked published. To the bot: "the November thank-you post is published,
+  https://...". It looks among past events for this post only, and "the post" means it while its text waits.
 - **The morning list** has it under "Can be done now": [Your list](daily.md#your-list).
 
 ### What a chat reads
@@ -40,9 +44,10 @@ the page's address (`http://127.0.0.1:3000`). These reads write nothing, and tak
   the title and `eventId`, and each line of `now` has its `output` (the name `/published` takes), `speakerIds` for
   speaker posts, `way` (`chat`, `hand`, `command`) and `new`. `/api/waiting` stays the place for the text itself.
 - **`/api/events/<id>/facts`**: one event, to write from. `facts` are what the Luma page shows, confirmed speakers only.
+  After the event `facts` has the attendance too.
   `speakers` has everyone who has not declined, with `confirmed`, `linkedin` and `photo`: one with `confirmed: false` is
   not to be named in a post. Also the registration link, the activation form's answers, the run of show, the outcome,
-  and what each output lacks.
+  and what each output lacks. The outcome's "what went badly" is for MongoDB's form, not for a post.
 - **`/api/events/<id>/slides`**: the slide images, `{ images: [{ name, path, ready }], problem }`, paths absolute.
   `ready: false` is a slide with something missing (`NOT-READY` in its name): not one to publish. With no images,
   `problem` says why.
@@ -55,14 +60,15 @@ POST /api/events/<eventId>/handover
 { "output": "announcement", "text": "...", "slide": "02-opening.png", "facts": [ ... ] }
 ```
 
-- **It takes** the text, for an `announcement`, a `speaker_post` (with `speakerId`) or the `listing`, and the `name` of one
+- **It takes** the text, for an `announcement`, a `speaker_post` (with `speakerId`), the `listing` or a `thank_you_post`, and the `name` of one
   of the event's slides (optional). Any other field is refused, and nothing in the record's facts can be changed here.
 - **Only a `ready` output.** A text that already waits is not replaced from a chat: `event -- handover` does that.
 - **`facts` goes back exactly as `/facts` gave it**, so keep that answer in a file rather than typing it again. It is
   compared with the record and not stored. The whole list, not a hash: a hash could say only that something changed.
 - **If a fact changed while the text was being written**, the answer is 409 and nothing is recorded: `changed` has each one
   with `was` and `now`, and `facts` is the list to send back. Correct that in the text and send it again. A speaker's
-  post is not refused for another speaker's talk.
+  post is not refused for another speaker's talk, nor a thank-you for anything but the title, date, venue, co-hosts,
+  attendance, and the speakers with their titles. Who ran the evening is in the run of show, and is not compared.
 - It needs the same `Content-Type` and `Origin` as every write. The answer is `{ what, image }`.
 
 ### Post examples

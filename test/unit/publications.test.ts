@@ -548,6 +548,122 @@ describe('the same, typed to the bot', () => {
 const dayOf = (d: Date): string =>
   d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 
+describe('the thank-you post: owed once the event has been', () => {
+  const THANKS = { output: 'thank_you_post' as const, text: 'Thank you all.' };
+  const AFTER = new Date('2027-02-24T09:00:00Z');
+  async function after() {
+    const w = await world();
+    w.clock.now = AFTER;
+    return w;
+  }
+
+  it('before the event it waits for the day: no text is taken, and nothing is marked, by any way in', async () => {
+    const w = await world();
+    expect(await w.state('Thank-you post')).toMatchObject({
+      state: 'blocked',
+      blockedBy: [{ owner: 'the event day' }],
+    });
+    const facts = postFacts(await w.ctx());
+    await expect(w.pubs.handOverFromChat(w.feb._id, { ...THANKS, facts })).rejects.toThrow(
+      'blocked on the event day',
+    );
+    await expect(
+      w.pubs.markPublished({ eventId: w.feb._id, output: 'thank_you_post', url: URL }, CHAT),
+    ).rejects.toThrow('has not happened yet');
+    expect(
+      await w.pubs.typed(`The February thank-you post is published, ${URL}`, NOW.toISOString()),
+    ).toContain('I know no past event');
+    expect((await w.admin.find(w.feb._id)).produced ?? []).toEqual([]);
+  });
+
+  it('ready -> produced -> done, from the chat and then the phone', async () => {
+    const w = await after();
+    expect(await w.state('Thank-you post')).toMatchObject({
+      state: 'ready',
+      toFill: ['how many people came (the outcome)'],
+    });
+    await w.pubs.handOverFromChat(w.feb._id, { ...THANKS, facts: postFacts(await w.ctx()) });
+    expect(await w.pubs.waiting()).toMatchObject([
+      { output: 'thank_you_post', state: 'produced', text: 'Thank you all.' },
+    ]);
+    const said = await w.pubs.typed(
+      `The February thank-you post is published, ${URL}`,
+      AFTER.toISOString(),
+    );
+    expect(said).toContain('Marked published: the thank-you post of');
+    expect(await w.state('Thank-you post')).toMatchObject({ state: 'done', url: URL });
+    expect(await w.pubs.waiting()).toEqual([]);
+  });
+
+  it('with no speaker to thank it is blocked, not ready', async () => {
+    const w = await after();
+    await w.patch({ speakers: [] });
+    expect(await w.state('Thank-you post')).toMatchObject({
+      state: 'blocked',
+      blockedBy: [{ short: 'a confirmed speaker' }],
+    });
+  });
+
+  it('refused for what a thank-you says: who came, a title. Not for an abstract or the way to register', async () => {
+    const w = await after();
+    await w.patch({ outcome: { attendance: 40, wentWell: 'a', wentBadly: 'b' } });
+    const facts = postFacts(await w.ctx());
+    expect(JSON.stringify(facts)).not.toContain('went');
+    await w.patch((e) => ({
+      outcome: { attendance: 45, wentWell: 'a', wentBadly: 'b' },
+      listing: { ...e.listing, registrationUrl: LUMA, description: 'Other' },
+      speakers: e.speakers?.map((t) => ({ ...t, abstract: 'Other' })),
+    }));
+    const err = await w.pubs
+      .handOverFromChat(w.feb._id, { ...THANKS, facts })
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(StaleFactsError);
+    expect((err as StaleFactsError).changed).toEqual([
+      { key: 'attendance', label: 'attendance', was: '40', now: '45' },
+    ]);
+  });
+
+  it('typed: "the post" is the thank-you that waits; the other outputs of a past event stay out of reach', async () => {
+    const w = await after();
+    const none = await w.pubs.typed(
+      `The February announcement is published, ${URL}`,
+      AFTER.toISOString(),
+    );
+    expect(none).toContain('I know no upcoming event');
+    await w.pubs.handOver(await w.ctx(), THANKS, 'gen');
+    const said = await w.pubs.typed(`The February post is published, ${URL}`, AFTER.toISOString());
+    expect(said).toContain('the thank-you post of');
+  });
+
+  it('typed, with two past events: the one whose thank-you waits, or it asks', async () => {
+    const w = await after();
+    const older = await seed(() =>
+      w.events.insert({
+        title: 'Queues at night',
+        phase: 'done',
+        date: '2027-01-20T18:30:00.000Z',
+        coHostOrganisationIds: [],
+        agenda: [],
+      }),
+    );
+    const say = () => w.pubs.typed(`The thank-you post is published, ${URL}`, AFTER.toISOString());
+    expect(await say()).toContain('Which event?');
+    await w.pubs.handOver(await w.ctx(), THANKS, 'gen');
+    expect(await say()).toContain('the thank-you post of');
+    expect((await w.admin.find(older._id)).produced ?? []).toEqual([]);
+  });
+
+  it.each([
+    [`The thank-you is live: ${URL}`, 'thank_you_post'],
+    [`Thanks post published ${URL}`, 'thank_you_post'],
+    [`The November thank you post is out ${URL}`, 'thank_you_post'],
+    [`The post is published, thank you! ${URL}`, 'post'],
+    [`The announcement is published, thanks ${URL}`, 'announcement'],
+  ])('%s', (text, what) => {
+    expect(readPublishedNote(text)?.what).toBe(what);
+  });
+});
+
 describe('the registration link of the announcement', () => {
   it('is the published Luma page, unless the record has another', async () => {
     const w = await world();

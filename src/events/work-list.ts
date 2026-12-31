@@ -42,6 +42,7 @@ export const MADE: Record<Consumer, { way: Way; how: string }> = {
   'Speaker posts': { way: 'chat', how: 'in a chat' },
   'Event deck': { way: 'daily run', how: 'the daily run builds it' },
   'Run of show / MC script': { way: 'nothing yet', how: 'nothing produces it yet' },
+  'Thank-you post': { way: 'chat', how: 'in a chat' },
   'Closing form': { way: 'hand', how: 'by hand, from npm run event -- show' },
   'Expense report': { way: 'command', how: 'with npm run event -- expense' },
 };
@@ -79,6 +80,7 @@ const NAME: Record<Consumer, string> = {
   'Speaker posts': 'speaker post',
   'Event deck': 'event deck',
   'Run of show / MC script': 'MC script',
+  'Thank-you post': 'thank-you post',
   'Closing form': 'closing form',
   'Expense report': 'expense report',
 };

@@ -90,8 +90,8 @@ the proposals are printed and nothing is written.
                                 For ${PUBLISHED_OUTPUTS.join(', ')} that means published, and needs --url
   handover <id> --what <output> [--speaker <id>] --file <text file> [--image <file>]
                                 what a generator calls when it finishes: the text (and image) of an announcement, a
-                                speaker_post or the listing exists, and is NOT published. Files are copied into the
-                                event's folder. Asks nothing: no fact changes. Waiting ones: GET /api/waiting
+                                speaker_post, the listing or a thank_you_post exists, and is NOT published. Files are
+                                copied into the event's folder. Asks nothing: no fact changes. Waiting ones: GET /api/waiting
   import --file <doc.docx> (--title "..." [--phase <p>] | --event <id>)
                                 reads your event document IN CODE (no model) and proposes every field it can fill,
                                 each beside the line it came from. --title creates the event; --event fills only the

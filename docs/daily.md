@@ -52,11 +52,13 @@ Can be done now
 Waiting on you
   • a photo: 1 output behind this
 Waiting on the event
-  • closing form, expense report
+  • thank-you post, closing form, expense report
 Ready, and nothing produces it yet
   • MC script
 
 4 November
+Can be done now
+  • thank-you post: in a chat
 Waiting on you
   • the outcome: 1 output behind this
 ```
@@ -64,7 +66,7 @@ Waiting on you
 - **Can be done now**: what is ready, with how it is made (in a chat, by hand, with a command), and what is written and not
   out. Not the deck: the run builds it.
 - **Waiting on you**: one line per missing thing, with how many outputs are behind it. `event -- missing` has the detail.
-- **Waiting on the event**: the closing form and the expense report, until the day.
+- **Waiting on the event**: the thank-you post, the closing form and the expense report, until the day.
 - **Ready, and nothing produces it yet**: its facts are all there, and no command or chat makes it. It is said, and never
   offered as something to do; while it is blocked, nothing is asked of you for its sake (`event -- missing` still says
   what it lacks). How each output is made is one table, `MADE`: a new output has to be in it.

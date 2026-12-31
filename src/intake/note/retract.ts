@@ -61,6 +61,7 @@ const PRODUCED_WORDS: Partial<Record<ProducedOutput, string>> = {
   event_deck: 'The event deck',
   mc_script: 'The MC script',
   speaker_post: 'Their speaker post',
+  thank_you_post: 'The thank-you post',
 };
 
 function producedWarnings(
@@ -213,7 +214,11 @@ export function retract(
             ...(left.length === 0
               ? ["After this: no co-hosts; the activation form's collaboration answer becomes No."]
               : []),
-            ...producedWarnings(e, ['activation_form', 'listing', 'announcement'], c.timeZone),
+            ...producedWarnings(
+              e,
+              ['activation_form', 'listing', 'announcement', 'thank_you_post'],
+              c.timeZone,
+            ),
           ],
           confirmed: false,
         });
@@ -260,7 +265,11 @@ export function retract(
                   `After this: ${and(blocked)} ${blocked.length === 1 ? 'is' : 'are'} blocked on a venue.`,
                 ]
               : []),
-            ...producedWarnings(e, ['activation_form', 'listing', 'announcement'], c.timeZone),
+            ...producedWarnings(
+              e,
+              ['activation_form', 'listing', 'announcement', 'thank_you_post'],
+              c.timeZone,
+            ),
           ],
           confirmed: false,
         });
@@ -373,7 +382,7 @@ function declineField(
       ),
       ...producedWarnings(
         e,
-        ['speaker_post', 'announcement', 'listing', 'event_deck', 'mc_script'],
+        ['speaker_post', 'announcement', 'listing', 'event_deck', 'mc_script', 'thank_you_post'],
         c.timeZone,
         s._id,
       ),

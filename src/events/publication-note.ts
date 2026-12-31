@@ -13,7 +13,7 @@ import { activeTalks, speakerName, type RecordContext } from './record-view.js';
 interface PublishedNote {
   url: string;
   /** `post` alone does not say which. */
-  what: 'listing' | 'announcement' | 'post';
+  what: 'listing' | 'announcement' | 'thank_you_post' | 'post';
   /** The sentence without its address. */
   words: string;
 }
@@ -27,8 +27,11 @@ const NOT_OUT =
 const FILLER = new Set(
   `the a an of for on at in to our my i we it its s is are was has have been be now just already today and with about
   post posts announcement announcements luma page listing event meetup talk speaker speakers linkedin link here
-  published posted live up out done created updated ve re`.split(/\s+/),
+  published posted live up out done created updated ve re thank you thanks`.split(/\s+/),
 );
+/** As the name of the post, not as thanks: "the post is published, thank you" says nothing of a thank-you post. */
+const THANK_YOU =
+  /\b(?:thank ?you|thanks) posts?\b|\bthe (?:(?!posts?\b|is\b|was\b)\S+ ){0,3}thank ?you\b/;
 /** More unknown words than this and the message says something else too: it is a note. */
 const MAX_UNKNOWN = 2;
 
@@ -50,9 +53,11 @@ export function readPublishedNote(text: string): PublishedNote | undefined {
     ? 'listing'
     : /\bannouncements?\b/.test(w)
       ? 'announcement'
-      : /\bposts?\b/.test(w)
-        ? 'post'
-        : undefined;
+      : THANK_YOU.test(w)
+        ? 'thank_you_post'
+        : /\bposts?\b/.test(w)
+          ? 'post'
+          : undefined;
   return what ? { url, what, words } : undefined;
 }
 
@@ -68,7 +73,7 @@ type Resolved =
   /** It says something else as well: an ordinary note. */
   | { kind: 'note' };
 
-/** Which output of which event. `contexts`: the events not over; `waiting`: what is produced and not published. */
+/** Which output of which event. `contexts`: the events it can be about; `waiting`: what is produced and not published. */
 export function resolvePublished(
   note: PublishedNote,
   contexts: readonly RecordContext[],
@@ -110,15 +115,25 @@ export function resolvePublished(
 
   const ask = (why: string): Resolved => ({ kind: 'ask', why });
   const possible = scored.filter((x) => !x.excluded);
-  if (possible.length === 0) return ask('I know no upcoming event it could be about.');
+  const thanks = note.what === 'thank_you_post';
+  if (possible.length === 0)
+    return ask(`I know no ${thanks ? 'past' : 'upcoming'} event it could be about.`);
   if (unknown.length > 0) return ask(`I do not know "${unknown.join(' ')}".`);
   const best = Math.max(...possible.map((x) => x.score));
-  const top = possible.filter((x) => x.score === best);
+  const tied = possible.filter((x) => x.score === best);
+  // Of several past events, the one whose thank-you waits to be published.
+  const waits = thanks
+    ? tied.filter((x) =>
+        waiting.some((w) => w.output === 'thank_you_post' && w.eventId === x.ctx.event._id),
+      )
+    : [];
+  const top = waits.length === 1 ? waits : tied;
   const ctx = top[0]?.ctx;
   if (!ctx || top.length > 1)
     return ask(`Which event? ${top.map((x) => x.ctx.event.title).join(', or ')}?`);
   const eventId = ctx.event._id;
-  if (note.what === 'listing') return { kind: 'one', target: { eventId, output: 'listing' } };
+  if (note.what === 'listing' || note.what === 'thank_you_post')
+    return { kind: 'one', target: { eventId, output: note.what } };
 
   // A speaker named, in full or by a first name only one of them has: their post, also when it is called an announcement.
   const talks = activeTalks(ctx).map((t) => ({
@@ -140,5 +155,7 @@ export function resolvePublished(
     return { kind: 'one', target: { eventId, output: 'announcement' } };
   const posts = waiting.filter((t) => t.eventId === eventId && t.output !== 'listing');
   if (posts.length === 1 && posts[0]) return { kind: 'one', target: posts[0] };
-  return ask(`Which post of ${ctx.event.title}? Say "announcement", or the speaker's name.`);
+  return ask(
+    `Which post of ${ctx.event.title}? Say "announcement", "thank-you", or the speaker's name.`,
+  );
 }

@@ -62,17 +62,23 @@ export function listingFacts(ctx: RecordContext): ShownFact[] {
 }
 
 /**
- * What a chat writes a post or the page from: what the page shows, and the link people register at, which a post
- * carries and the page does not (it is the page).
+ * What a chat writes a post or the page from: what the page shows, and two the page does not have: the link people
+ * register at (it is the page), and, once it is known, how many came, for the thank-you post.
  */
 export function postFacts(ctx: RecordContext): ShownFact[] {
   const link = registrationLink(ctx.event);
+  const came = ctx.event.outcome?.attendance;
   return [
     ...listingFacts(ctx),
     ...(link ? [{ key: REGISTRATION, label: 'registration link', value: link }] : []),
+    ...(came === undefined ? [] : [{ key: ATTENDANCE, label: 'attendance', value: String(came) }]),
   ];
 }
 const REGISTRATION = 'registrationLink';
+const ATTENDANCE = 'attendance';
+/** A thank-you says when, where, with whom and who spoke about what. Not how to register, or what a page said before. */
+const THANKED =
+  /^(?:title|date|venue|attendance|coHosts\..+|speakers\.[^.]+(?:\.(?:affiliation|title|linkedin))?)$/;
 
 /** The ones a text can be wrong about: a post about one speaker has nothing of another's talk, the page not its own link. */
 export function factsOf(
@@ -80,14 +86,17 @@ export function factsOf(
   facts: readonly ShownFact[],
 ): ShownFact[] {
   const own = `speakers.${(t.speakerId ?? '').toLowerCase()}`;
-  return facts.filter((f) =>
-    t.output === 'listing'
-      ? f.key !== REGISTRATION
-      : t.output === 'announcement' ||
-        !f.key.startsWith('speakers.') ||
-        f.key === own ||
-        f.key.startsWith(`${own}.`),
-  );
+  return facts.filter((f) => {
+    if (t.output === 'thank_you_post') return THANKED.test(f.key);
+    if (f.key === ATTENDANCE) return false;
+    if (t.output === 'listing') return f.key !== REGISTRATION;
+    return (
+      t.output === 'announcement' ||
+      !f.key.startsWith('speakers.') ||
+      f.key === own ||
+      f.key.startsWith(`${own}.`)
+    );
+  });
 }
 
 export interface FactChange {

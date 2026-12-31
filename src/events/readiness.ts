@@ -41,7 +41,8 @@ import {
  *
  * The event's own state decides which outputs are asked about at all:
  *  - cancelled: none. Nobody produces anything for an event that is not happening, so the list is empty;
- *  - over (phase `done`, or its day has passed): the closing form and the expense report, which are still owed, and
+ *  - over (phase `done`, or its day has passed): the thank-you post, the closing form and the expense report, which are
+ *    still owed, and
  *    whatever was recorded as produced. An output made before the event can no longer matter;
  *  - otherwise: all of them.
  */
@@ -53,13 +54,18 @@ export const CONSUMERS = [
   'Speaker posts',
   'Event deck',
   'Run of show / MC script',
+  'Thank-you post',
   'Closing form',
   'Expense report',
 ] as const;
 export type Consumer = (typeof CONSUMERS)[number];
 
 /** What is owed after the event. Every other output is made before it. */
-const AFTER_EVENT: ReadonlySet<Consumer> = new Set<Consumer>(['Closing form', 'Expense report']);
+const AFTER_EVENT: ReadonlySet<Consumer> = new Set<Consumer>([
+  'Thank-you post',
+  'Closing form',
+  'Expense report',
+]);
 
 /** What `event -- missing`, the page and the bot print for a cancelled event. */
 export const CANCELLED_TEXT = 'This event is cancelled: nothing is owed for it.';
@@ -72,6 +78,7 @@ export const OUTPUT_OF: Record<Consumer, ProducedOutput> = {
   'Speaker posts': 'speaker_post',
   'Event deck': 'event_deck',
   'Run of show / MC script': 'mc_script',
+  'Thank-you post': 'thank_you_post',
   'Closing form': 'closing_form',
   'Expense report': 'expense_report',
 };
@@ -180,7 +187,7 @@ export function position(
         ? 'the event is today'
         : `the event was ${span(toEvent)} ago`;
 
-  if (consumer === 'Closing form' || consumer === 'Expense report')
+  if (AFTER_EVENT.has(consumer))
     return toEvent > 0
       ? `After the event, on ${dayMonth(eventDay)}, ${span(toEvent)} away.`
       : toEvent === 0
@@ -231,6 +238,10 @@ export function isOver(ctx: RecordContext, now: Date): boolean {
   );
 }
 
+/** It has begun, or it is over. */
+export const hasHappened = (ctx: RecordContext, now: Date): boolean =>
+  isOver(ctx, now) || (ctx.event.date !== undefined && Date.parse(ctx.event.date) <= now.getTime());
+
 /** Once the event is over, an output made before it is kept only where it was recorded as produced. */
 function keptWhenOver(r: Readiness): Readiness[] {
   if (AFTER_EVENT.has(r.consumer) || r.state === 'done') return [r];
@@ -261,7 +272,7 @@ export function readiness(
   const talks = activeTalks(ctx);
   const confirmed = talks.filter((t) => isConfirmed(ctx, t));
   const unconfirmed = talks.filter((t) => !isConfirmed(ctx, t));
-  const happened = e.date !== undefined && new Date(e.date).getTime() <= now.getTime();
+  const happened = hasHappened(ctx, now);
 
   // ---- the preconditions, each with whose work it is ----
   const date: Precondition | null = e.date
@@ -542,6 +553,13 @@ export function readiness(
           },
     ],
     rosFill,
+  );
+
+  // ---- Thank-you post: the event has happened, and there is a speaker to thank ----
+  decide(
+    'Thank-you post',
+    [eventDay, aConfirmedSpeaker],
+    e.outcome ? [] : ['how many people came (the outcome)'],
   );
 
   // ---- Closing form: the event has happened, and its outcome ----

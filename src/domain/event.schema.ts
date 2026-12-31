@@ -357,13 +357,19 @@ export const PRODUCED_OUTPUTS = [
   'speaker_post',
   'event_deck',
   'mc_script',
+  'thank_you_post',
   'closing_form',
   'expense_report',
 ] as const;
 export type ProducedOutput = (typeof PRODUCED_OUTPUTS)[number];
 
 /** The outputs that leave the system: between "can be produced" and "published" they are handed to a chat. */
-export const PUBLISHED_OUTPUTS = ['announcement', 'speaker_post', 'listing'] as const;
+export const PUBLISHED_OUTPUTS = [
+  'announcement',
+  'speaker_post',
+  'listing',
+  'thank_you_post',
+] as const;
 export type PublishedOutput = (typeof PUBLISHED_OUTPUTS)[number];
 export const isPublishedOutput = (o: string): o is PublishedOutput =>
   (PUBLISHED_OUTPUTS as readonly string[]).includes(o);
