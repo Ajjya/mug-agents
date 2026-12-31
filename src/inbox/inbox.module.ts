@@ -17,6 +17,7 @@ import {
 } from '../repositories/speakers.repository.js';
 import { TASKS_REPOSITORY, type TasksRepository } from '../repositories/tasks.repository.js';
 import { ContactRoles } from './contact-roles.js';
+import { BodyRepairs } from './body-repairs.js';
 import type { GmailClient } from './gmail.transport.js';
 import { GmailApiClient } from './gmail-api.client.js';
 import {
@@ -180,7 +181,13 @@ export function buildGmailClient(
         config: InboxConfig,
       ) => new ContactRoles({ inbound, excluded, contacts, speakers, config }),
     },
+    {
+      provide: BodyRepairs,
+      inject: [INBOUND_MESSAGES_REPOSITORY, INBOX_CONFIG],
+      useFactory: (inbound: InboundMessagesRepository, config: InboxConfig) =>
+        new BodyRepairs({ inbound, config }),
+    },
   ],
-  exports: [InboxService, ContactRoles, INBOX_CONFIG, TRIAGER],
+  exports: [InboxService, BodyRepairs, ContactRoles, INBOX_CONFIG, TRIAGER],
 })
 export class InboxModule {}

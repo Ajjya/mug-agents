@@ -32,6 +32,7 @@ import {
 } from '../src/inbox/format.js';
 import type { GmailClient } from '../src/inbox/gmail.transport.js';
 import { ContactRoles } from '../src/inbox/contact-roles.js';
+import { BodyRepairs } from '../src/inbox/body-repairs.js';
 import {
   buildGmailClient,
   GMAIL_CLIENT,
@@ -263,6 +264,7 @@ if (command === 'check-golden') {
 runCli(
   async (app, config) => {
     const inbox = app.get(InboxService, { strict: false });
+    const repairs = app.get(BodyRepairs, { strict: false });
     const roles = app.get(ContactRoles, { strict: false });
     const by = values.by ?? config.APPROVER_NAME ?? userInfo().username;
     switch (command) {
@@ -435,7 +437,7 @@ runCli(
         return 0;
       }
       case 'repair-bodies': {
-        const r = await inbox.repairBodies({ write: values.write === true });
+        const r = await repairs.repairBodies({ write: values.write === true });
         console.log(
           `${r.written ? 'WRITTEN' : 'DRY RUN: nothing written (add --write to apply)'}. Considered ${String(r.considered)} stored message(s): ${r.written ? 'changed' : 'would change'} ${String(r.wouldChange)} (${String(r.wouldTruncate)} cut by the cap; ${String(r.charsRemoved)} characters of body removed); already normalised ${String(r.alreadyNormalised)}; left alone because the stored body is "undefined" or "null" (re-fetch it instead) ${String(r.leftAloneBadBody)}.`,
         );
@@ -487,7 +489,7 @@ runCli(
         return 0;
       }
       case 'backfill-addresses': {
-        const r = await inbox.backfillAddresses({ write: values.write === true });
+        const r = await repairs.backfillAddresses({ write: values.write === true });
         console.log(
           `${r.written ? '' : 'DRY RUN: nothing written. '}Stored messages not yet read for addresses: ${String(r.considered)}; with an address the redaction masks: ${String(r.withAddresses)} (${String(r.addresses)} address(es)).${r.written ? ' Stored.' : ' Run with --write to store them.'}`,
         );

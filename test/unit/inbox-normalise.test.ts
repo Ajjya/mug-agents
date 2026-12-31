@@ -111,7 +111,7 @@ describe('repair-bodies: opt-in, and a dry run by default', () => {
   it('the default is a DRY RUN: it reports what it would change and changes nothing', async () => {
     const { h, ids } = await legacy();
     const before = await snapshot(h, ids);
-    const r = await h.service.repairBodies();
+    const r = await h.repairs.repairBodies();
     expect(r).toMatchObject({
       written: false,
       considered: 3,
@@ -129,7 +129,7 @@ describe('repair-bodies: opt-in, and a dry run by default', () => {
   it('--write is required to change anything; then only the body and what derives from it change, and a second run does nothing', async () => {
     const { h, ids } = await legacy();
     const triageBefore = JSON.stringify((await h.repos.inbound.findById(ids['b'] ?? ''))?.triage);
-    const r = await h.service.repairBodies({ write: true });
+    const r = await h.repairs.repairBodies({ write: true });
     expect(r).toMatchObject({ written: true, wouldChange: 1 });
     const b = await h.repos.inbound.findById(ids['b'] ?? '');
     expect(await h.repos.inbound.getRawBody(ids['b'] ?? '')).toMatch(
@@ -141,7 +141,7 @@ describe('repair-bodies: opt-in, and a dry run by default', () => {
     // the plain message and the bad one are untouched
     expect(await h.repos.inbound.getRawBody(ids['a'] ?? '')).toBe('Plain and fine.');
     expect(await h.repos.inbound.getRawBody(ids['c'] ?? '')).toBe('undefined\r\n');
-    const again = await h.service.repairBodies({ write: true });
+    const again = await h.repairs.repairBodies({ write: true });
     expect(again).toMatchObject({ wouldChange: 0, alreadyNormalised: 2, leftAloneBadBody: 1 });
   });
 });
@@ -198,7 +198,7 @@ describe('repair-bodies applies the quoted-history split to stored messages', ()
 
   it('dry run: reports the split, the characters moved out, and the five longest bodies after the run', async () => {
     const { h, id, repo, capped } = await stored();
-    const r = await h.service.repairBodies();
+    const r = await h.repairs.repairBodies();
     expect(r).toMatchObject({ written: false, split: 1, wouldChange: 1 });
     expect(r.charsMovedOut).toBe(capped.length - 'Thanks, the room works for us.\n\nRui'.length);
     expect(r.longestAfter[0]).toEqual({
@@ -214,14 +214,14 @@ describe('repair-bodies applies the quoted-history split to stored messages', ()
 
   it('--write: bodyText is the newest message only, the uncut text goes to bodyFull, a second run splits nothing', async () => {
     const { h, id, repo, capped } = await stored();
-    const r = await h.service.repairBodies({ write: true });
+    const r = await h.repairs.repairBodies({ write: true });
     expect(r).toMatchObject({ written: true, split: 1 });
     expect(await h.repos.inbound.getRawBody(id)).toBe('Thanks, the room works for us.\n\nRui');
     expect(repo.fullBodies.get(id)).toBe(capped);
     const m = await h.repos.inbound.findById(id);
     expect(m?.bodyTruncated).toBe(false);
     expect(m?.bodyRedacted).not.toMatch(/Earlier message/);
-    const again = await h.service.repairBodies({ write: true });
+    const again = await h.repairs.repairBodies({ write: true });
     expect(again).toMatchObject({ split: 0, wouldChange: 0, charsMovedOut: 0 });
     expect(repo.fullBodies.get(id)).toBe(capped);
   });
@@ -257,12 +257,12 @@ describe('repair-bodies keeps the truncated flag', () => {
 
   it('a body an earlier run cut to exactly the cap stays truncated on the next run, which changes nothing', async () => {
     const { h, id } = await one('word '.repeat(100)); // 500 characters, no quoted history
-    const first = await h.service.repairBodies({ write: true });
+    const first = await h.repairs.repairBodies({ write: true });
     expect(first).toMatchObject({ wouldChange: 1, wouldTruncate: 1 });
     expect(await h.repos.inbound.getRawBody(id)).toHaveLength(199); // cut, then the trailing space trimmed
     expect((await h.repos.inbound.findById(id))?.bodyTruncated).toBe(true);
     // the cut body is no longer OVER the cap; that must not read as "never cut"
-    const again = await h.service.repairBodies({ write: true });
+    const again = await h.repairs.repairBodies({ write: true });
     expect(again).toMatchObject({ wouldChange: 0, alreadyNormalised: 1 });
     expect(again.longestAfter[0]?.truncated).toBe(true);
     expect((await h.repos.inbound.findById(id))?.bodyTruncated).toBe(true);
@@ -270,9 +270,9 @@ describe('repair-bodies keeps the truncated flag', () => {
 
   it('a body exactly at the cap is the same case', async () => {
     const { h, id } = await one('x'.repeat(250));
-    await h.service.repairBodies({ write: true });
+    await h.repairs.repairBodies({ write: true });
     expect(await h.repos.inbound.getRawBody(id)).toHaveLength(200);
-    const again = await h.service.repairBodies({ write: true });
+    const again = await h.repairs.repairBodies({ write: true });
     expect(again).toMatchObject({ wouldChange: 0 });
     expect((await h.repos.inbound.findById(id))?.bodyTruncated).toBe(true);
   });
@@ -286,7 +286,7 @@ describe('repair-bodies keeps the truncated flag', () => {
       bodySnippet: 's',
       bodyTruncated: true,
     });
-    const r = await h.service.repairBodies({ write: true });
+    const r = await h.repairs.repairBodies({ write: true });
     expect(r).toMatchObject({ split: 1, wouldTruncate: 0 });
     expect(await h.repos.inbound.getRawBody(id)).toBe('Thanks, the room works for us.\n\nRui');
     expect((await h.repos.inbound.findById(id))?.bodyTruncated).toBe(false);
@@ -311,10 +311,10 @@ describe('repair-bodies re-splits a message it has already split', () => {
       bodyTruncated: false,
       bodyFull: original,
     });
-    const r = await h.service.repairBodies({ write: true });
+    const r = await h.repairs.repairBodies({ write: true });
     expect(r).toMatchObject({ split: 1, wouldChange: 1 });
     expect(await h.repos.inbound.getRawBody(id)).toBe('Thursday works.\n\nMira');
     expect(repo.fullBodies.get(id)).toBe(original); // never replaced
-    expect((await h.service.repairBodies({ write: true })).split).toBe(0);
+    expect((await h.repairs.repairBodies({ write: true })).split).toBe(0);
   });
 });
