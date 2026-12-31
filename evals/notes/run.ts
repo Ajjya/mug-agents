@@ -47,7 +47,7 @@ async function main(): Promise<number> {
         return { c, wrong: [`an error: ${err instanceof Error ? err.message : 'unknown'}`] };
       }
     };
-    const read2 = await Promise.all(notes.map(readWhole));
+    const read2 = await Promise.all(notes.filter((c) => !c.missed).map(readWhole));
     bad ||= read2.some((r) => r.wrong.length > 0);
     out.push(...renderWhole(`Whole notes, the whole path, ${models}`, read2));
   }

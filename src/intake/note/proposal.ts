@@ -28,7 +28,8 @@ import {
   talkAssignments,
   talksNumbered,
 } from './talk-speakers.js';
-import { isRole, leftUnread, readAffiliation, readTitle, without } from './talk-facts.js';
+import { isRole, readAffiliation, readTitle, without } from './talk-facts.js';
+import { unreadRuns } from './unread.js';
 import { readingText, readTime, type TimeReading } from './clock.js';
 
 /**
@@ -72,6 +73,9 @@ interface Proposal {
 export const PROSE_REFUSAL =
   "Abstracts, bios and listing text are not taken from a note: they come from the speaker's own words (npm run event -- intake).";
 const PROSE_WORDS = /\b(abstract|bio|about me|about the author|description)\b/i;
+
+const notRead = (words: string): string =>
+  `Not read: "${words}". If it matters, send it in a note of its own.`;
 
 const same = (a: string, b: string): boolean => foldName(a) === foldName(b);
 
@@ -157,6 +161,14 @@ export function buildProposal(note: string, given: NoteIntake, c: ProposalContex
   const plain = titleSpan && (manyTalks || title?.clear) ? without(note, titleSpan) : note;
   const affiliationSpan = span(x.speaker_affiliation);
   const affiliation = affiliationSpan ? readAffiliation(plain, affiliationSpan) : undefined;
+  /** What was read in code, and not from the model's spans. */
+  const readHere: string[] = [];
+  /** What stands before "by <name>" is the talk, one word or five: said however short it is. */
+  const beforeBy: string[] = [];
+  /** The model's spans that code did not take and gave no reason for: still unread. */
+  const refused = new Set<string>();
+  if (titleSpan && !manyTalks && !title) refused.add(titleSpan);
+  if (affiliationSpan && !affiliation) refused.add(affiliationSpan);
   const add = (f: Omit<ProposedField, 'confirmed'>): void => {
     fields.push({ ...f, confirmed: false });
   };
@@ -505,7 +517,7 @@ export function buildProposal(note: string, given: NoteIntake, c: ProposalContex
           display: `food and drinks provided: ${f.value ? 'yes' : 'no'}`,
           ...(current !== undefined ? { replaces: current ? 'yes' : 'no' } : {}),
         });
-    }
+    } else notes.push(`"${food}" does not say whether food is provided: not taken.`);
   }
 
   // ---- the speaker ----
@@ -525,22 +537,15 @@ export function buildProposal(note: string, given: NoteIntake, c: ProposalContex
   const current = numberedTalks(e?.runOfShow ?? [], declined);
   const hasOne = new Set<string>();
   const assigned: string[] = [];
-  const talkOf = new Map<string, readonly string[]>();
-  const others = [
-    x.event_date,
-    x.start_time,
-    x.end_time,
-    x.city,
-    x.venue_name,
-    x.co_host,
-    x.speaker_name,
-    x.speaker_confirmed,
-    x.talk_duration,
-    x.talk_language,
-    x.talk_title,
-  ].filter((s): s is string => s !== null);
+  const talkOf = new Map<string, { talk: number; ids: string[]; names: string[] }>();
+  /** Who each talk leaves unconfirmed: said at the end, without the one this note confirms. */
+  const unconfirmed: { talk: number; names: string[] }[] = [];
+  /** Every span the model gave: each is a field below, already on the record, or refused with its reason. */
+  const spans = Object.values({ ...x, no_longer: null }).filter((s): s is string => s !== null);
   // After "speakers", a bare name behind a comma is another speaker, whatever the model called it.
-  const numbered = talkAssignments(plain);
+  const known =
+    x.speaker_name && verbatimIn(x.speaker_name, note) ? x.speaker_name.trim() : undefined;
+  const numbered = talkAssignments(plain, known);
   const isSpeaker =
     affiliationSpan !== undefined &&
     affiliation !== undefined &&
@@ -548,8 +553,9 @@ export function buildProposal(note: string, given: NoteIntake, c: ProposalContex
     !affiliation.clear &&
     (numbered.some((a) => a.several) || c.speakers.some((s) => same(s.name, affiliationSpan)));
   const theirs = isSpeaker ? undefined : affiliation;
+  if (isSpeaker) refused.add(affiliationSpan);
   for (const a of theirs && affiliationSpan
-    ? talkAssignments(without(plain, affiliationSpan))
+    ? talkAssignments(without(plain, affiliationSpan), known)
     : numbered) {
     const talkN = `talk ${String(a.talk)}`;
     // One word that goes on in small letters is the start of a phrase, not a name.
@@ -559,16 +565,10 @@ export function buildProposal(note: string, given: NoteIntake, c: ProposalContex
       !/\s/.test(only) &&
       /^\p{Ll}/u.test(a.rest) &&
       !speakerCalled(only, c.speakers, onEventIds) &&
-      leftUnread(a.rest, others, true);
+      unreadRuns(`${only} ${a.rest}`, spans).length > 0;
     if (phrase) a.names = [];
-    const left = phrase ? `${only} ${a.rest}` : a.rest;
-    for (const words of [a.before, a.unread && !phrase ? undefined : left])
-      if (words && leftUnread(words, others, a.names.length === 0 || words === a.before))
-        notes.push(`${talkN}: "${words.replaceAll('…', '...')}" was not read.`);
-    if (a.unread && !phrase)
-      notes.push(
-        `${talkN}: "${a.unread}" was not read as speakers. Send those in a note of their own.`,
-      );
+    readHere.push(...a.names);
+    if (a.before && !a.before.includes('…')) beforeBy.push(a.before);
     const people = a.names.flatMap((name) => {
       if (retracted(name)) return [];
       const sp = speakerCalled(name, c.speakers, onEventIds);
@@ -592,15 +592,19 @@ export function buildProposal(note: string, given: NoteIntake, c: ProposalContex
     const now = current[a.talk - 1]?.speakerIds ?? [];
     if (people.length === 0) continue;
     for (const { name } of people)
-      talkOf.set(
-        foldName(name),
-        people.flatMap((p) => (p.sp ? [p.sp._id] : [])),
-      );
-    const waiting = stillUnconfirmed(
-      a.talk,
-      people.filter(({ sp }) => !isConfirmedStatus(statusOf(sp))).map((p) => p.sp?.name ?? p.name),
-    );
-    if (waiting) notes.push(waiting);
+      talkOf.set(foldName(name), {
+        talk: a.talk,
+        ids: people.flatMap((p) => (p.sp ? [p.sp._id] : [])),
+        names: people.map((p) => p.sp?.name ?? p.name),
+      });
+    const maybe = (p: { name: string; sp: Speaker | undefined }): boolean =>
+      !p.sp && a.unsure.includes(p.name) && !(known && same(p.name, known));
+    unconfirmed.push({
+      talk: a.talk,
+      names: people
+        .filter((p) => !isConfirmedStatus(statusOf(p.sp)) && !maybe(p))
+        .map((p) => p.sp?.name ?? p.name),
+    });
     if (now.length === people.length && people.every((p, i) => p.sp?._id === now[i])) {
       already(`${talkN} with ${now.map(nameOf).join(' and ')}`);
       continue;
@@ -615,6 +619,7 @@ export function buildProposal(note: string, given: NoteIntake, c: ProposalContex
         value: sp?.name ?? name,
         display: `${talkN}, speaker: ${sp?.name ?? name}${sp ? '' : ' (a new speaker, no address)'}${from ? ` (now on talk ${String(from.number)})` : ''}`,
         ...(sp ? { refId: sp._id } : {}),
+        ...(maybe({ name, sp }) ? { doubt: 'speaker' as const } : {}),
         ...(i === 0 && leaving.length > 0 ? { replaces: leaving.map(nameOf).join(' and ') } : {}),
       });
     });
@@ -624,7 +629,11 @@ export function buildProposal(note: string, given: NoteIntake, c: ProposalContex
     (inCaption.length === 1 ? inCaption[0] : undefined) ??
     (title || theirs ? assigned[0] : undefined);
   /** One talk has one title, on whichever of its speakers it was put: `team` are its stored speakers. */
-  const proposeTitle = (team: readonly string[], own: Pick<ProposedField, 'refId' | 'about'>) => {
+  const proposeTitle = (
+    team: readonly string[],
+    own: Pick<ProposedField, 'refId' | 'about'>,
+    talk?: { talk: number; names: string[] },
+  ) => {
     if (!title || !titleSpan) return;
     const members = team.flatMap((id) => (e?.speakers ?? []).filter((t) => t.speakerId === id));
     const holder = members.find((t) => t.title);
@@ -638,7 +647,11 @@ export function buildProposal(note: string, given: NoteIntake, c: ProposalContex
       ...(holder ? { refId: holder.speakerId } : own),
       span: titleSpan,
       value: title.value,
-      display: `talk title: ${title.value}`,
+      // Kept on one of them, and it is the title of all who give the talk: said.
+      display:
+        talk && talk.names.length > 1
+          ? `title of talk ${String(talk.talk)} (${talk.names.join(' and ')}): ${title.value}`
+          : `talk title: ${title.value}`,
       ...(title.clear ? {} : { doubt: 'topic' as const }),
       ...(holder?.title ? { replaces: holder.title } : {}),
       ...(short ? { consequences: [`The slide keeps its short title, "${short}".`] } : {}),
@@ -739,11 +752,12 @@ export function buildProposal(note: string, given: NoteIntake, c: ProposalContex
           ...(talk?.language ? { replaces: talk.language } : {}),
         });
     }
+    const inNote = talkOf.get(foldName(speakerName));
+    const stored = current.find((t) => sp && t.speakerIds.includes(sp._id));
     proposeTitle(
-      talkOf.get(foldName(speakerName)) ??
-        current.find((t) => sp && t.speakerIds.includes(sp._id))?.speakerIds ??
-        (sp ? [sp._id] : []),
+      inNote?.ids ?? stored?.speakerIds ?? (sp ? [sp._id] : []),
       { ...whose, ...(sp ? { refId: sp._id } : {}) },
+      inNote ?? (stored && { talk: stored.number, names: stored.speakerIds.map(nameOf) }),
     );
     if (theirs && 'why' in theirs)
       notes.push(`"${affiliationSpan ?? ''}" not taken as role and company: ${theirs.why}.`);
@@ -786,7 +800,8 @@ export function buildProposal(note: string, given: NoteIntake, c: ProposalContex
     const [n] = talksNumbered(note);
     const team = n && !manyTalks ? current[Number(n) - 1]?.speakerIds : undefined;
     const [first] = team ?? [];
-    if (title && team && first) proposeTitle(team, { refId: first });
+    if (title && team && first)
+      proposeTitle(team, { refId: first }, { talk: Number(n), names: team.map(nameOf) });
     else if (title)
       notes.push(
         `Title "${title.value}" not taken: there is no speaker to put it on. Name the speaker in the note.`,
@@ -844,6 +859,14 @@ export function buildProposal(note: string, given: NoteIntake, c: ProposalContex
         fields.splice(i, 1);
     }
   }
+  const confirmedHere = fields.some((f) => f.key === 'speakerConfirmed') ? speakerName : undefined;
+  for (const { talk, names } of unconfirmed) {
+    const waiting = stillUnconfirmed(
+      talk,
+      names.filter((n) => !(confirmedHere && same(n, confirmedHere))),
+    );
+    if (waiting) notes.push(waiting);
+  }
   const r = retract(
     note,
     items,
@@ -867,5 +890,23 @@ export function buildProposal(note: string, given: NoteIntake, c: ProposalContex
     const cue = negationCue(f.key === 'talkTitle' ? note : plain, f.span, PARSER_READS[f.key]);
     if (cue) f.heldFor = cue;
   }
+
+  // ---- what nothing above read: said, never lost in silence (unread.ts) ----
+  const ofEvent = c.organisations.filter(
+    (o) => o._id === c.venue?._id || e?.coHostOrganisationIds.includes(o._id),
+  );
+  const runs = unreadRuns(note, [
+    ...spans.filter((s) => !refused.has(s)),
+    ...readHere,
+    ...fields.map((f) => f.span),
+    ...findContactDetails(note).map((d) => d.span),
+    ...items.flatMap((i) => [i.name, i.words]),
+    // What says which event the note is about was read, too.
+    ...(e ? [e.title, ...(e.aliases ?? [])] : []),
+    ...ofEvent.flatMap((o) => [o.name, ...(o.aliases ?? [])]),
+    ...inCaption,
+  ]);
+  const short = beforeBy.filter((b) => !runs.some((run) => b.includes(run) || run.includes(b)));
+  for (const run of [...runs, ...short]) if (!PROSE_WORDS.test(run)) notes.push(notRead(run));
   return { fields, notes, ...(r.questions ? { questions: r.questions } : {}) };
 }

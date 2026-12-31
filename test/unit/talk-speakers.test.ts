@@ -83,10 +83,15 @@ describe('M12: a note gives a talk by its number', () => {
   ])('%s', (n, want) => {
     expect(read(n)).toEqual(want);
   });
-  it('names it stopped before are said, not dropped in silence', () => {
-    expect(talkAssignments('talk 2, Ana Ferreira confirmed and Bea Two')[0]?.unread).toContain(
-      'Bea Two',
-    );
+  it('a name read already counts in small letters; what no word calls a person is unsure', () => {
+    expect(talkAssignments('talk 1 is indexes, by ana ferreira', 'ana ferreira')[0]).toMatchObject({
+      names: ['ana ferreira'],
+      before: 'indexes',
+    });
+    const unsure = (n: string) => talkAssignments(n)[0]?.unsure;
+    expect(unsure('talk 2: Fast Indexes, Ana Ferreira')).toEqual(['Fast Indexes', 'Ana Ferreira']);
+    expect(unsure('talk 2, speaker Ana Ferreira and Bea Two')).toEqual([]);
+    expect(unsure('talk 2, speakers Ana Ferreira, Bea Two')).toEqual([]);
   });
 });
 
@@ -184,6 +189,33 @@ describe('M12: "talk 2, speakers ..." to the bot', () => {
     expect((await about(s))[0]?.title).toBeUndefined();
     // On the event, and on no talk: the reply says which.
     expect(await shown(s)).toContain('added to this event, with no talk number yet');
+  });
+
+  it('a title or a new speaker: asked, and "Not a person" writes no one', async () => {
+    const s = await buildIntake({ extraction: { ...NULLS, speaker_name: 'Ana Ferreira' } });
+    const p = await send(s, 1, 'talk 2: Fast Indexes, Ana Ferreira');
+    expect(await shown(s)).toContain('is that a new speaker, or the title of the talk?');
+    await s.tap(20, p, { t: 'answer', question: 0, option: 1 });
+    expect(await shown(s)).toContain('talk 2 is "Fast Indexes", by <name>');
+    await write(s, p, ['Fast Indexes']);
+    expect(await talksOf(s)).toEqual([[], ['Ana Ferreira']]);
+  });
+
+  it('two speakers and no title yet: the proposal says whose talk it is the title of', async () => {
+    const o = { extraction: NULLS };
+    const s = await buildIntake(o);
+    await write(s, await send(s, 1, NOTE));
+    o.extraction = { ...NULLS, talk_title: 'Fast Indexes' };
+    await send(s, 20, 'talk 2 is "Fast Indexes"');
+    expect((await payload(s)).fields[0]?.display).toBe(
+      'title of talk 2 (Ana Ferreira and João Silva): Fast Indexes',
+    );
+  });
+
+  it('who this note confirms is not called unconfirmed in the same breath', async () => {
+    const s = await buildIntake({ extraction: READ });
+    await send(s, 1, PROSE);
+    expect(await shown(s)).not.toContain('Not confirmed yet');
   });
 
   it("a shared talk's title stays on the speaker who holds it", async () => {

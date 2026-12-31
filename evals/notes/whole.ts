@@ -22,6 +22,8 @@ export interface WholeCase {
   asks?: string[];
   /** A part of each remark. */
   says?: string[];
+  /** The model is taken to have missed something: what is said about it is checked, and no model is asked. */
+  missed?: true;
   /** `talk`: Ana Two is confirmed and gives talk 1, with a title and an affiliation. Else the event is bare. */
   stored?: 'talk';
 }

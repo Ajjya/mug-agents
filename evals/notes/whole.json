@@ -180,7 +180,7 @@
       "talk_title": "Vector Search"
     },
     "reads": ["talkSpeaker 1 = Ana Two", "talkSpeaker 2 = Bea Three"],
-    "says": ["more than one talk", "\"Fast Indexes\" was not read"]
+    "says": ["more than one talk", "Not read: \"Fast Indexes\""]
   },
   {
     "why": "A title and nobody to put it on",
@@ -360,5 +360,123 @@
       "speakerConfirmed = confirmed",
       "speakerAffiliation = developer advocate at Sprocket"
     ]
+  },
+  {
+    "why": "All in small letters, a new speaker: the talk number was lost",
+    "note": "talk 1 is running vector search at scale, by ana two",
+    "given": {
+      "speaker_name": "ana two",
+      "talk_title": "running vector search at scale"
+    },
+    "reads": ["talkSpeaker 1 = ana two", "talkTitle = running vector search at scale"]
+  },
+  {
+    "why": "Small letters, with a role and a company",
+    "note": "talk 2: running vector search at scale, ana two (backend developer, cogwheel)",
+    "given": {
+      "speaker_name": "ana two",
+      "talk_title": "running vector search at scale",
+      "speaker_affiliation": "backend developer, cogwheel"
+    },
+    "reads": [
+      "talkSpeaker 2 = ana two",
+      "talkTitle = running vector search at scale",
+      "speakerAffiliation = backend developer at cogwheel"
+    ]
+  },
+  {
+    "why": "A short remark is not content",
+    "note": "talk 1, speaker Ana Two. all agreed, see you there",
+    "given": {
+      "speaker_name": "Ana Two"
+    },
+    "reads": ["talkSpeaker 1 = Ana Two"]
+  },
+  {
+    "why": "Nor are thanks",
+    "note": "talk 1, speaker Ana Two. thanks a lot!",
+    "given": {
+      "speaker_name": "Ana Two"
+    },
+    "reads": ["talkSpeaker 1 = Ana Two"]
+  },
+  {
+    "why": "Three words nobody asked for are content, and there is no field for them",
+    "note": "talk 1, speaker Ana Two. slides next week",
+    "given": {
+      "speaker_name": "Ana Two"
+    },
+    "reads": ["talkSpeaker 1 = Ana Two"],
+    "says": ["Not read: \"slides next week\""]
+  },
+  {
+    "why": "Outside \"talk N\" too",
+    "note": "Ana Two will speak. bring the projector cable",
+    "given": {
+      "speaker_name": "Ana Two"
+    },
+    "reads": ["speaker = Ana Two"],
+    "says": ["Not read: \"bring the projector cable\""]
+  },
+  {
+    "why": "The model misses a title in small letters",
+    "note": "talk 1 is running vector search at scale, by ana two",
+    "given": {
+      "speaker_name": "ana two"
+    },
+    "reads": ["talkSpeaker 1 = ana two"],
+    "says": ["Not read: \"running vector search at scale\""],
+    "missed": true
+  },
+  {
+    "why": "The model misses a title after the name; this one was lost in silence",
+    "note": "talk 1, speaker Ana Two, running vector search at scale",
+    "given": {
+      "speaker_name": "Ana Two"
+    },
+    "reads": ["talkSpeaker 1 = Ana Two"],
+    "says": ["Not read: \"running vector search at scale\""],
+    "missed": true
+  },
+  {
+    "why": "The model misses the role and company, with no talk number; lost in silence too",
+    "note": "ana two, backend developer at cogwheel, will speak",
+    "given": {
+      "speaker_name": "ana two"
+    },
+    "reads": ["speaker = ana two"],
+    "says": ["Not read: \"backend developer at cogwheel\""],
+    "missed": true
+  },
+  {
+    "why": "The model misses a title of one word: \"by\" says it is there",
+    "note": "talk 1 is indexes, by Ana Two",
+    "given": {
+      "speaker_name": "Ana Two"
+    },
+    "reads": ["talkSpeaker 1 = Ana Two"],
+    "says": ["Not read: \"indexes\""],
+    "missed": true
+  },
+  {
+    "why": "The model misses a title in capitals: a speaker or a title, asked",
+    "note": "talk 2: Fast Indexes, Ana Two",
+    "given": {
+      "speaker_name": "Ana Two"
+    },
+    "reads": ["talkSpeaker 2 = Fast Indexes", "talkSpeaker 2 = Ana Two"],
+    "asks": ["talkSpeaker: A speaker | Not a person"],
+    "missed": true
+  },
+  {
+    "why": "The model misses the venue's contact and the food",
+    "note": "Room for 50 people at NORVELA, cy four opens the door, pizza from them",
+    "given": {
+      "capacity": "50 people",
+      "venue_name": "NORVELA"
+    },
+    "reads": ["capacity = 50", "venue = NORVELA"],
+    "says": ["Not read: \"cy four opens the door, pizza"],
+    "missed": true
   }
 ]

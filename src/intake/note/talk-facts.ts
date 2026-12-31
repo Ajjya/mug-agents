@@ -98,16 +98,3 @@ export function readAffiliation(
   const clear = isRole(text) || places(note, span).some((p) => WORKS_AT.test(note.slice(0, p.at)));
   return { values: [text], clear };
 }
-
-const FILLER =
-  /(?<![\p{L}\p{M}])(?:the|an?|is|are|will|be|and|e|or|for|from|on|in|at|by|with|to|of|talk|speakers?|confirmed|agreed|all|he|she|they|this|next|jan\w*|feb\w*|mar(?:ch)?|apr\w*|may|june?|july?|aug\w*|sep\w*|oct\w*|nov\w*|dec\w*|(?:mon|tue|wed|thu|fri|sat|sun)\w*)(?![\p{L}\p{M}])/giu;
-
-/**
- * Whether words after "talk N" were left unread: a capitalised word beside speakers that were read, or two words of any
- * kind where nobody was. What another field was read from (`spans`) is not left.
- */
-export function leftUnread(text: string, spans: readonly string[], nobody: boolean): boolean {
-  const rest = spans.reduce(without, text).replaceAll(READ, ' ').replace(FILLER, ' ');
-  const words = rest.match(/\p{L}[\p{L}\p{M}'’-]{2,}/gu) ?? [];
-  return words.some((w) => /^\p{Lu}/u.test(w)) || (nobody && words.length > 1);
-}

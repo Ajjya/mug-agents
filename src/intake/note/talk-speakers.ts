@@ -9,8 +9,8 @@ import { foldName } from '../../events/import-document.js';
 interface TalkAssignment {
   talk: number;
   names: string[];
-  /** Words after the names that look like more names: said, not guessed at. */
-  unread?: string;
+  /** The ones no word says are people ("talk 2: Fast Indexes, Ana Two"): a title may look the same. */
+  unsure: string[];
   /** Words before "by <name>", which are no name: a title nothing else read. */
   before?: string;
   /** Everything after the names, up to the end of the clause. */
@@ -36,6 +36,10 @@ const NAME = new RegExp(
   String.raw`^${WORD}(?:[ \t]+(?:(?:de|da|do|dos|das|van|von|der|den|del|la|le|el|bin|al)[ \t]+)*${WORD})*`,
   'u',
 );
+/** What stands before a name and only a name. */
+const SAYS_WHO = /(?<![\p{L}\p{M}])(?:(?:co-?)?speakers?|by|with|given|goes to)(?![\p{L}\p{M}])/iu;
+const startsWith = (text: string, name: string): boolean =>
+  text.startsWith(name) && !/^[\p{L}\p{M}\p{N}]/u.test(text.slice(name.length));
 const AND = /^\s*(?:,\s*(?:(?:and|e)(?=\s)|&)?|(?:and|e|with)(?=\s)|&|\+)\s*/iu;
 /** A month or a weekday, whole and alone: "talk 2 for February". "Maria" and "May Silva" are names. */
 const A_DATE =
@@ -45,8 +49,11 @@ const A_DATE =
 export const talksNumbered = (note: string): Set<string> =>
   new Set([...note.matchAll(HEAD)].map((m) => m[1] ?? ''));
 
-/** A talk with no names is one whose words were not read as people. */
-export function talkAssignments(written: string): TalkAssignment[] {
+/**
+ * A talk with no names is one whose words were not read as people. `known`: a name read already, which counts however it
+ * is written ("by ana ferreira").
+ */
+export function talkAssignments(written: string, known?: string): TalkAssignment[] {
   const note = written.replace(WRAPPED, '$1 ');
   const heads = [...note.matchAll(HEAD)];
   return heads.flatMap((h, i) => {
@@ -60,23 +67,31 @@ export function talkAssignments(written: string): TalkAssignment[] {
     const before = /speaker/i.test(lead) ? undefined : BY.exec(rest);
     if (before) rest = rest.slice(before[0].length);
     const names: string[] = [];
+    const unsure: string[] = [];
+    const several = /speakers/i.test(lead);
+    let sure = before !== null && before !== undefined ? true : SAYS_WHO.test(lead);
     for (;;) {
-      const name = NAME.exec(rest)?.[0].replace(/[.,-]+$/, '');
+      const name =
+        known !== undefined && startsWith(rest, known)
+          ? known
+          : NAME.exec(rest)?.[0].replace(/[.,-]+$/, '');
       if (!name || A_DATE.test(name)) break;
       names.push(name);
+      if (!sure && !several) unsure.push(name);
       rest = rest.slice(name.length).replace(THEIRS, '');
       const and = AND.exec(rest)?.[0];
       if (!and) break;
       rest = rest.slice(and.length);
+      // "and" joins a person to a person; a comma may bring anything.
+      sure = /[\p{L}&+]/u.test(and);
     }
-    const unread = new RegExp(String.raw`${WORD}[ \t]+${WORD}`, 'u').test(rest) ? rest.trim() : '';
     return [
       {
         talk: Number(h[1]),
         names,
         rest: rest.trim(),
-        several: /speakers/i.test(lead),
-        ...(unread ? { unread } : {}),
+        several,
+        unsure,
         ...(before?.[1] ? { before: before[1].replace(/[\s,"”]+$/, '') } : {}),
       },
     ];

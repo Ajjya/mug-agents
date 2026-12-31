@@ -32,8 +32,13 @@ put the printed `TELEGRAM_OWNER_CHAT_ID` in `.env`. Only that chat is answered; 
   on the role's line. **Asked:** "speaking about X" (the title, or only the topic), a word after a name and a comma (a
   company, or a second speaker), a pair where neither or both look like a role. **Not taken, and said:** a title in a note
   about two talks, a title with no speaker to put it on. A title's words are read as nothing else: not as a person, nor as
-  "not" or "joins". Words after "talk N" that nothing read are said back. A shared talk has one title, on whichever of
-  its speakers holds it.
+  "not" or "joins". A shared talk has one title, on whichever of its speakers holds it, else on the
+  first; the proposal names them all. A name nobody called a speaker ("talk 2: Fast Indexes, Ana Two", when the model
+  missed the title) is asked: a speaker, or not a person.
+- **What nothing read is said back** (`src/intake/note/unread.ts`), over the whole note: two or more unread words in a row,
+  in capitals or not. A run ends where something was read and at the end of a sentence; grammar, words that introduce a
+  value ("Event will start") and closing words ("all agreed", "thanks") do not count at its ends. What stands before "by
+  <name>" is said even when it is one word. **Not caught:** any other single word, such as a company alone after a name.
 - **The verbatim rule is on the span.** Each proposed field shows the part of your note it came from, and that span
   must be in the note exactly as written or the field is dropped. The stored value is derived from the span in code
   ("23 Feb" -> 2027-02-23, "50 people" -> 50); day/month numbers ("23/02") and a bare "6:30" are refused, never

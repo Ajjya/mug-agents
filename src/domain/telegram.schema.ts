@@ -118,8 +118,9 @@ export const ProposedFieldSchema = z
     listOtherIds: z.array(entityId).optional(),
     /** A number far from what a meetup holds: asked, as it is more likely a slip. */
     unlikely: z.boolean().optional(),
-    /** Words that may not be what they look like: a title or only a topic, a company or a second speaker. Asked. */
-    doubt: z.enum(['topic', 'company']).optional(),
+    /** Words that may not be what they look like: a title or only a topic, a company or a second
+     * speaker, a speaker or a title. Asked. */
+    doubt: z.enum(['topic', 'company', 'speaker']).optional(),
     /** 16 Dec: stored organisations whose names are close to this new one: asked before a new one is offered. */
     nearOrgs: z
       .array(z.object({ id: entityId, name: nonEmpty, already: z.boolean().optional() }).strict())
@@ -143,7 +144,7 @@ const QUESTION_KINDS = [
   'choice',
   /** A value more likely a slip than a fact (a capacity of 1000): is it right? */
   'unlikely',
-  /** A title or only a topic; a company or a second speaker (`doubt`). */
+  /** A title or only a topic; a company or a second speaker; a speaker or a title (`doubt`). */
   'doubt',
 ] as const;
 export const QuestionSchema = z

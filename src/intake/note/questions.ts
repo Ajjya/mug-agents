@@ -10,7 +10,8 @@ import { coHostsReplaced } from './retract.js';
  *
  *  - an organisation the note names that is not stored: create it? then, only if yes, of what kind;
  *  - a list (co-hosts, talks, a person's details) that already holds others: does this join them or replace them;
- *  - words that may not be what they look like: a title or only a topic, a company or a second speaker;
+ *  - words that may not be what they look like: a title or only a topic, a company or a second speaker,
+ *    a speaker or a title;
  *  - a span that reads two ways ("6:30", "03/04"): the first reading is proposed, the other offered.
  *
  * And, first of all (16 Dec), two guards that stop harm:
@@ -112,20 +113,25 @@ export function questionsFor(fields: readonly ProposedField[], offset = 0): Ques
       qs.push({
         kind: 'doubt',
         field: i,
-        prompt:
-          f.doubt === 'topic'
-            ? `"${f.value}": is that the title of the talk, or only what it is about?`
-            : `"${f.value}": is that the company the speaker works for?`,
-        options:
-          f.doubt === 'topic'
-            ? [
-                { label: 'The title', value: 'yes' },
-                { label: 'Only the topic', value: 'no' },
-              ]
-            : [
-                { label: 'Yes, their company', value: 'yes' },
-                { label: 'No, leave it out', value: 'no' },
-              ],
+        prompt: {
+          topic: `"${f.value}": is that the title of the talk, or only what it is about?`,
+          company: `"${f.value}": is that the company the speaker works for?`,
+          speaker: `"${f.value}": is that a new speaker, or the title of the talk?`,
+        }[f.doubt],
+        options: {
+          topic: [
+            { label: 'The title', value: 'yes' },
+            { label: 'Only the topic', value: 'no' },
+          ],
+          company: [
+            { label: 'Yes, their company', value: 'yes' },
+            { label: 'No, leave it out', value: 'no' },
+          ],
+          speaker: [
+            { label: 'A speaker', value: 'yes' },
+            { label: 'Not a person', value: 'no' },
+          ],
+        }[f.doubt],
       });
     if (f.alternatives && f.alternatives.length > 1) {
       const [first, ...rest] = f.alternatives;
@@ -270,6 +276,8 @@ function notTaken(f: ProposedField): string {
     return `"${f.value}" not taken as the title. When there is one, send: talk 1 is "<title>", by <name>.`;
   if (f.doubt === 'company')
     return `"${f.value}" not taken as a company. If it is a second speaker, send: talk 1, speakers <full name> and <full name>.`;
+  if (f.doubt === 'speaker')
+    return `"${f.value}" not taken as a speaker. If it is the title, send: talk ${String(f.talk ?? 1)} is "${f.value}", by <name>.`;
   return `"${f.span}" not taken as the capacity. Send the right number as a new note.`;
 }
 
