@@ -15,6 +15,8 @@ interface NeededFile {
   /** As it is written for the organiser: relative to the repository, or absolute where the setting is. */
   path: string;
   short: string;
+  /** What it is for: `npm run init` says it (src/setup/setup.ts). */
+  use: string;
   /** What to do about it. */
   put: string;
   /** For a file that is not simply there or not: why it will not do, '' when it is not there, undefined when it will. */
@@ -28,6 +30,7 @@ const neededFiles = (config: Paths): NeededFile[] => [
     output: 'Expense report',
     path: SIGNATURE_PATH,
     short: 'your signature',
+    use: 'signs the expense form; the form is not produced without it',
     put: 'put an image of your signature there; a photo (signature.jpg, signature.heic) will do, and is converted',
     problem: signatureProblem,
   },
@@ -35,24 +38,28 @@ const neededFiles = (config: Paths): NeededFile[] => [
     output: 'Expense report',
     path: TEMPLATE_PATH,
     short: 'the blank form',
+    use: 'the expense form that is filled in',
     put: 'the blank form comes with the repository: restore it',
   },
   {
     output: 'Expense report',
     path: config.DECK_SOFFICE,
     short: 'LibreOffice',
+    use: 'recalculates the expense form, which is not produced without it, and draws the images of the slides',
     put: 'install LibreOffice, or set DECK_SOFFICE to where it is',
   },
   {
     output: 'Event deck',
     path: config.DECK_KIT,
     short: 'the design kit',
+    use: "MongoDB's own, not in this repository: the slides of the event deck, with their fonts inside; there is no deck without it",
     put: 'put the design kit there, or set DECK_KIT to where it is',
   },
   {
     output: 'Event deck',
     path: config.DECK_PYTHON,
     short: "the deck tool's Python",
+    use: 'builds the event deck',
     put: 'set it up as docs/outputs.md, "The event deck", says',
   },
 ];
@@ -63,17 +70,20 @@ export interface MissingFile {
   need: Precondition;
 }
 
+/** Every file of the table. `missing`: what to do about it, and why the one there will not do; unset, it is there. */
+export function fileStates(root: string, config: Paths): (NeededFile & { missing?: string })[] {
+  return neededFiles(config).map((file) => {
+    const abs = isAbsolute(file.path) ? file.path : join(root, file.path);
+    const why = file.problem ? file.problem(root) : existsSync(abs) ? undefined : '';
+    return why === undefined ? file : { ...file, missing: `${why ? `${why}; ` : ''}${file.put}` };
+  });
+}
+
 /** Read from the disk at every call: a file put there counts at once, also in a process that keeps running. */
 export function missingFiles(root: string, config: Paths): MissingFile[] {
-  return neededFiles(config).flatMap(({ output, path, short, put, problem }) => {
-    const abs = isAbsolute(path) ? path : join(root, path);
-    const why = problem ? problem(root) : existsSync(abs) ? undefined : '';
-    if (why === undefined) return [];
-    return [
-      {
-        output,
-        need: { short, what: `${path}: ${why ? `${why}; ` : ''}${put}`, owner: 'you' as const },
-      },
-    ];
-  });
+  return fileStates(root, config).flatMap(({ output, path, short, missing }) =>
+    missing === undefined
+      ? []
+      : [{ output, need: { short, what: `${path}: ${missing}`, owner: 'you' as const } }],
+  );
 }

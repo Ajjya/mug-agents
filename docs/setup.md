@@ -10,9 +10,16 @@
 
 ```bash
 npm ci
+npm run init              # what is set up on this machine, and what is not
 cp .env.example .env     # then edit if needed
 npm run start:build       # build + start (reads .env via node --env-file-if-exists)
 ```
+
+`npm run init` lists what is present and what is missing, each missing thing with what it is for and what to do. It is a
+report: it asks nothing, changes nothing and prints no value of `.env`. It needs neither `.env` nor MongoDB, can be run
+again at any time, and exits 1 while anything is missing. The files in it are the ones an output waits for
+(`src/events/needed-files.ts`), so it and `event -- missing` cannot disagree. It looks at what is there, not at whether it
+works: that is `npm run status`.
 
 Or `npm run build && npm start`. To keep the page, the bot and the daily run going without a terminal:
 [Left running](daily.md#left-running-launchd-and-one-status-command).

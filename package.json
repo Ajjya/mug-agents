@@ -48,6 +48,7 @@
     "bench:crossover": "npm run build:scripts --silent && node --env-file-if-exists=.env dist-scripts/evals/retrieval/crossover.js",
     "mail": "npm run build:scripts --silent && node --env-file-if-exists=.env dist-scripts/scripts/mail.js",
     "daily": "npm run build:scripts --silent && node --env-file-if-exists=.env dist-scripts/scripts/daily.js",
+    "init": "node scripts/installed.mjs && npm run build:scripts --silent && node --env-file-if-exists=.env dist-scripts/scripts/init.js",
     "status": "npm run build:scripts --silent && node --env-file-if-exists=.env dist-scripts/scripts/status.js"
   },
   "dependencies": {

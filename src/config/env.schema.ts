@@ -389,3 +389,51 @@ export function parseEnv(env: Record<string, string | undefined>): AppConfig {
     result.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`),
   );
 }
+
+/** The two settings with no default that everything needs. */
+const REQUIRED = { MONGODB_URI: 'mongodb://not-set', MONGODB_DB: 'not-set' };
+
+export interface PartialEnv {
+  /** Every other setting: as written, or its default where the value is not valid. */
+  config: Omit<AppConfig, keyof typeof REQUIRED>;
+  /** The settings that are written and not valid, and why. */
+  invalid: { name: string; why: string }[];
+  /** The required settings that are not there. */
+  unset: string[];
+}
+
+/** An env that may be unfinished, or empty: what `parseEnv` refuses is listed, and the rest is still read. */
+export function readEnv(env: Record<string, string | undefined>): PartialEnv {
+  const left = new Map(Object.entries(env).filter(([, v]) => v !== undefined && v.trim() !== ''));
+  const unset = Object.keys(REQUIRED).filter((name) => !left.has(name));
+  const invalid: PartialEnv['invalid'] = [];
+  for (;;) {
+    const result = envSchema.safeParse({ ...REQUIRED, ...Object.fromEntries(left) });
+    if (result.success) return { config: result.data, invalid, unset };
+    const found = result.error.issues.map((i) => ({ name: String(i.path[0]), why: i.message }));
+    // Each turn takes at least one setting out, so this ends; the defaults alone are valid.
+    const removed = found.filter((f) => left.delete(f.name));
+    if (removed.length === 0) throw new ConfigError(found.map((f) => f.why));
+    invalid.push(...removed);
+  }
+}
+
+/** What reads Gmail over the chosen transport, by name, and where setting it up is described. For `npm run init`. */
+export function mailCredentials(config: PartialEnv['config']): {
+  settings: Record<string, string | undefined>;
+  how: string;
+} {
+  if (config.MAIL_TRANSPORT === 'imap')
+    return {
+      settings: { IMAP_APP_PASSWORD: config.IMAP_APP_PASSWORD },
+      how: 'docs/mail.md, "Two mail transports"',
+    };
+  return {
+    settings: {
+      GMAIL_API_CLIENT_ID: config.GMAIL_API_CLIENT_ID,
+      GMAIL_API_CLIENT_SECRET: config.GMAIL_API_CLIENT_SECRET,
+      GMAIL_API_REFRESH_TOKEN: config.GMAIL_API_REFRESH_TOKEN,
+    },
+    how: 'docs/mail.md, "Setting it up"; `npm run gmail-auth` writes the refresh token',
+  };
+}

@@ -1,5 +1,5 @@
 import { type DynamicModule, Global, Module } from '@nestjs/common';
-import { type AppConfig, parseEnv } from './env.schema.js';
+import { type AppConfig, type PartialEnv, parseEnv, readEnv } from './env.schema.js';
 
 export const APP_CONFIG = Symbol('APP_CONFIG');
 /** M7: the repository root: private/ lives under it. The working directory, unless a test gives another. */
@@ -8,6 +8,11 @@ export const APP_ROOT = Symbol('APP_ROOT');
 /** The only place in the codebase that reads process.env. Called once, from main.ts. */
 export function loadConfig(): AppConfig {
   return parseEnv(process.env);
+}
+
+/** For `npm run init` only, which reports on a .env that is not finished. */
+export function loadUnfinishedConfig(): PartialEnv {
+  return readEnv(process.env);
 }
 
 /**
