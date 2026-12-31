@@ -49,7 +49,7 @@ let tool: FakeTool;
 let service: DeckService;
 const FOLDER = '20270302 MUG - Cogwheel Works';
 const complete = deckContext({});
-const noLink = deckContext({ listing: {} });
+const noTime = deckContext({ endTime: undefined });
 
 beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'deck-repo-')));
@@ -95,10 +95,9 @@ describe('M12: the event folder', () => {
     expect(readFileSync(at('deck.pptx')).equals(before)).toBe(true);
   });
 
-  it('a late link: the next run picks it up, and the NOT-READY images go', async () => {
-    await service.build(noLink);
-    expect(readdirSync(at('slides'))).toContain('02-opening.png'); // it shows no link
-    expect(readdirSync(at('slides')).filter((n) => n.includes('NOT-READY'))).toHaveLength(1);
+  it('a late time: the next run picks it up, and the NOT-READY images go', async () => {
+    await service.build(noTime);
+    expect(readdirSync(at('slides')).filter((n) => n.includes('NOT-READY'))).toHaveLength(2);
     const r = await service.build(complete);
     expect(r.changed).toBe(true);
     expect(readdirSync(at('slides')).filter((n) => n.includes('NOT-READY'))).toEqual([]);
@@ -108,7 +107,7 @@ describe('M12: the event folder', () => {
     await service.build(complete);
     const mine = [at('receipts.pdf'), at('expenses.xlsx'), at('slides', 'mine.png')];
     for (const p of mine) writeFileSync(p, 'mine');
-    await service.build(noLink);
+    await service.build(noTime);
     for (const p of mine) expect(readFileSync(p, 'utf8')).toBe('mine');
   });
 
@@ -116,7 +115,7 @@ describe('M12: the event folder', () => {
     await service.build(complete);
     tool.render = () => Promise.reject(new Error('rendered'));
     await service.build(complete);
-    await expect(service.build(noLink)).rejects.toThrow('rendered');
+    await expect(service.build(noTime)).rejects.toThrow('rendered');
   });
 });
 
@@ -180,8 +179,8 @@ describe('M12: the daily run', () => {
       (await deckDay([c], service, m, now)).lines.join('\n').includes('photo');
     expect(await says(noPhoto)).toBe(true);
     expect(await says(noPhoto)).toBe(false);
-    // A link going missing is no news about the photo; a new title is.
-    expect(await says(deckContext({ speakers: [bare], listing: {} }))).toBe(false);
+    // A time going missing is no news about the photo; a new title is.
+    expect(await says(deckContext({ speakers: [bare], endTime: undefined }))).toBe(false);
     expect(await says(deckContext({ speakers: [{ ...bare, title: 'Another title' }] }))).toBe(true);
     // It came, and went again.
     expect(await says(complete)).toBe(false);
@@ -217,7 +216,7 @@ describe('M12: the daily run', () => {
     await deckDay([noPhoto], service, m, now);
     const quiet = (await deckDay([noPhoto], service, m, now)).lines.join('\n');
     expect(quiet).not.toContain('Talk 1');
-    const more = deckContext({ speakers: [bare], listing: {} });
+    const more = deckContext({ speakers: [bare], endTime: undefined });
     const lines = (await deckDay([more], service, m, now)).lines.join('\n');
     expect(lines).toMatch(/Talk 1.*NOT ready/);
   });
@@ -244,7 +243,7 @@ describe('M12: an edit by hand is never written over', () => {
       await service.build(complete);
       writeFileSync(at(f), 'edited');
       const deck = readFileSync(at('deck.pptx'), 'utf8');
-      await expect(service.build(noLink)).rejects.toThrow(HandEditedError);
+      await expect(service.build(noTime)).rejects.toThrow(HandEditedError);
       expect(readFileSync(at(f), 'utf8')).toBe('edited');
       expect(readFileSync(at('deck.pptx'), 'utf8')).toBe(deck);
       expect(readdirSync(at('slides'))).toHaveLength(4);
@@ -264,7 +263,7 @@ describe('M12: an edit by hand is never written over', () => {
       writeFileSync(at('deck.pptx'), 'edited meanwhile');
       return build(plan, out);
     };
-    await expect(service.build(noLink)).rejects.toThrow(HandEditedError);
+    await expect(service.build(noTime)).rejects.toThrow(HandEditedError);
     expect(readFileSync(at('deck.pptx'), 'utf8')).toBe('edited meanwhile');
   });
 
@@ -296,7 +295,7 @@ describe('M12: where it writes', () => {
     );
   });
   it('fonts not drawn as measured: the deck, no image, and the old images go', async () => {
-    await service.build(noLink);
+    await service.build(noTime);
     tool.proven = false;
     writeFileSync(join(root, 'tools', 'deck', 'deck.py'), 'changed');
     const r = await service.build(complete);

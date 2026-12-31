@@ -187,10 +187,12 @@ describe('M12: what a slide lacks', () => {
     ]);
     expect(short(slide(joint, 'talks').needs)).toEqual(['a confirmed speaker']);
   });
-  it('no registration link blocks the talk slides, which show it, and not the opening', () => {
-    const ctx = deckContext({ listing: {} });
-    expect(slide(ctx, 'opening').standIns).toEqual([]);
-    expect(short(slide(ctx, 'talk-1').standIns)).toEqual(['the registration link']);
+  it('the registration link is on no slide: the plan is the same with it and without it', () => {
+    const plan = deckPlan(deckContext({ listing: {} }));
+    expect(plan.slides.flatMap((s) => [...s.needs, ...s.standIns])).toEqual([]);
+    expect(
+      deckPlan(deckContext({ listing: { registrationUrl: 'https://luma.com/sample' } })),
+    ).toEqual(plan);
   });
   it('one time without the other is not put on the slide', () => {
     const ctx = deckContext({ endTime: undefined });
@@ -230,8 +232,7 @@ describe('M12: what a slide lacks', () => {
     const noLink = readiness(deckContext({ listing: {} }), NOW).find(
       (r) => r.consumer === 'Event deck',
     );
-    // The opening needs no link, so it is ready by itself; the talk slide still waits.
-    expect(noLink?.parts?.map((p) => p.state)).toEqual(['ready', 'blocked']);
+    expect(noLink?.parts?.map((p) => p.state)).toEqual(['ready', 'ready']);
     const noTime = readiness(deckContext({ endTime: undefined }), NOW).find(
       (r) => r.consumer === 'Event deck',
     );

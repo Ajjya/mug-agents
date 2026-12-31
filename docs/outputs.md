@@ -53,12 +53,14 @@ affiliation, talk title, abstract, about the author, language, duration, LinkedI
 joint with the co-host's logo), one slide per talk, the closing. No model is used, and the kit is filled, not redesigned,
 with one deliberate exception, below. Spec: `specs/M12-deck.md`.
 
-**Decision (2026-12-30): the opening slide has no registration link.** The kit has "REGISTER AT: ..." at the bottom right;
-the generator takes that block off, and the venue's full address is under the venue's name, where the kit has its place.
-The slide does two jobs. In the room a registration link means nothing, because everyone has arrived; on the announcement
-post the link belongs in the post's text, and the address is the first thing a reader wants. This is the first intentional
-departure from the kit. Until then it was only ever filled. The talk slides keep the kit's registration line, so a missing
-`listing.registrationUrl` still blocks them, but no longer the opening.
+**Decision (2026-12-30, extended to the talk slides 2026-12-31): no slide of the deck has a registration link.** The kit has
+"Register at ..." on the openings and the talk slides; the generator takes that block off, and nothing replaces it. On the
+opening, the venue's full address is under the venue's name, where the kit has its place.
+The deck is what is on screen in the room, and everyone looking at it has already registered. A link burned into an image
+cannot be corrected later; the text of a post can. The opening is also the announcement post's image: there too the link
+belongs in the text, and the address is the first thing a reader wants. This is the first intentional
+departure from the kit. Until then it was only ever filled. `listing.registrationUrl` stays on the record, for the post's text
+and the Luma page, and blocks no slide.
 
 ```bash
 npm run deck -- check <eventId>               # what each slide is blocked on; writes nothing
@@ -69,7 +71,7 @@ npm run events -- organisation-logo <orgId> --file <svg|pdf|png|jpg> [--for ligh
 npm run event -- set <eventId> --field speakers.<id>.displayTitle --value "..."   # when a title does not fit
 ```
 
-It is rebuilt whole on every run, so a later link or speaker is picked up by running it again. A slide on which the
+It is rebuilt whole on every run, so a later time or speaker is picked up by running it again. A slide on which the
 kit's own text still shows is made, reported as blocked, and its image has `NOT-READY` in the name. Talks are numbered
 by the run of show; send the bot "talk 2, speakers Ana Ferreira and Bea Two" to say who gives one. If a file there is not as the generator left it, it **stops and writes nothing**; `--overwrite` goes
 on and keeps a copy. `npm run daily` rebuilds every

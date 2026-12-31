@@ -144,7 +144,7 @@ function slideStatuses(eventId: string, plan: DeckPlan, report: SlideReport[]): 
       label: s.label,
       photos: (s.photos ?? []).map((p) => ({ speakerId: p.speakerId, line: line(p.ask) })),
       speakerIds: s.speakerIds ?? [],
-      // Its own facts only: a link or a time that lands is no news about a photo.
+      // Its own facts only: a time that lands is no news about a photo.
       facts: JSON.stringify([
         s.key,
         s.talk ? { ...s.talk, speakers: s.talk.speakers.map(({ photo: _p, ...x }) => x) } : null,

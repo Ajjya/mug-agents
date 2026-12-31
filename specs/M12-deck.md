@@ -25,28 +25,29 @@ fonts were measured on that file, so another one stops the run.
 - Shapes are found by the kit's text, never by name. Only the run whose text changes is touched.
 - Speaker blocks and photo places are sorted separately, top first and then left: their document orders differ.
   Unused ones are taken off.
-- Every talk slide is a copy of the pristine kit slide. `mbd.link` is written `mdb.link`.
+- Every talk slide is a copy of the pristine kit slide.
 - The same record gives the same bytes.
 
-## 2a. The one change to the kit: the opening has no registration link
+## 2a. The one change to the kit: no slide has a registration link
 
-Decided 2026-12-30. On both openings the "REGISTER AT" block is taken off and nothing takes its place. The venue's full
-address is under the venue's name, in the kit's own line for it. (Tried in the block's place first: the end of it ran onto
+Decided 2026-12-30 for the openings, 2026-12-31 for the talk slides. The "Register at" block is taken off both openings and
+all three talk slides, and nothing takes its place. The date line is a shape of its own and stays. On the opening the venue's
+full address is under the venue's name, in the kit's own line for it. (Tried in the block's place first: the end of it ran onto
 the dark green panel, hard to read, and far from the venue's name.)
 
-Why: the slide is projected in the room, where everyone has already arrived, and it is the image of the announcement post,
-where the link belongs in the text and the address is what a reader wants first.
+Why: the deck is what is on screen in the room, and everyone looking at it has already registered. A link burned into an
+image cannot be corrected later; the text of a post can. The opening is also the image of the announcement post, where the
+link belongs in the text and the address is what a reader wants first. So `listing.registrationUrl` blocks no slide.
 
 - Two lines at most, broken only at spaces (a renderer would break a postcode at its hyphen).
 - No address yet, or one that does not fit: the kit's "Address" shows there and the slide is blocked.
-- The talk slides keep their registration line.
 
 ## 3. What fits is measured
 
 Widths come from the fonts embedded in the kit, `cmap` and `hmtx`, not from a character count. A talk title is in
 capitals at 144 pt in a box of 565 pt and three lines; the break with the fewest lines, then the most even, is taken. If none
 fits there is no slide, and a short **display title** is asked for (`speakers[].displayTitle`, `displayTitle` for the
-event). `title` stays what the post and the listing use. Nothing is shrunk or cut. The date line, venue, address, link,
+event). `title` stays what the post and the listing use. Nothing is shrunk or cut. The date line, venue, address,
 names, roles and companies are measured too: one that does not fit is reported, and the kit's text stays. A letter the
 font lacks is reported the same way.
 
@@ -123,7 +124,7 @@ the version for a dark background, and that put a wrong logo on a slide. Nothing
 
 A slide lacks two kinds of thing. Without a **need** it is not made: a date; for a talk a confirmed speaker, a place in the
 run of show, a title that fits. Without the rest it is made with the kit's own text there, is reported as blocked, and
-its image is named `-NOT-READY`: the registration link (talk slides only), start and end time, venue, address, the co-host's logo, a
+its image is named `-NOT-READY`: start and end time, venue, address, the co-host's logo, a
 speaker's affiliation and, once they are confirmed, photo. The kit has one logo place, so two co-hosts are blocked rather than one chosen.
 
 `missing` shows the Event deck in parts, one per slide, by the same rule as the speaker posts.

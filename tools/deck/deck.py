@@ -17,7 +17,6 @@ import copy
 import hashlib
 import io
 import json
-import re
 import struct
 import subprocess
 import sys
@@ -46,7 +45,6 @@ ADDRESS_LINES = 2
 PNG_WIDTH = 1920
 # Rendered against computed ink width. Kerning, which the advance widths leave out, is under 1% on the proof's strings.
 PROOF_TOLERANCE = 0.01
-KIT_LINK = re.compile(r"m(?:bd|db)\.link/")
 
 
 class DeckError(Exception):
@@ -364,20 +362,8 @@ class Slide:
         day, time = (x.strip() for x in run.text.split("|"))
         line = f"{fields.get('day') or day} | {fields.get('time') or time}"
         self.attempt("the date line", lambda: set_fitting(m, run, line, inner_width(when), 1))
-
-    def registration(self, fields):
-        """The talk slides' line. The opening has none: see fill_opening."""
-        m, slide = self.metrics, self.slide
-        reg = one(slide, "Register at")
-        links = [r for p in reg.text_frame.paragraphs for r in p.runs if KIT_LINK.search(r.text)]
-        if len(links) != 1:
-            raise DeckError("The kit's registration line has no single link: the kit is not as measured.")
-        run = links[0]
-        lead = run.text[: KIT_LINK.search(run.text).start()]
-        run.text = KIT_LINK.sub("mdb.link/", run.text)  # the talk slides misspell it "mbd"
-        if fields.get("link"):
-            shown = re.sub(r"^https?://(www\.)?|/$", "", fields["link"])
-            self.attempt("the registration link", lambda: set_fitting(m, run, lead + shown, inner_width(reg), 1))
+        # A deliberate change to the kit (specs/M12-deck.md, 2a): no slide has a registration link. Its place stays empty.
+        drop(one(slide, "Register at"))
 
 
 def fill_opening(metrics, slide, o):
@@ -397,8 +383,6 @@ def fill_opening(metrics, slide, o):
     name, address = (p.runs[0] for p in venue.text_frame.paragraphs)
     if o.get("venue"):
         s.attempt("the venue", lambda: set_fitting(metrics, name, o["venue"], inner_width(venue), 1))
-    # A deliberate change to the kit (specs/M12-deck.md, 2a): no registration link here. The address is under the venue.
-    drop(one(slide, "Register at"))
     if o.get("address") == "":
         address.text = ""
     elif o.get("address"):
@@ -413,7 +397,6 @@ def fill_talk(metrics, slide, fields, talk):
     s = Slide(metrics, slide)
     fill_title(metrics, slide, talk["title"])  # does not fit: no slide at all
     s.common(fields)
-    s.registration(fields)
     names = by_position(anchored(slide, "Speaker Name"))
     photos = by_position([
         p for p in slide.placeholders if p.placeholder_format.type == PP_PLACEHOLDER.PICTURE

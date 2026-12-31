@@ -35,12 +35,12 @@ class Deck(unittest.TestCase):
             Image.new("RGB", (300, 400), colour).save(p)
             cls.photos.append(str(p))
         opening = {"joint": False, "title": "Sample meetup", "day": "TUESDAY, MARCH 2, 2027",
-                   "time": "0630 PM - 0830 PM", "link": "https://luma.com/sample", "venue": "Works", "address": "Rua 1"}
+                   "time": "0630 PM - 0830 PM", "venue": "Works", "address": "Rua 1"}
         four = [{"name": f"Name {i}", "role": "Role", "company": "Co", "photo": cls.photos[i]} for i in range(4)]
         cls.plan = {"opening": opening, "talks": [
             {"number": 1, "title": "Change streams at scale", "speakers": four[:1]},
             {"number": 2, "title": "Schema design", "speakers": four},
-            {"number": 4, "title": "No link", "speakers": four[:2]},
+            {"number": 4, "title": "Sharding", "speakers": four[:2]},
         ]}
         cls.prs, cls.report = deck.assemble(cls.kit, cls.plan)
 
@@ -112,16 +112,20 @@ class Deck(unittest.TestCase):
         source = deck.one(Presentation(io.BytesIO(self.kit)).slides[1], "User Group,")
         fonts = lambda s: [deck.style(r) for r in s.text_frame.paragraphs[0].runs]
         self.assertEqual(fonts(logo), fonts(source))
-        # Talk 2 is the slide whose "Register at" shares a paragraph with the link.
-        self.assertEqual(deck.one(self.prs.slides[3], "Register at").text_frame.text.split(),
-                         ["Register", "at", "luma.com/sample"])
 
-    def test_no_link_keeps_the_kits_own_spelled_right(self):
-        plan = {**self.plan, "opening": {k: v for k, v in self.plan["opening"].items() if k != "link"}}
-        prs, _ = deck.assemble(self.kit, plan)
-        text = "\n".join(w for s in prs.slides for w in words(s))
-        self.assertIn("mdb.link/mug-location", text)
-        self.assertNotIn("mbd.link", text)
+    def test_no_slide_has_a_registration_link_and_the_date_stays(self):
+        # Talks 1 to 3 are the kit's three talk slides; a link in the plan is not put anywhere either.
+        talks = [{"number": n, "title": "Schema design", "speakers": [{"name": "A"}]} for n in (1, 2, 3)]
+        for joint in (False, True):
+            opening = {**self.plan["opening"], "joint": joint, "link": "https://luma.com/sample"}
+            prs, report = deck.assemble(self.kit, {"opening": opening, "talks": talks})
+            self.assertEqual([r["problems"] for r in report], [[]] * 6)
+            for i, slide in enumerate(prs.slides):
+                text = "\n".join(words(slide)).lower()
+                for w in ("register", "luma", ".link/", "http"):
+                    self.assertNotIn(w, text)
+                if 1 <= i <= 4:
+                    self.assertIn("tuesday, march 2, 2027 | 0630 pm - 0830 pm", text)
 
     def test_speakers_and_their_photos_go_top_first_then_left(self):
         for index, count in ((2, 1), (3, 4), (4, 2)):
@@ -150,22 +154,14 @@ class Deck(unittest.TestCase):
         with self.assertRaisesRegex(deck.DeckError, "CHANGED"):
             deck.open_kit({"kit": str(KIT), "kitSha256": "0" * 64})
 
-    def test_a_long_link_is_reported_and_the_kits_stays(self):
-        plan = {**self.plan, "opening": {**self.plan["opening"], "link": "https://example.com/" + "w" * 60}}
-        prs, report = deck.assemble(self.kit, plan)
-        self.assertEqual(report[1]["problems"], [])  # the opening has no link
-        self.assertIn("the registration link", report[2]["problems"][0])
-        self.assertIn("mdb.link/mug-location", "\n".join(words(prs.slides[2])))
-
     def opening(self, **over):
         prs, report = deck.assemble(self.kit, {**self.plan, "opening": {**self.plan["opening"], **over}})
         return prs.slides[1], report[1]["problems"]
 
-    def test_the_opening_has_the_address_under_the_venue_and_no_link(self):
+    def test_the_opening_has_the_address_under_the_venue(self):
         for joint in (False, True):
             slide, problems = self.opening(joint=joint)
             self.assertEqual(problems, [])
-            self.assertFalse([w for w in words(slide) if "register" in w.lower() or "luma" in w or "mdb.link" in w])
             self.assertEqual([w for w in words(slide) if "Rua 1" in w], ["Works\nRua 1"])
 
     def test_a_long_address_takes_two_lines_broken_at_a_space(self):

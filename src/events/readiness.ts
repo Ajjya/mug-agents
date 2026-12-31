@@ -488,7 +488,7 @@ export function readiness(
     else
       out.push({
         state: 'blocked',
-        // What several slides wait on is one thing to do (the link, the times).
+        // What several slides wait on is one thing to do (the times).
         blockedBy: [
           ...new Map(
             parts

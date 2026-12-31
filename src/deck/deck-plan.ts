@@ -32,13 +32,12 @@ export interface PlannedSpeaker {
   photo?: string;
 }
 
+/** The talk slides take the day and time from here too. No slide has the registration link (specs/M12-deck.md, 2a). */
 export interface PlannedOpening {
   joint: boolean;
   title: string;
   day?: string;
   time?: string;
-  /** For the talk slides, which take the day and time from here too. The opening shows no link. */
-  link?: string;
   venue?: string;
   address?: string;
   /** Repository-relative. */
@@ -104,17 +103,7 @@ export function deckPlan(ctx: RecordContext): DeckPlan {
   const set = (field: string, what: string): string =>
     `npm run event -- set ${id} --field ${field} --value "${what}"`;
   const day = e.date ? utcToLocal(e.date, ctx.timeZone).day : undefined;
-  const link = e.listing?.registrationUrl;
 
-  // ---- on every talk slide, and not on the opening, which has no link ----
-  const onTalks: Precondition[] = [];
-  if (!link)
-    onTalks.push({
-      short: 'the registration link',
-      what: "the registration link: the kit's own link shows until the Luma page has one",
-      owner: 'you',
-      how: set('listing.registrationUrl', 'https://...'),
-    });
   // ---- on the opening and on every talk slide ----
   const everywhere: Precondition[] = [];
   if (!e.startTime || !e.endTime) {
@@ -180,7 +169,6 @@ export function deckPlan(ctx: RecordContext): DeckPlan {
     ...(e.startTime && e.endTime
       ? { time: `${kitTime(e.startTime)} - ${kitTime(e.endTime)}` }
       : {}),
-    ...(link ? { link } : {}),
     ...(virtual ? { venue: 'Online', address: '' } : {}),
     ...(venue ? { venue: venue.name, ...(venue.address ? { address: venue.address } : {}) } : {}),
     ...(logo ? { logo } : {}),
@@ -280,7 +268,7 @@ export function deckPlan(ctx: RecordContext): DeckPlan {
         number === undefined ? `unplaced-${lc(first?.speakerId ?? '')}` : `talk-${String(number)}`,
       label: `${number === undefined ? 'Talk' : `Talk ${String(number)}`}${names ? `, ${names}` : ''}`,
       needs,
-      standIns: [...standIns, ...onTalks, ...everywhere],
+      standIns: [...standIns, ...everywhere],
       ...(first ? { speakerId: first.speakerId } : {}),
       speakerIds: members.map((t) => t.speakerId),
       photos,
