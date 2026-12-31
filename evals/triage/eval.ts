@@ -4,7 +4,13 @@ import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { loadConfig } from '../../src/config/config.module.js';
 import { type ModelRef, formatModelRef, parseModelRef } from '../../src/config/env.schema.js';
-import { checkGolden, formatGoldenCheck, loadGolden } from '../../src/inbox/golden.js';
+import {
+  GoldenNotVerifiedError,
+  assertEvaluable,
+  checkGolden,
+  formatGoldenCheck,
+  loadGolden,
+} from '../../src/inbox/golden.js';
 import { WouldOverwriteError, assertNotOverwriting } from '../../src/privacy/no-overwrite.js';
 import { NotGitIgnoredError, assertGitIgnored } from '../../src/privacy/git-ignored.js';
 import { runGoldenCase } from '../../src/inbox/eval-case.js';
@@ -120,9 +126,11 @@ export async function runTriageEval(argv: readonly string[], io: EvalIo): Promis
   }
 
   // The gate, on the directory chosen and no other: the same check and the same list as `inbox check-golden`.
-  const check = checkGolden(dir);
-  if (!check.ok) {
-    for (const line of formatGoldenCheck(dir, check)) io.error(line);
+  try {
+    assertEvaluable(checkGolden(dir));
+  } catch (err) {
+    if (!(err instanceof GoldenNotVerifiedError)) throw err;
+    for (const line of formatGoldenCheck(dir, err.check)) io.error(line);
     io.error(`\nREFUSED: ${dir} is not evaluable. No model was called and no report was written.`);
     return 2;
   }
