@@ -211,7 +211,7 @@ describe('poll routes before it asks a model', () => {
 
   it('a known contact fixes the intent; the model is not asked for it and cannot override it', async () => {
     const h = harnessWith(msg({ id: 'k1', threadId: 't1', from: 'Co <host@partner.invalid>' }));
-    await h.service.setContactRole('host@partner.invalid', 'cohost', 'test');
+    await h.roles.setContactRole('host@partner.invalid', 'cohost', 'test');
     // the model disobeys and answers with an intent: ignored, never stored
     h.model.queue = [() => NEUTRAL_ANSWER.replace('"other"', '"venue_reply"')];
     const r = await h.service.poll({ now: NOW });
@@ -227,7 +227,7 @@ describe('poll routes before it asks a model', () => {
 
   it('role noise from a known sender needs no model at all', async () => {
     const h = harnessWith(msg({ id: 'z1', threadId: 't1', from: 'Bot <bot@vendor.invalid>' }));
-    await h.service.setContactRole('bot@vendor.invalid', 'noise', 'test');
+    await h.roles.setContactRole('bot@vendor.invalid', 'noise', 'test');
     await h.service.poll({ now: NOW });
     expect(h.model.prompts).toHaveLength(0);
   });
@@ -236,7 +236,7 @@ describe('poll routes before it asks a model', () => {
     const h = harnessWith(
       msg({ id: 'k1', threadId: 't1', from: 'Org <org@mug.invalid>', listUnsubscribe: '<x>' }),
     );
-    await h.service.setContactRole('org@mug.invalid', 'coorganiser', 'test');
+    await h.roles.setContactRole('org@mug.invalid', 'coorganiser', 'test');
     const r = await h.service.poll({ now: NOW });
     expect(r.ruleConflicts).toBe(1);
     expect((await h.repos.inbound.findByGmailId('k1'))?.triage?.intent).toBe('coorganiser');
@@ -261,7 +261,7 @@ describe('retriage and backfill', () => {
     const h = harnessWith(msg({ id: 'n1', threadId: 't1', from: 'Org <org@mug.invalid>' }));
     await h.service.poll({ now: NOW });
     expect((await h.repos.inbound.findByGmailId('n1'))?.triage?.intent).toBe('other');
-    await h.service.setContactRole('org@mug.invalid', 'coorganiser', 'test');
+    await h.roles.setContactRole('org@mug.invalid', 'coorganiser', 'test');
     h.model.prompts.length = 0;
     const r = await h.service.retriage();
     expect(r.considered).toBe(1);
@@ -349,7 +349,7 @@ describe('platform mail (Meetup, Luma, Slack): kept, cheap, and never correspond
       msg({ id: 'p4', threadId: 't4', from: 'Slack <notification@slack.invalid>' }),
     );
     for (const a of ['info@meetup.invalid', 'notify@luma.invalid', 'notification@slack.invalid'])
-      await h.service.setContactRole(a, 'platform', 'test');
+      await h.roles.setContactRole(a, 'platform', 'test');
     const r = await h.service.poll({ now: NOW });
     expect(h.model.prompts).toHaveLength(1); // the Slack relay only
     expect(r.reachedModel).toBe(1);
@@ -385,7 +385,7 @@ describe('platform mail (Meetup, Luma, Slack): kept, cheap, and never correspond
     const h = harnessWith(
       msg({ id: 'p1', threadId: 't1', from: 'Slack <notification@slack.invalid>' }),
     );
-    await h.service.setContactRole('notification@slack.invalid', 'platform', 'test');
+    await h.roles.setContactRole('notification@slack.invalid', 'platform', 'test');
     h.model.queue = Array.from({ length: 10 }, () => () => 'not json');
     await h.service.poll({ now: NOW });
     expect((await h.repos.inbound.findByGmailId('p1'))?.triageState).toBe('failed');
@@ -408,7 +408,7 @@ describe('platform mail (Meetup, Luma, Slack): kept, cheap, and never correspond
         receivedAt: '2026-10-30T09:00:00.000Z',
       }),
     );
-    await h.service.setContactRole('notify@slack.invalid', 'platform', 'test');
+    await h.roles.setContactRole('notify@slack.invalid', 'platform', 'test');
     const event = await h.repos.events.insert({
       title: 'Meetup',
       phase: 'planning',
@@ -466,7 +466,7 @@ describe('platform mail (Meetup, Luma, Slack): kept, cheap, and never correspond
       msg({ id: 'p3', threadId: 't3', from: 'Luma <notify@luma.invalid>' }),
     );
     for (const a of ['info@meetup.invalid', 'notify@luma.invalid'])
-      await h.service.setContactRole(a, 'platform', 'test');
+      await h.roles.setContactRole(a, 'platform', 'test');
     const text = formatPollReport(await h.service.poll({ now: NOW }), {
       dryRun: false,
       label: 'x',

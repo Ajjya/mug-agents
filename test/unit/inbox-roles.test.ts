@@ -14,12 +14,12 @@ const addr = (i: number) => `sender${String(i).padStart(2, '0')}@roles.invalid`;
 
 async function withStoredRoles(roles: Record<string, ContactRole>) {
   const h = buildInboxHarness({ gmail: FakeGmail.empty() });
-  for (const [a, r] of Object.entries(roles)) await h.service.setContactRole(a, r, 'test');
+  for (const [a, r] of Object.entries(roles)) await h.roles.setContactRole(a, r, 'test');
   return h;
 }
 const stored = async (h: Awaited<ReturnType<typeof withStoredRoles>>) =>
   Object.fromEntries(
-    [...(await h.service.storedRoles())].filter(([, r]) => r !== undefined),
+    [...(await h.roles.storedRoles())].filter(([, r]) => r !== undefined),
   ) as Record<string, ContactRole>;
 
 describe('inbox import-roles never silently changes a stored role', () => {
@@ -27,7 +27,7 @@ describe('inbox import-roles never silently changes a stored role', () => {
     const h = await withStoredRoles({ [addr(1)]: 'venue' });
     const file = { [addr(1)]: 'venue', [addr(2)]: 'platform', [addr(3)]: 'noise' } as const;
 
-    const dry = await h.service.importRoles(file, { write: false, overwrite: false, by: 'me' });
+    const dry = await h.roles.importRoles(file, { write: false, overwrite: false, by: 'me' });
     expect(dry.plan).toEqual({
       added: [
         { address: addr(2), role: 'platform' },
@@ -39,10 +39,10 @@ describe('inbox import-roles never silently changes a stored role', () => {
     expect(dry.written).toBe(0);
     expect(await stored(h)).toEqual({ [addr(1)]: 'venue' });
 
-    const wrote = await h.service.importRoles(file, { write: true, overwrite: false, by: 'me' });
+    const wrote = await h.roles.importRoles(file, { write: true, overwrite: false, by: 'me' });
     expect(wrote).toMatchObject({ written: 2, skippedChanges: 0 });
     expect(await stored(h)).toEqual(file);
-    const again = await h.service.importRoles(file, { write: true, overwrite: false, by: 'me' });
+    const again = await h.roles.importRoles(file, { write: true, overwrite: false, by: 'me' });
     expect(again.plan).toMatchObject({ added: [], changed: [] });
     expect(again.written).toBe(0);
   });
@@ -54,7 +54,7 @@ describe('inbox import-roles never silently changes a stored role', () => {
     const file: Record<string, ContactRole> = { ...current };
     for (let i = 0; i < 17; i++) file[addr(i)] = 'noise';
 
-    const dry = await h.service.importRoles(file, { write: false, overwrite: false, by: 'me' });
+    const dry = await h.roles.importRoles(file, { write: false, overwrite: false, by: 'me' });
     expect(dry.plan.added).toEqual([]);
     expect(dry.plan.changed).toHaveLength(17);
     expect(dry.plan.changed[0]).toEqual({ address: addr(0), from: 'platform', to: 'noise' });
@@ -66,7 +66,7 @@ describe('inbox import-roles never silently changes a stored role', () => {
     expect(printed).toContain(`~ ${addr(0)}: platform -> noise`);
     expect(await stored(h)).toEqual(current);
 
-    const noOverwrite = await h.service.importRoles(file, {
+    const noOverwrite = await h.roles.importRoles(file, {
       write: true,
       overwrite: false,
       by: 'me',
@@ -79,7 +79,7 @@ describe('inbox import-roles never silently changes a stored role', () => {
       ),
     ).toContain('SKIPPED 17 change(s) to a stored role');
 
-    const overwrite = await h.service.importRoles(file, { write: true, overwrite: true, by: 'me' });
+    const overwrite = await h.roles.importRoles(file, { write: true, overwrite: true, by: 'me' });
     expect(overwrite).toMatchObject({ written: 17, skippedChanges: 0 });
     expect(await stored(h)).toEqual(file);
   });
@@ -96,10 +96,10 @@ describe('inbox import-roles never silently changes a stored role', () => {
 describe('inbox export-roles: the stored roles as a file import-roles reads', () => {
   it('sorted by address, two-space JSON, one newline; importing it back changes nothing', async () => {
     const h = await withStoredRoles({ [addr(2)]: 'noise', [addr(1)]: 'venue' });
-    const text = await h.service.exportRoles();
+    const text = await h.roles.exportRoles();
     expect(text).toBe(`{\n  "${addr(1)}": "venue",\n  "${addr(2)}": "noise"\n}\n`);
     const file = RolesFileSchema.parse(JSON.parse(text));
-    const back = await h.service.importRoles(file, { write: false, overwrite: false, by: 'me' });
+    const back = await h.roles.importRoles(file, { write: false, overwrite: false, by: 'me' });
     expect(back.plan).toMatchObject({ added: [], changed: [] });
     expect(back.plan.unchanged).toHaveLength(2);
   });

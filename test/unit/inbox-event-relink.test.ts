@@ -135,7 +135,7 @@ describe('inbox relink: the event rules over stored mail', () => {
         body: 'evt-NovEmBeR123',
       }),
     );
-    await h.service.setContactRole('noreply@luma.invalid', 'platform', 'test');
+    await h.roles.setContactRole('noreply@luma.invalid', 'platform', 'test');
     const r = await h.service.relink();
     expect(r.skippedPlatform).toBe(1);
     expect(r.events.byRule.external_id).toBe(1);

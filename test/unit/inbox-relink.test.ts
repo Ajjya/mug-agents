@@ -151,7 +151,7 @@ describe('inbox relink: the linking rules over stored messages, with no Gmail an
       msg({ id: 'p1', threadId: 't1', from: 'Slack <notify@slack.invalid>' }),
     );
     await addSpeaker(h, event._id, ['notify@slack.invalid']);
-    await h.service.setContactRole('notify@slack.invalid', 'platform', 'test');
+    await h.roles.setContactRole('notify@slack.invalid', 'platform', 'test');
     const r = await h.service.relink();
     expect(r).toMatchObject({ moved: 0, skippedPlatform: 1 });
   });

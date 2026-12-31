@@ -31,6 +31,7 @@ import {
   formatTriageRouting,
 } from '../src/inbox/format.js';
 import type { GmailClient } from '../src/inbox/gmail.transport.js';
+import { ContactRoles } from '../src/inbox/contact-roles.js';
 import {
   buildGmailClient,
   GMAIL_CLIENT,
@@ -262,6 +263,7 @@ if (command === 'check-golden') {
 runCli(
   async (app, config) => {
     const inbox = app.get(InboxService, { strict: false });
+    const roles = app.get(ContactRoles, { strict: false });
     const by = values.by ?? config.APPROVER_NAME ?? userInfo().username;
     switch (command) {
       case 'poll': {
@@ -282,7 +284,7 @@ runCli(
         }
         if (values['dry-run'] !== true)
           for (const line of formatTriageRouting(r)) console.log(line);
-        for (const line of formatRolelessSenders(await inbox.rolelessSenders())) console.log(line);
+        for (const line of formatRolelessSenders(await roles.rolelessSenders())) console.log(line);
         return 0;
       }
       case 'compare-transports': {
@@ -312,7 +314,7 @@ runCli(
       }
       case 'contacts': {
         if (values['no-role'] !== true) return usage();
-        for (const line of formatRolelessSenders(await inbox.rolelessSenders())) console.log(line);
+        for (const line of formatRolelessSenders(await roles.rolelessSenders())) console.log(line);
         return 0;
       }
       case 'candidates': {
@@ -506,7 +508,7 @@ runCli(
           console.error(`role must be one of: ${CONTACT_ROLES.join(', ')}`);
           return 2;
         }
-        const r = await inbox.setContactRole(target, role as (typeof CONTACT_ROLES)[number], by);
+        const r = await roles.setContactRole(target, role as (typeof CONTACT_ROLES)[number], by);
         console.log(`${target}: ${role} (${r}).`);
         return 0;
       }
@@ -516,7 +518,7 @@ runCli(
         const file = RolesFileSchema.parse(JSON.parse(readFileSync(values.file, 'utf8')));
         const write = values.write === true;
         const overwrite = values.overwrite === true;
-        const r = await inbox.importRoles(file, { write, overwrite, by });
+        const r = await roles.importRoles(file, { write, overwrite, by });
         for (const line of formatRoleImport(r.plan, { write, overwrite, ...r })) console.log(line);
         return 0;
       }
@@ -524,7 +526,7 @@ runCli(
         const out = values.file ?? DEFAULT_ROLES_EXPORT;
         assertGitIgnored(out, guard);
         assertNotOverwriting(out, { overwrite: values.overwrite === true });
-        const text = await inbox.exportRoles();
+        const text = await roles.exportRoles();
         mkdirSync(dirname(out), { recursive: true });
         writeFileSync(out, text);
         console.log(`Wrote ${out}: every stored role (holds addresses; it is git-ignored).`);

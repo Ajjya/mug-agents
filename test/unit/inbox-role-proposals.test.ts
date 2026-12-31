@@ -33,7 +33,7 @@ async function polled(...messages: FixtureMessage[]) {
 }
 
 const only = async (h: Awaited<ReturnType<typeof polled>>, address: string) =>
-  (await h.service.rolelessSenders()).find((s) => s.address === address);
+  (await h.roles.rolelessSenders()).find((s) => s.address === address);
 
 describe('senders with no role', () => {
   it('are listed newest first with counts and the latest subject; nothing is written', async () => {
@@ -43,7 +43,7 @@ describe('senders with no role', () => {
       mail('b1', 't3', 'Bo <bo@two.invalid>', 3),
     );
     const before = (await h.repos.contacts.findMany({ limit: 50 })).items;
-    const senders = await h.service.rolelessSenders();
+    const senders = await h.roles.rolelessSenders();
     expect(senders.map((s) => [s.address, s.messages, s.latestSubject, s.proposal])).toEqual([
       ['ann@one.invalid', 2, 'subject a2', undefined],
       ['bo@two.invalid', 1, 'subject b1', undefined],
@@ -64,7 +64,7 @@ describe('senders with no role', () => {
       mail('i1', 't1', 'IT <it@other.invalid>', 2),
     );
     expect((await only(h, 'it@other.invalid'))?.proposal).toBeUndefined();
-    await h.service.setContactRole('eco@venue.invalid', 'venue', 'test');
+    await h.roles.setContactRole('eco@venue.invalid', 'venue', 'test');
     const it = await only(h, 'it@other.invalid');
     expect(it?.proposal).toBe('venue');
     expect(it?.evidence.map((e) => e.signal)).toEqual(['thread company']);
@@ -75,8 +75,8 @@ describe('senders with no role', () => {
       mail('x1', 't1', 'X <x@venue.invalid>'),
       mail('g1', 't2', 'G <g@outlook.com>'),
     );
-    await h.service.setContactRole('boss@venue.invalid', 'venue', 'test');
-    await h.service.setContactRole('friend@outlook.com', 'venue', 'test');
+    await h.roles.setContactRole('boss@venue.invalid', 'venue', 'test');
+    await h.roles.setContactRole('friend@outlook.com', 'venue', 'test');
     expect((await only(h, 'x@venue.invalid'))?.proposal).toBe('venue');
     expect((await only(h, 'g@outlook.com'))?.evidence).toEqual([]);
   });
@@ -86,7 +86,7 @@ describe('senders with no role', () => {
       mail('d1', 't1', 'Drive <drive-shares-dm-noreply@google.com>'),
       mail('f1', 't2', 'Forms <forms-receipts-noreply@google.com>'),
     );
-    await h.service.setContactRole('other@google.com', 'noise', 'test');
+    await h.roles.setContactRole('other@google.com', 'noise', 'test');
     expect((await only(h, 'forms-receipts-noreply@google.com'))?.evidence).toEqual([]);
     const drive = await only(h, 'drive-shares-dm-noreply@google.com');
     expect(drive).toMatchObject({ documentShare: true, proposal: undefined, evidence: [] });
@@ -102,7 +102,7 @@ describe('senders with no role', () => {
       });
     }
     expect((await only(h, 's@venue.invalid'))?.proposal).toBe('sponsor');
-    await h.service.setContactRole('boss@venue.invalid', 'venue', 'test');
+    await h.roles.setContactRole('boss@venue.invalid', 'venue', 'test');
     const s = await only(h, 's@venue.invalid');
     expect(s?.proposal).toBeUndefined();
     expect(formatRolelessSenders(s ? [s] : []).join('\n')).toContain('CONFLICT, nothing proposed');

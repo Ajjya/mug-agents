@@ -1,5 +1,6 @@
 import type { ChatRequest, ChatResponse, LlmProvider } from '../../src/llm/model.types.js';
 import { type StructuredCall, callStructured } from '../../src/llm/structured.js';
+import { ContactRoles } from '../../src/inbox/contact-roles.js';
 import type { InboxConfig } from '../../src/inbox/inbox.config.js';
 import { InboxService, type InboxDeps } from '../../src/inbox/inbox.service.js';
 import { Triager } from '../../src/inbox/triage.js';
@@ -94,6 +95,7 @@ export interface InboxHarness {
     tasks: TasksRepository;
   };
   service: InboxService;
+  roles: ContactRoles;
   /** Everything the service logged, flattened to one string per line. */
   logs: string[];
   config: InboxConfig;
@@ -164,5 +166,13 @@ export function buildInboxHarness(options: InboxHarnessOptions = {}): InboxHarne
       logs.push(`${message} ${JSON.stringify(fields)}`);
     },
   };
-  return { gmail, model, repos, service: new InboxService(deps), logs, config };
+  return {
+    gmail,
+    model,
+    repos,
+    service: new InboxService(deps),
+    roles: new ContactRoles(deps),
+    logs,
+    config,
+  };
 }
