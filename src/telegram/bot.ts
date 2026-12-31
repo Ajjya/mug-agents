@@ -235,6 +235,31 @@ export class TelegramBot {
     return started;
   }
 
+  /**
+   * The daily run's question: each proposal still unanswered is sent again, whole, with its buttons, and its old
+   * message says where it went. `except`: made by this very run. One never shown yet is the sync loop's to send.
+   */
+  async askAgain(except: readonly string[] = []): Promise<number> {
+    let asked = 0;
+    for (const p of await this.d.intake.unanswered()) {
+      const row = await this.d.messages.forProposal(p._id);
+      if (!row || except.includes(p._id)) continue;
+      await this.show(p, true);
+      asked++;
+      await this.d.api
+        .editMessageText(
+          this.d.ownerChatId,
+          row.messageId,
+          'Still waiting for your answer: moved to the message below.',
+        )
+        .catch((err: unknown) => {
+          // The old message may be deleted. The question has been asked, which is what counts.
+          this.d.log(`telegram: an old message was not updated: ${errorName(err)}`);
+        });
+    }
+    return asked;
+  }
+
   // ---- routing ------------------------------------------------------------------------------------------
 
   private isOwner(chat: { id: number; type: string } | undefined, fromId?: number): boolean {

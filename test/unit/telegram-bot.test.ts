@@ -59,6 +59,41 @@ describe('only the owner, in a private chat', () => {
   });
 });
 
+describe('what is still unanswered is asked again by the daily run', () => {
+  const X = { ...NULLS, capacity: 'fits 60 people', venue_name: 'NORVELA' };
+
+  it('sent again whole, with buttons that work; the old message says it moved', async () => {
+    const s = await buildIntake({ extraction: X });
+    await s.bot.handle(msg(1, 'NORVELA fits 60 people'));
+    const first = s.api.sent[0];
+    expect(await s.bot.askAgain()).toBe(1);
+    expect(s.api.sent).toHaveLength(2);
+    expect(s.api.sent[1]).toMatchObject({ text: first?.text, keyboard: first?.keyboard });
+    expect(s.api.edits.at(-1)?.text).toMatch(/^Still waiting for your answer/);
+    const [p] = await s.all();
+    await s.tap(2, p?._id ?? '', { t: 'answer', question: 0, option: 1 });
+    expect(s.api.answers.at(-1) ?? '').not.toContain('changed elsewhere');
+    expect(s.api.edits.at(-1)?.text).toContain('capacity: 60');
+  });
+
+  it('not one this run made, one answered, one with nothing to write, or one too old to answer', async () => {
+    const s = await buildIntake({ extraction: X });
+    await s.bot.handle(msg(1, 'NORVELA fits 60 people'));
+    const id = (await s.all())[0]?._id ?? '';
+    expect(await s.bot.askAgain([id])).toBe(0);
+    s.clock.now = new Date(NOW.getTime() + 25 * 3_600_000);
+    expect(await s.bot.askAgain()).toBe(0);
+    s.clock.now = NOW;
+    await s.tap(2, id, { t: 'cancel' });
+    expect(await s.bot.askAgain()).toBe(0);
+
+    const empty = await buildIntake({ extraction: NULLS });
+    await empty.bot.handle(msg(1, 'NORVELA said hello'));
+    expect((await empty.all())[0]?.state).toBe('pending');
+    expect(await empty.bot.askAgain()).toBe(0);
+  });
+});
+
 describe('a note becomes a proposal, and only confirmed fields are written', () => {
   const X = { ...NULLS, capacity: 'fits 60 people', venue_name: 'NORVELA' };
   const NOTE = 'NORVELA fits 60 people, all agreed';

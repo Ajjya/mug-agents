@@ -28,11 +28,17 @@ export function tokens(calls: readonly LlmCallRecord[]): { in: number; out: numb
 function eventSection(e: EventPassReport, mode: MailPassReport['mode']): string[] {
   const would = mode === 'report' ? 'Would propose' : 'Proposed';
   const out = [`## ${e.label}${e.over ? ' (over: nothing waits on it)' : ''}`, ''];
-  out.push(
-    e.waiting.length > 0
-      ? `Waiting on a fact: ${e.waiting.map((w) => `${w.field} [${w.consumers.join(', ')}]`).join('; ')}`
-      : 'No output waits on any field mail can fill.',
-  );
+  const missing = e.waiting.filter((w) => w.current === undefined);
+  const recorded = e.waiting.filter((w) => w.current !== undefined);
+  if (missing.length > 0)
+    out.push(
+      `Missing, and looked for in mail: ${missing.map((w) => `${w.field} [${w.consumers.join(', ')}]`).join('; ')}`,
+    );
+  if (recorded.length > 0)
+    out.push(
+      `Recorded, nothing to do (mail that says otherwise is proposed): ${recorded.map((w) => `${w.field} ${w.current ?? ''}`).join('; ')}`,
+    );
+  if (e.waiting.length === 0) out.push('No output waits on any field mail can fill.');
   out.push(`Messages read for facts: ${String(e.messagesRead)}`, '');
   out.push(`### ${would} (${String(e.offered.length)})`, '');
   if (e.offered.length === 0) out.push('(nothing)');

@@ -9,7 +9,8 @@ import { SETTING, type IntakeSettings } from './settings.js';
  * then the report. Each step is tried even if an earlier one failed: a broken Gmail login must not stop relinking or
  * the sweep of open proposals.
  *
- * It is silent when there is nothing. What reaches the phone is: the proposals themselves (the bot sends them), mail
+ * It is silent when there is nothing. What reaches the phone is: the proposals themselves (the bot sends them; one
+ * still unanswered is sent again each day, from here), mail
  * that has stopped arriving (once a day while it lasts, from here), and a failure (once a day, from the supervisor in
  * daily-supervisor.ts, which needs no database: a run that cannot even reach Mongo still says so), loudly when the
  * inbox poll has not completed for several runs running. The report always says whether the poll made progress.
@@ -31,6 +32,8 @@ export interface DailyDeps {
   staging?: () => Promise<{ lines: string[] }>;
   /** What waits to be published, across all events, as one line of counts; undefined when nothing does. */
   waiting?: () => Promise<string | undefined>;
+  /** Sends again, on Telegram, each proposal still unanswered, except those this run made. Returns how many. */
+  askAgain?: (except: readonly string[]) => Promise<number>;
   /** When the newest stored message says it was sent. */
   newestMail: () => Promise<string | undefined>;
   settings: IntakeSettings;
@@ -112,6 +115,20 @@ export async function runDaily(d: DailyDeps): Promise<DailyResult> {
     notified.push(ask);
   }
   const staging = d.staging ? await step('staged files', d.staging) : undefined;
+  // Once a day, however many times the run is started by hand.
+  const askAgain = d.askAgain;
+  const asked =
+    askAgain && d.notices.get('unanswered') !== today
+      ? await step('unanswered proposals', async () => {
+          const n = await askAgain(pass?.proposals ?? []);
+          if (n > 0) d.notices.set('unanswered', today);
+          return {
+            lines: [
+              n > 0 ? `Asked again on Telegram: ${String(n)}.` : 'Nothing waits for your answer.',
+            ],
+          };
+        })
+      : undefined;
   // Read last, so what this run changed (an address relinked, a deck) is already in it.
   let waiting: string | undefined;
   const readWaiting = d.waiting;
@@ -139,6 +156,7 @@ export async function runDaily(d: DailyDeps): Promise<DailyResult> {
     ...passLines,
     ...(deckLines.length > 0 ? ['', '## Event decks', ...deckLines] : []),
     ...(staging ? ['', '## Staged files', ...staging.lines] : []),
+    ...(asked ? ['', '## Waiting for your answer', ...asked.lines] : []),
     ...(waiting ? ['', '## To publish', waiting] : []),
   ];
 

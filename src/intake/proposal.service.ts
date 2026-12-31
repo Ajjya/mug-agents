@@ -230,6 +230,25 @@ export class ProposalService {
     return await this.d.proposals.list();
   }
 
+  /**
+   * What only the organiser can move on: open, still answerable, and with something in it to answer. A note in which
+   * nothing was found to write asks nothing.
+   */
+  async unanswered(): Promise<Proposal[]> {
+    const today = this.localDay(this.d.now().toISOString());
+    return (await this.d.proposals.open()).filter((p) => {
+      if (p.state === 'awaiting_title') return !this.expired(p);
+      if (p.state !== 'pending' || this.expired(p)) return false;
+      const x = p.payload;
+      if (x.kind === 'mail')
+        return liveItems(x).length > 0 && (x.lapsesAfter === undefined || x.lapsesAfter >= today);
+      if (x.kind !== 'note' || x.photo !== undefined || x.fields.length > 0) return true;
+      // Its event is still being asked, so its fields are not made yet: whether the note gave any words at all.
+      const words = Object.values(x.extraction ?? {});
+      return x.choosingEvent === true && words.some((v) => v !== null && v.length > 0);
+    });
+  }
+
   /** The note waiting for a title that was asked on `surface`, most recent first. */
   async awaitingTitleOn(surface: Surface): Promise<Proposal | null> {
     const waiting = (await this.d.proposals.open()).filter(

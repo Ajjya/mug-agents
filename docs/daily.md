@@ -17,7 +17,12 @@ npm run daily -- install --at 07:00     # launchd on this Mac: the daily run, th
 npm run daily -- digest on              # also a digest of each run to Telegram; `digest off` stops it
 ```
 
-The daily run is silent when there is nothing. It writes to Telegram only to say it failed, or that **no mail has
+**What still waits for your answer is asked again each morning**, whole and with its buttons; the old message says it
+moved. Once a day, however often the run is started. That is any open proposal with something to answer: facts from
+mail until the event has passed, a note, a receipt or a logo for the day it stays open. A value already on the record
+waits for nothing: the report lists it as `Recorded, nothing to do`, apart from what is `Missing`.
+
+The daily run is otherwise silent when there is nothing. It writes to Telegram only to say it failed, or that **no mail has
 arrived for more than `MAIL_STALE_DAYS` (10) days**, once a day each: the inbox poll once stopped for three weeks and
 nothing noticed. That notice says whether the poll itself worked; if it did, look at the Gmail filter that applies the
 label, because unlabelled mail is never seen. When the inbox poll has not completed in 3 runs running, the

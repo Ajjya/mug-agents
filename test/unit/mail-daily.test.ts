@@ -13,7 +13,7 @@ import {
   type DailyDeps,
 } from '../../src/intake/daily.js';
 import type { MailPassReport } from '../../src/intake/mail/mail-pass.js';
-import { mailAge } from '../../src/intake/mail/report.js';
+import { mailAge, renderMailPass } from '../../src/intake/mail/report.js';
 import { textValue } from '../../src/intake/mail/facts.js';
 import { InMemoryIntakeSettings, SETTING } from '../../src/intake/settings.js';
 import { wants } from '../../src/events/readiness.js';
@@ -95,6 +95,50 @@ describe('M9 daily loop', () => {
     expect(t.calls).toEqual(['poll', 'relink', 'mail']);
     expect(t.sent).toEqual([]);
     expect(r.lines.join('\n')).toContain('Last mail stored: 2026-12-15 (less than a day ago).');
+  });
+
+  it('asks again what is unanswered, once a day, and never what this run itself proposed', async () => {
+    const seen: (readonly string[])[] = [];
+    const t = deps({
+      mailPass: () => Promise.resolve({ ...EMPTY, proposals: ['p1'] }),
+      askAgain: (except) => {
+        seen.push(except);
+        return Promise.resolve(2);
+      },
+    });
+    await t.d.settings.set(SETTING.mailEnabled, 'true');
+    expect((await runDaily(t.d)).lines.join('\n')).toContain(
+      '## Waiting for your answer\nAsked again on Telegram: 2.',
+    );
+    await runDaily(t.d);
+    expect(seen).toEqual([['p1']]);
+    t.d.now = () => new Date('2026-12-17T07:00:00Z');
+    await runDaily(t.d);
+    expect(seen).toHaveLength(2);
+  });
+
+  it('a value on the record is not reported as waited for', () => {
+    const event = {
+      ...{ eventId: 'e', label: 'February', over: false, messagesRead: 0 },
+      ...{
+        offered: [],
+        overCap: [],
+        suppressed: [],
+        dormant: [],
+        onRecord: [],
+        declinedRepeat: [],
+      },
+      ...{ refused: [], lapsed: 0, superseded: 0, closedOnRecord: 0, rebased: 0 },
+      waiting: [
+        { field: 'start time', current: '18:00', consumers: ['Event deck' as const] },
+        { field: 'capacity', consumers: ['Activation form' as const] },
+      ],
+    };
+    const text = renderMailPass({ ...EMPTY, events: [event] }).join('\n');
+    expect(text).toContain('Missing, and looked for in mail: capacity [Activation form]');
+    expect(text).toContain(
+      'Recorded, nothing to do (mail that says otherwise is proposed): start time 18:00',
+    );
   });
 
   it('does not run the mail pass until it is enabled', async () => {

@@ -49,6 +49,11 @@ import { sweepStaged } from '../src/events/staging.js';
 import { MongoProposalsRepository } from '../src/intake/proposals.repository.js';
 import { assertGitIgnored } from '../src/privacy/git-ignored.js';
 import { declareWrite } from '../src/record/provenance.js';
+import {
+  MongoTelegramCursorRepository,
+  MongoTelegramMessagesRepository,
+} from '../src/repositories/telegram.repository.js';
+import { TelegramBot } from '../src/telegram/bot.js';
 import { HttpTelegramApi } from '../src/telegram/telegram-api.js';
 import { bootApp } from './cli.js';
 import { agentsDir, bootout, domain, JOBS, launchctl, plistPath } from './launchd.js';
@@ -59,7 +64,8 @@ The daily loop (M9), one run: inbox poll (fetch, store, triage), relink, the mai
 npm run mail -- enable), and a report to private/daily/<day>.md. Running it twice does nothing twice: a message read
 for facts is never sent to the model again, and a fact already proposed is not proposed again.
 
-Silent when there is nothing: what reaches Telegram is the proposals (sent by the bot), a failure (once a day; in
+Silent when there is nothing: what reaches Telegram is the proposals (sent by the bot, and sent again each day while
+unanswered), a failure (once a day; in
 capitals once the inbox poll has not completed in 3 runs running), and mail that has stopped arriving for more than MAIL_STALE_DAYS days (once a day while it lasts). With the digest on,
 each run also sends a few lines of counts: new mail, tasks raised, linked to events, the age of the last mail, and
 proposals made. The full report stays in private/daily/.
@@ -171,7 +177,7 @@ async function digestSetting(to: string | undefined): Promise<void> {
     console.log(
       on
         ? 'The daily digest is ON: each daily run sends its counts to Telegram (npm run daily -- digest off).'
-        : 'The daily digest is OFF: Telegram hears only proposals, failures and stale mail.',
+        : 'The daily digest is OFF: Telegram hears only proposals (again each day while unanswered), failures and stale mail.',
     );
     return 0;
   });
@@ -327,6 +333,24 @@ async function runOnce(): Promise<{ failed: string[]; skipped?: string }> {
               }),
             waiting: async () =>
               waitingLine(await app.get(Publications, { strict: false }).waiting()),
+            ...(api && owner !== undefined
+              ? {
+                  // Sends only: this one never polls, so it does not compete with the running bot for updates.
+                  askAgain: (except: readonly string[]) =>
+                    new TelegramBot({
+                      api,
+                      cursor: new MongoTelegramCursorRepository(db),
+                      messages: new MongoTelegramMessagesRepository(db),
+                      intake: app.get(ProposalService, { strict: false }),
+                      publications: app.get(Publications, { strict: false }),
+                      ownerChatId: owner,
+                      now: () => new Date(),
+                      log: (l) => {
+                        console.log(l);
+                      },
+                    }).askAgain(except),
+                }
+              : {}),
             newestMail: () => reader.newestReceivedAt(new Date()),
             settings,
             notices: files,

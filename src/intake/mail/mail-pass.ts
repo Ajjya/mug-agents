@@ -95,7 +95,8 @@ export interface EventPassReport {
   label: string;
   /** The event is over (or closed): nothing waits; read only with includePast, for the report. */
   over: boolean;
-  waiting: { field: string; consumers: Consumer[] }[];
+  /** What an output not made yet reads. `current`: the record has it, and only mail that says otherwise matters. */
+  waiting: { field: string; current?: string; consumers: Consumer[] }[];
   messagesRead: number;
   offered: FactLine[];
   overCap: FactLine[];
@@ -184,7 +185,11 @@ export class MailPass {
         over,
         waiting: wants
           .filter((w) => w.consumers.length > 0)
-          .map((w) => ({ field: this.wantLabel(w, speakers), consumers: w.consumers })),
+          .map((w) => ({
+            field: this.wantLabel(w, speakers),
+            ...(w.current !== undefined ? { current: w.current } : {}),
+            consumers: w.consumers,
+          })),
         messagesRead: 0,
         offered: [],
         overCap: [],
@@ -448,7 +453,7 @@ export class MailPass {
     const who = w.subjectId
       ? speakers.find((s) => s._id.toLowerCase() === w.subjectId)?.name
       : undefined;
-    return `${who ? `${who}: ` : ''}${fieldLabel(w.key)}${w.current !== undefined ? ` (holds ${w.current})` : ''}`;
+    return `${who ? `${who}: ` : ''}${fieldLabel(w.key)}`;
   }
 
   private line(f: MailFact, replaces: string | undefined): FactLine {

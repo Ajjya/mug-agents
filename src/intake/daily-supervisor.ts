@@ -72,7 +72,7 @@ export interface DailyState {
   undelivered: string[];
 }
 
-export type NoticeKind = 'failure' | 'stale' | 'poll';
+export type NoticeKind = 'failure' | 'stale' | 'poll' | 'unanswered';
 
 export interface NoticeDays {
   get(kind: NoticeKind): string | undefined;
