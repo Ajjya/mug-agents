@@ -33,7 +33,6 @@ import { looksLikeReceipt, ocrLines } from '../../src/events/receipt-text.js';
 import type { StructuredCall } from '../../src/llm/structured.js';
 import { zipStored } from '../support/docx-builder.js';
 
-// Fictional receipts throughout: the shapes of real Portuguese invoices, none of their contents.
 const line = (over: Partial<ExpenseLine> = {}): ExpenseLine =>
   ExpenseLineSchema.parse({
     date: '2027-03-04',
@@ -89,15 +88,15 @@ describe('the category, from printed words; "other" is never derived', () => {
     });
   });
   it("a supermarket from the merchant only: an item carrying the shop's brand decides nothing", () => {
-    expect(categoryOf('SAMPLE LOJA S.A.', ['ICED TEA CONTINENTE PESSEGO 2L'])).toBeUndefined();
+    expect(categoryOf('SAMPLE LOJA S.A.', ['SUMO CONTINENTE MANGA 1L'])).toBeUndefined();
     expect(categoryOf('SAMPLE HIPERMERCADOS S.A.', ['X'])).toMatchObject({
       category: 'food_beverage',
     });
   });
   it('a restaurant from the merchant, then the items', () => {
-    expect(categoryOf('Zuppo Lda', ['Uni Pizza Marguerit'])).toEqual({
+    expect(categoryOf('Zuppo Lda', ['Fam Pizza Quatro Queij'])).toEqual({
       category: 'food_beverage',
-      rule: 'item "Uni Pizza Marguerit" names a restaurant or food',
+      rule: 'item "Fam Pizza Quatro Queij" names a restaurant or food',
     });
   });
   it('words pointing two ways are reported, not resolved', () => {
@@ -136,7 +135,7 @@ describe('dates: an explicit order, never inferred', () => {
   });
   it('the same text reads differently by the order given, and only by it', () => {
     expect(parsePrintedDate('04-11-2027', 'dmy')).toBe('2027-11-04');
-    expect(parsePrintedDate('04/11/2027 13:08', 'dmy')).toBe('2027-11-04');
+    expect(parsePrintedDate('04/11/2027 10:42', 'dmy')).toBe('2027-11-04');
     expect(parsePrintedDate('04/11/27', 'mdy')).toBe('2027-04-11');
   });
   it('day and month are not told apart by their values: 13-01 with order mdy is no date', () => {
@@ -165,13 +164,13 @@ describe('amounts: printed text to cents', () => {
 describe('totals are computed and cannot be set', () => {
   it('reimbursable, non-reimbursable and per category, from the lines', () => {
     const t = expenseTotals([
-      line({ amountCents: 1410, category: 'travel', description: 'Taxi' }),
-      line({ amountCents: 2990, reimbursable: false }),
+      line({ amountCents: 1530, category: 'travel', description: 'Taxi' }),
+      line({ amountCents: 2690, reimbursable: false }),
       line({ amountCents: 10613 }),
     ]);
-    expect(t.reimbursableCents).toBe(1410 + 10613);
-    expect(t.nonReimbursableCents).toBe(2990);
-    expect(t.perCategoryCents).toEqual({ travel: 1410, food_beverage: 2990 + 10613, other: 0 });
+    expect(t.reimbursableCents).toBe(1530 + 10613);
+    expect(t.nonReimbursableCents).toBe(2690);
+    expect(t.perCategoryCents).toEqual({ travel: 1530, food_beverage: 2690 + 10613, other: 0 });
   });
 
   it('there is no field to type a total into', () => {
@@ -192,28 +191,28 @@ describe('totals are computed and cannot be set', () => {
 const RECEIPT = [
   'SAMPLE MERCADO S.A.',
   'Fatura Recibo Original',
-  'Nro: FR X/1 04/11/2027 13:08',
+  'Nro: FR X/1 04/11/2027 10:42',
   'Cliente: Some Customer',
   'Morada: Rua Sample 1',
-  '(C) REF C/GAS COLA 2X1,75LT',
-  '4 X 4,49 17,96',
-  'Desconto/Poupanca 1,16',
-  '(C) CERV C/ALC T/P SAMPLE 30X25CL',
-  '2 X 14,95 29,90',
-  'Desconto/Poupanca 26,08',
-  'TOTAL A PAGAR 47,86',
+  '(A) SUMO C/GAS LIMA 3X1,25LT',
+  '3 X 5,25 15,75',
+  'Desconto/Poupanca 2,10',
+  '(A) CERVEJA C/ALC G/F SAMPLE 24X20CL',
+  '2 X 13,45 26,90',
+  'Desconto/Poupanca 22,15',
+  'TOTAL A PAGAR 42,65',
 ].join('\n');
 
 const reading = (over: Partial<ReceiptReading> = {}): ReceiptReading => ({
   merchant: 'SAMPLE MERCADO S.A.',
   date: '04/11/2027',
-  total: '47,86',
+  total: '42,65',
   currency: null,
   lines: [
-    { text: '(C) REF C/GAS COLA 2X1,75LT', amount: '17,96', kind: 'item' },
-    { text: 'Desconto/Poupanca', amount: '1,16', kind: 'discount' },
-    { text: '(C) CERV C/ALC T/P SAMPLE 30X25CL', amount: '29,90', kind: 'item' },
-    { text: 'Desconto/Poupanca', amount: '26,08', kind: 'discount' },
+    { text: '(A) SUMO C/GAS LIMA 3X1,25LT', amount: '15,75', kind: 'item' },
+    { text: 'Desconto/Poupanca', amount: '2,10', kind: 'discount' },
+    { text: '(A) CERVEJA C/ALC G/F SAMPLE 24X20CL', amount: '26,90', kind: 'item' },
+    { text: 'Desconto/Poupanca', amount: '22,15', kind: 'discount' },
   ],
   ...over,
 });
@@ -232,10 +231,10 @@ describe('receipts: copy, do not interpret', () => {
     expect(p.refused[0]?.field).toBe('merchant');
   });
 
-  it('a computed amount (29,90 less 26,08) is refused: only printed amounts', () => {
+  it('a computed amount (26,90 less 22,15) is refused: only printed amounts', () => {
     const p = checkReading(
       reading({
-        lines: [{ text: '(C) CERV C/ALC T/P SAMPLE 30X25CL', amount: '3,82', kind: 'item' }],
+        lines: [{ text: '(A) CERVEJA C/ALC G/F SAMPLE 24X20CL', amount: '4,75', kind: 'item' }],
       }),
       RECEIPT,
     );
@@ -257,12 +256,12 @@ describe('receipts: copy, do not interpret', () => {
 
   it('a repeated item and a repeated discount label are matched in printed order, each to its own line', () => {
     const text = [
-      '(C) REF C/GAS COLA 2X1,75LT',
-      '4 X 4,49 17,96',
-      'Desconto/Poupanca 1,16',
-      '(C) REF C/GAS COLA 2X1,75LT',
-      '4 X 3,79 15,16',
-      'Desconto/Poupanca 0,76',
+      '(A) SUMO C/GAS LIMA 3X1,25LT',
+      '3 X 5,25 15,75',
+      'Desconto/Poupanca 2,10',
+      '(A) SUMO C/GAS LIMA 3X1,25LT',
+      '3 X 4,85 14,55',
+      'Desconto/Poupanca 1,05',
     ].join('\n');
     const p = checkReading(
       {
@@ -271,21 +270,21 @@ describe('receipts: copy, do not interpret', () => {
         total: null,
         currency: null,
         lines: [
-          { text: '(C) REF C/GAS COLA 2X1,75LT', amount: '17,96', kind: 'item' },
-          { text: 'Desconto/Poupanca', amount: '1,16', kind: 'discount' },
-          { text: '(C) REF C/GAS COLA 2X1,75LT', amount: '15,16', kind: 'item' },
-          { text: 'Desconto/Poupanca', amount: '0,76', kind: 'discount' },
+          { text: '(A) SUMO C/GAS LIMA 3X1,25LT', amount: '15,75', kind: 'item' },
+          { text: 'Desconto/Poupanca', amount: '2,10', kind: 'discount' },
+          { text: '(A) SUMO C/GAS LIMA 3X1,25LT', amount: '14,55', kind: 'item' },
+          { text: 'Desconto/Poupanca', amount: '1,05', kind: 'discount' },
         ],
       },
       text,
     );
     expect(p.refused).toEqual([]);
-    expect(p.lines.map((l) => l.printed)).toEqual(['17,96', '1,16', '15,16', '0,76']);
+    expect(p.lines.map((l) => l.printed)).toEqual(['15,75', '2,10', '14,55', '1,05']);
   });
 
   it('a description that wraps onto the next line is still verbatim; a printed date is never masked', () => {
     const text =
-      'Data da fatura:\n04-11-2027\n1 Preço da viagem\nPreço da viagem (1234567-\nPT1127-999)\n1,0 EUR 9,99';
+      'Data da fatura:\n04-11-2027\n1 Preço da viagem\nPreço da viagem (1234567-\nPT4321-999)\n1,0 EUR 9,99';
     const masked = maskReceipt(text);
     expect(masked).toContain('04-11-2027');
     const p = checkReading(
@@ -294,7 +293,7 @@ describe('receipts: copy, do not interpret', () => {
         date: '04-11-2027',
         total: null,
         currency: null,
-        lines: [{ text: 'Preço da viagem (1234567-PT1127-999)', amount: '9,99', kind: 'item' }],
+        lines: [{ text: 'Preço da viagem (1234567-PT4321-999)', amount: '9,99', kind: 'item' }],
       },
       masked,
     );
@@ -316,11 +315,11 @@ describe('receipts: copy, do not interpret', () => {
   it('OCR boxes come back as lines in reading order', () => {
     expect(
       ocrLines([
-        { t: '12,15', x: 0.8, y: 0.5, h: 0.02 },
+        { t: '11,35', x: 0.8, y: 0.5, h: 0.02 },
         { t: 'Pizza Sample', x: 0.1, y: 0.501, h: 0.02 },
         { t: 'TOTAL:', x: 0.1, y: 0.3, h: 0.02 },
       ]),
-    ).toEqual(['Pizza Sample   12,15', 'TOTAL:']);
+    ).toEqual(['Pizza Sample   11,35', 'TOTAL:']);
   });
 });
 
@@ -370,14 +369,14 @@ describe('the expense form: placeholders reported, the record checked against it
   it('a date cell is the day it holds: "04/11" typed into MM/DD/YY is 11 April, in every row, From/To and the signature', () => {
     expect(serialToIso(46123)).toBe('2026-04-11');
     const f = readExpenseForm(
-      fakeForm([['46123', 'SAMPLE MERCADO SA', 'Snacks', 'F', '17.96', 'EUR']], {
+      fakeForm([['46123', 'SAMPLE MERCADO SA', 'Snacks', 'F', '15.75', 'EUR']], {
         from: '46123',
         to: '46123',
         signed: '46123',
       }),
     );
     expect(f.from).toEqual({ ref: 'F7', cell: '46123' });
-    const text = checkForm(f, [line({ date: '2026-11-04', amountCents: 1796 })]).findings.join(
+    const text = checkForm(f, [line({ date: '2026-11-04', amountCents: 1575 })]).findings.join(
       '\n',
     );
     expect(text).toContain(
@@ -395,18 +394,18 @@ describe('the expense form: placeholders reported, the record checked against it
     const f = readExpenseForm(
       fakeForm(
         [
-          ['46330', 'SAMPLE MERCADO S.A.', 'Snacks', 'F', '47.86', 'EUR'],
-          ['46330', 'Sample Taxis', 'TAXI TO THE VENUE', 'E', '14.1', 'EUR'],
+          ['46330', 'SAMPLE MERCADO S.A.', 'Snacks', 'F', '42.65', 'EUR'],
+          ['46330', 'Sample Taxis', 'TAXI TO THE VENUE', 'E', '15.3', 'EUR'],
         ],
-        { reimb: '61.96' },
+        { reimb: '57.95' },
       ),
     );
     // two lines of one receipt, one set not reimbursable by the organiser in the database
     const record = [
-      line({ date: '2026-11-04', amountCents: 1796, description: 'snacks', receipt: rec() }),
+      line({ date: '2026-11-04', amountCents: 1575, description: 'snacks', receipt: rec() }),
       line({
         date: '2026-11-04',
-        amountCents: 2990,
+        amountCents: 2690,
         reimbursable: false,
         description: 'drinks',
         receipt: rec(),
@@ -414,22 +413,22 @@ describe('the expense form: placeholders reported, the record checked against it
       line({
         date: '2026-11-04',
         merchant: 'Sample Taxis',
-        amountCents: 1410,
+        amountCents: 1530,
         category: 'travel',
         description: 'taxi',
       }),
     ];
     const text = checkForm(f, record).findings.join('\n');
     expect(text).toContain(
-      'row 11: SAMPLE MERCADO S.A. 47.86 "Snacks" is ONE line on the form, with no split; the record splits the receipt into 17.96 reimbursable ("snacks") and 29.90 NOT reimbursable ("drinks")',
+      'row 11: SAMPLE MERCADO S.A. 42.65 "Snacks" is ONE line on the form, with no split; the record splits the receipt into 15.75 reimbursable ("snacks") and 26.90 NOT reimbursable ("drinks")',
     );
     expect(text).toContain(
       'row 12: description "TAXI TO THE VENUE" is the blank template\'s sample wording, word for word (its sample row: BOLT, TAXI TO THE VENUE, 20.00)',
     );
     expect(text).toContain(
-      'NON-REIMBURSABLE (E23): the form says nothing (empty), the receipts 29.90',
+      'NON-REIMBURSABLE (E23): the form says nothing (empty), the receipts 26.90',
     );
-    expect(text).toContain('REIMBURSABLE AMT. (I24): the form says 61.96, the receipts 32.06');
+    expect(text).toContain('REIMBURSABLE AMT. (I24): the form says 57.95, the receipts 31.05');
     expect(text).not.toContain('row 11: the form says'); // 46330 is 2026-11-04: no date finding
   });
 
@@ -437,7 +436,7 @@ describe('the expense form: placeholders reported, the record checked against it
     const f = readExpenseForm(
       fakeForm([
         ['46330', 'Sample Pizzaria', 'PIZZAS', 'F', '187.40', 'EUR'],
-        ['46330', 'Bolt', 'TAXI TO THE VENUE', 'E', '14.1', 'EUR'],
+        ['46330', 'Bolt', 'TAXI TO THE VENUE', 'E', '15.3', 'EUR'],
       ]),
     );
     const text = checkForm(f, [
@@ -452,7 +451,7 @@ describe('the expense form: placeholders reported, the record checked against it
         merchant: 'Bolt',
         description: 'taxi',
         category: 'travel',
-        amountCents: 1410,
+        amountCents: 1530,
       }),
     ]).findings.join('\n');
     expect(text).not.toContain('row 11: description "PIZZAS" is the blank template');
@@ -463,7 +462,7 @@ describe('the expense form: placeholders reported, the record checked against it
     const f = readExpenseForm(
       fakeForm([
         ['46330', 'Pizzaria Sample', 'pizzas', 'F', '187.40', 'EUR'],
-        ['46330', 'BOLT', 'taxi', 'E', '14.1', 'EUR'],
+        ['46330', 'BOLT', 'taxi', 'E', '15.3', 'EUR'],
       ]),
     );
     const text = checkForm(f, [
@@ -478,7 +477,7 @@ describe('the expense form: placeholders reported, the record checked against it
         merchant: 'Bolt',
         description: 'taxi',
         category: 'travel',
-        amountCents: 1410,
+        amountCents: 1530,
         receipt: { ...rec(), merchant: 'Sample Unipessoal Lda' },
       }),
     ]).findings.join('\n');
@@ -490,17 +489,17 @@ describe('the expense form: placeholders reported, the record checked against it
 
   it('the form, produced from the record: MM/DD/YY and the computed totals', () => {
     const out = renderExpenseForm([
-      line({ date: '2026-11-04', amountCents: 1410, category: 'travel', description: 'Taxi' }),
+      line({ date: '2026-11-04', amountCents: 1530, category: 'travel', description: 'Taxi' }),
       line({
         date: '2026-11-04',
-        amountCents: 2990,
+        amountCents: 2690,
         reimbursable: false,
         reasons: ['Alcohol is not reimbursable'],
       }),
     ]);
-    expect(out).toContain('11/04/26 | SAMPLE MERCADO S.A. | Taxi | 14.10 |');
-    expect(out).toContain('NON-REIMBURSABLE = 29.90 EUR');
-    expect(out).toContain('REIMBURSABLE AMT. = 14.10 EUR');
+    expect(out).toContain('11/04/26 | SAMPLE MERCADO S.A. | Taxi | 15.30 |');
+    expect(out).toContain('NON-REIMBURSABLE = 26.90 EUR');
+    expect(out).toContain('REIMBURSABLE AMT. = 15.30 EUR');
   });
 });
 
@@ -508,7 +507,7 @@ function rec(): NonNullable<ExpenseLine['receipt']> {
   return {
     path: 'private/events/x/receipts/r.pdf',
     lines: [],
-    printedTotal: '47,86',
+    printedTotal: '42,65',
     read: 'text_layer',
   };
 }

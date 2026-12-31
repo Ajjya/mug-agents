@@ -38,35 +38,36 @@ function repo(): string {
   return dir;
 }
 
-// Fictional receipts: the shapes of real Portuguese invoices, none of their contents.
+// The shapes a Portuguese receipt puts to the reader, each kept because it once mattered: a quantity line under its item,
+// a pack size with an X and a comma, one discount label repeated, a discount close to the whole price.
 const SHOP = [
   'SAMPLE HIPERMERCADOS S.A.',
   'Fatura Recibo Original',
-  'Nro: FR X/1 04/11/2027 13:08',
+  'Nro: FR X/1 04/11/2027 10:42',
   'Cliente: Some Customer',
-  '(C) REF C/GAS COLA 2X1,75LT',
-  '4 X 4,49 17,96',
-  'Desconto/Poupanca 1,16',
-  '(C) CERV C/ALC T/P SAMPLE 30X25CL',
-  '2 X 14,95 29,90',
-  'Desconto/Poupanca 26,08',
-  '(C) CERV S/ALC SAMPLE 0,0% TP6X20CL',
-  '3 X 2,99 8,97',
-  'TOTAL A PAGAR 56,83',
+  '(A) SUMO C/GAS LIMA 3X1,25LT',
+  '3 X 5,25 15,75',
+  'Desconto/Poupanca 2,10',
+  '(A) CERVEJA C/ALC G/F SAMPLE 24X20CL',
+  '2 X 13,45 26,90',
+  'Desconto/Poupanca 22,15',
+  '(A) CERVEJA S/ALC SAMPLE 0,0% PK4X33CL',
+  '3 X 3,15 9,45',
+  'TOTAL A PAGAR 52,10',
   'Valores em EUR',
 ].join('\n');
 
 const SHOP_READING: ReceiptReading = {
   merchant: 'SAMPLE HIPERMERCADOS S.A.',
   date: '04/11/2027',
-  total: '56,83',
+  total: '52,10',
   currency: 'EUR',
   lines: [
-    { text: '(C) REF C/GAS COLA 2X1,75LT', amount: '17,96', kind: 'item' },
-    { text: 'Desconto/Poupanca', amount: '1,16', kind: 'discount' },
-    { text: '(C) CERV C/ALC T/P SAMPLE 30X25CL', amount: '29,90', kind: 'item' },
-    { text: 'Desconto/Poupanca', amount: '26,08', kind: 'discount' },
-    { text: '(C) CERV S/ALC SAMPLE 0,0% TP6X20CL', amount: '8,97', kind: 'item' },
+    { text: '(A) SUMO C/GAS LIMA 3X1,25LT', amount: '15,75', kind: 'item' },
+    { text: 'Desconto/Poupanca', amount: '2,10', kind: 'discount' },
+    { text: '(A) CERVEJA C/ALC G/F SAMPLE 24X20CL', amount: '26,90', kind: 'item' },
+    { text: 'Desconto/Poupanca', amount: '22,15', kind: 'discount' },
+    { text: '(A) CERVEJA S/ALC SAMPLE 0,0% PK4X33CL', amount: '9,45', kind: 'item' },
   ],
 };
 
@@ -82,11 +83,11 @@ const RIDE = [
   '04-11-2027',
   '1 Preço da viagem',
   'Preço da viagem (1234-',
-  'PT1127-9)',
+  'PT4321-9)',
   '1,0 EUR 10,00 6% EUR 0,60 EUR 10,00',
   '2 Portagem',
   '9)',
-  'Portagem (1234-PT1127-',
+  'Portagem (1234-PT4321-',
   '1,0 EUR 0,50 6% EUR 0,03 EUR 0,50',
   'MONTANTE DE IVA EUR 0,63',
   'TOTAL DA FATURA EUR 11,13',
@@ -99,8 +100,8 @@ const RIDE_READING: ReceiptReading = {
   total: '11,13',
   currency: 'EUR',
   lines: [
-    { text: 'Preço da viagem (1234-PT1127-9)', amount: '10,00', kind: 'item' },
-    { text: 'Portagem (1234-PT1127-9)', amount: '0,50', kind: 'item' },
+    { text: 'Preço da viagem (1234-PT4321-9)', amount: '10,00', kind: 'item' },
+    { text: 'Portagem (1234-PT4321-9)', amount: '0,50', kind: 'item' },
   ],
 };
 
@@ -172,7 +173,7 @@ describe('receipts -> a finished draft: derived, never asked', () => {
     const file = receiptFile(dir, 'shop.pdf', SHOP);
     const { call, prompts } = fakeModel(
       { 'SAMPLE HIPERMERCADOS': SHOP_READING },
-      { COLA: ['snacks, soft drinks and beer'] },
+      { LIMA: ['snacks, soft drinks and beer'] },
     );
     const d = await draftReceipt(file, 'dmy', call, [], fakeRead);
     expect(
@@ -190,7 +191,7 @@ describe('receipts -> a finished draft: derived, never asked', () => {
         'SAMPLE HIPERMERCADOS S.A.',
         'snacks, soft drinks and beer',
         'food_beverage',
-        5683,
+        5210,
         true,
       ],
     ]);
@@ -204,7 +205,7 @@ describe('receipts -> a finished draft: derived, never asked', () => {
     // the receipt reaches the model masked; the description prompt holds item names only
     expect(prompts[0]).not.toContain('Some Customer');
     expect(prompts[1]).not.toContain('SAMPLE HIPERMERCADOS');
-    expect(prompts[1]).not.toContain('29,90');
+    expect(prompts[1]).not.toContain('26,90');
   });
 
   it('a ride: one row at the printed total, the form shows the platform by rule, the issuer kept as printed', async () => {
@@ -222,7 +223,7 @@ describe('receipts -> a finished draft: derived, never asked', () => {
       amountCents: 1113,
       description: 'taxi',
       reimbursable: true,
-      categoryRule: 'item "Preço da viagem (1234-PT1127-9)" names a taxi or ride',
+      categoryRule: 'item "Preço da viagem (1234-PT4321-9)" names a taxi or ride',
     });
     const row = d.rows[0];
     if (!row) throw new Error('no row');
@@ -263,17 +264,17 @@ describe('receipts -> a finished draft: derived, never asked', () => {
         'SAMPLE LOJA': {
           ...SHOP_READING,
           merchant: 'SAMPLE LOJA S.A.',
-          total: '56,83',
+          total: '52,10',
           lines: SHOP_READING.lines.slice(0, 2),
         },
       },
-      { COLA: ['soft drinks'] },
+      { LIMA: ['soft drinks'] },
     );
     const d = await draftReceipt(file, undefined, call, [], fakeRead);
     const flags = [...d.flags, ...d.rows.flatMap((r) => r.flags)].join('\n');
     expect(flags).toContain('not resolved by --date-order (none given)');
     expect(flags).not.toMatch(/reconcile|add up/);
-    expect(d.rows[0]?.amountCents).toBe(5683);
+    expect(d.rows[0]?.amountCents).toBe(5210);
     expect(flags).toContain('no item name or merchant word determines the category');
     expect(d.rows[0]?.date).toBeUndefined();
     expect(d.rows[0]?.category).toBeUndefined();
@@ -284,11 +285,11 @@ describe('receipts -> a finished draft: derived, never asked', () => {
     const file = receiptFile(
       dir,
       'short.pdf',
-      SHOP.replace('TOTAL A PAGAR 56,83', 'TOTAL A PAGAR 99,99'),
+      SHOP.replace('TOTAL A PAGAR 52,10', 'TOTAL A PAGAR 99,99'),
     );
     const { call } = fakeModel(
       { 'SAMPLE HIPERMERCADOS': { ...SHOP_READING, total: '99,99' } },
-      { COLA: ['snacks, soft drinks and beer'] },
+      { LIMA: ['snacks, soft drinks and beer'] },
     );
     const d = await draftReceipt(file, 'dmy', call, [], fakeRead);
     expect(d.rows.map((r) => [r.amountCents, r.reimbursable])).toEqual([[9999, true]]);
@@ -313,7 +314,7 @@ describe('receipts -> a finished draft: derived, never asked', () => {
     const d: ReceiptDraft = {
       file: '/x/r.pdf',
       read: 'ocr',
-      printedTotal: '12,15',
+      printedTotal: '11,35',
       rows: [
         {
           date: '2027-11-04',
@@ -322,7 +323,7 @@ describe('receipts -> a finished draft: derived, never asked', () => {
           category: 'food_beverage',
           categoryRule: 'merchant "Sample Pizzaria" names a restaurant or food',
           currency: 'EUR',
-          amountCents: 1215,
+          amountCents: 1135,
           reimbursable: true,
           lines: [],
           flags: [],
@@ -352,7 +353,7 @@ describe('receipts -> a finished draft: derived, never asked', () => {
       'Sample Pizzaria',
       'pizzas',
       'Event Food & Beverages',
-      '12.15 EUR',
+      '11.35 EUR',
       'yes',
       'r.pdf',
       'merchant "Sample Pizzaria" names a restaurant or food',
@@ -371,7 +372,7 @@ describe('nothing is written until accepted; corrections are commands, not quest
     const store = eventStore();
     const { call } = fakeModel(
       { 'SAMPLE HIPERMERCADOS': SHOP_READING },
-      { COLA: ['snacks, soft drinks and beer'] },
+      { LIMA: ['snacks, soft drinks and beer'] },
     );
     // receiptsCommand reads with the real reader: give it the draft directly instead
     const d = await draftReceipt(join(dir, 'shop.pdf'), 'dmy', call, [], fakeRead);
@@ -388,7 +389,7 @@ describe('nothing is written until accepted; corrections are commands, not quest
     await expenseCommand(store.event(), { sub: 'accept' }, { admin: store.admin, root });
     const lines = store.event().expenses ?? [];
     expect(lines.map((l) => [l.description, l.amountCents, l.reimbursable])).toEqual([
-      ['snacks, soft drinks and beer', 5683, true],
+      ['snacks, soft drinks and beer', 5210, true],
     ]);
     expect(lines[0]?.receipt?.path).toMatch(/^private\/events\/.+\/receipts\/shop-.+\.pdf$/);
     expect(existsSync(draftPath)).toBe(false);
@@ -600,12 +601,12 @@ describe('descriptions are stable: same receipt, same words', () => {
       description: 'my own words',
       category: 'food_beverage',
       currency: 'EUR',
-      amountCents: 5683,
+      amountCents: 5210,
       reimbursable: true,
       receipt: {
         path: 'private/shop-copy.pdf',
         lines: [],
-        printedTotal: '56,83',
+        printedTotal: '52,10',
         read: 'text_layer',
       },
     };

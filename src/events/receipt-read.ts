@@ -65,7 +65,7 @@ function receiptPrompt(text: string): string {
       '- date: the invoice date exactly as printed (e.g. "04-11-2026", "04/11/2026", "2026-11-04"). Do not reorder or reformat it.',
       '- total: the total the customer paid, exactly as printed ("TOTAL", "TOTAL A PAGAR", "TOTAL DA FATURA"), digits and separators kept.',
       '- currency: the currency as printed ("EUR", "Eur", "€").',
-      '- lines: EVERY purchased item and EVERY discount line, in printed order. For each: text = the item description exactly as printed (one line of the receipt, e.g. "REF C/GAS COLA 2X1,75LT"; for a discount, its label, e.g. "Desconto/Poupanca"); amount = that line\'s printed value exactly ("29,90"), never a computed one; kind = "item" or "discount". Do not include totals, tax (IVA) summaries, deposits headings or category headings as lines. Bottle deposits ("VALOR DE DEPOSITO") ARE items, and so are fees and tolls ("Portagem"). One printed text line can hold TWO items, each with its own amount (e.g. "(A) ITEM ONE 1L (A) ITEM TWO 1L 1,09" followed by a line "1,29"): return them as two lines, each with its own amount. A line whose text holds a second "(A)" or "(C)" code is two items.',
+      '- lines: EVERY purchased item and EVERY discount line, in printed order. For each: text = the item description exactly as printed (one line of the receipt, e.g. "SUMO C/GAS LIMA 3X1,25LT"; for a discount, its label, e.g. "Desconto/Poupanca"); amount = that line\'s printed value exactly ("26,90"), never a computed one; kind = "item" or "discount". Do not include totals, tax (IVA) summaries, deposits headings or category headings as lines. Bottle deposits ("VALOR DE DEPOSITO") ARE items, and so are fees and tolls ("Portagem"). One printed text line can hold TWO items, each with its own amount (e.g. "(A) ITEM ONE 1L (A) ITEM TWO 1L 1,09" followed by a line "1,29"): return them as two lines, each with its own amount. A line whose text holds a second "(A)" or "(C)" code is two items.',
       'A field the receipt does not show is null. Text shown as [customer], [email] or [phone] was masked: never return it.',
     ].join('\n'),
   ].join('\n\n');
@@ -96,7 +96,7 @@ const MASKED = /\[(?:customer|email|phone|address)\]/;
  */
 function lineIndex(lines: readonly string[], span: string, from: number, notAt: number): number {
   const one = (i: number): boolean => verbatimIn(span, lines[i] ?? '');
-  // A printed description may wrap onto the next line ("Preço da viagem (1234567-" / "PT1127-999)"). Only a span
+  // A printed description may wrap onto the next line ("Preço da viagem (1234567-" / "PT4321-999)"). Only a span
   // that really crosses the break counts: one wholly on either line is a single-line match, found first.
   const wrapped = (i: number): boolean => {
     const a = lines[i] ?? '';
@@ -104,7 +104,7 @@ function lineIndex(lines: readonly string[], span: string, from: number, notAt: 
     if (one(i) || one(i + 1)) return false;
     const join = (x: string, y: string): string =>
       `${x}${x.trimEnd().endsWith('-') ? '' : ' '}${y}`.replace(/-\s+/g, '-');
-    // A PDF table can give the two halves in either order ("9)" before "Portagem (1234-PT1127-").
+    // A PDF table can give the two halves in either order ("9)" before "Portagem (1234-PT4321-").
     return verbatimIn(span, join(a, b)) || verbatimIn(span, join(b, a));
   };
   for (const test of [one, wrapped]) {
@@ -137,7 +137,7 @@ export function checkReading(
       p.refused.push({ field: 'line', value: l.text, reason: 'not verbatim in the receipt' });
       continue;
     }
-    // The printed amount is on the item's own line or just below it: a quantity line ("4 X 4,49 17,96"), or the
+    // The printed amount is on the item's own line or just below it: a quantity line ("3 X 5,25 15,75"), or the
     // amount column of a table the PDF gives after the descriptions.
     const near = textLines.slice(at, at + NEAR).join('\n');
     if (!verbatimIn(l.amount, near)) {

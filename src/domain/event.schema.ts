@@ -265,9 +265,9 @@ export const IsoDaySchema = z.iso.date();
 /** One printed line of a receipt, copied exactly as printed. */
 export const ReceiptLineSchema = z
   .object({
-    /** The item or discount text as printed ("CERV C/ALC T/P SAMPLE 30X25CL", "Desconto/Poupanca"). */
+    /** The item or discount text as printed ("CERVEJA C/ALC G/F SAMPLE 24X20CL", "Desconto/Poupanca"). */
     text,
-    /** The amount as printed ("29,90"). */
+    /** The amount as printed ("26,90"). */
     printed: text,
     kind: z.enum(['item', 'discount']),
   })

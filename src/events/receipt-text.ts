@@ -7,7 +7,7 @@ import { sniffImage } from './material.js';
  * for a photographed receipt with none), driven by `osascript`. No network, no new dependency, no model: the model
  * only ever sees this text, and every value it returns is checked against it.
  *
- * `read` says which it was. OCR misreads ("Pizaria" for "Pizzaria", "13,17" for "13,77"), so a receipt read by OCR is
+ * `read` says which it was. OCR misreads ("Pizaria" for "Pizzaria", "16,12" for "16,72"), so a receipt read by OCR is
  * shown with a warning, and every value from it is checked by the organiser against the file itself.
  */
 type ReceiptRead = 'text_layer' | 'ocr';
