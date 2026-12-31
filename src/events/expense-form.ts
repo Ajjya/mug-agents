@@ -1,4 +1,4 @@
-import type { ExpenseCategory, ExpenseLine } from '../domain/event.schema.js';
+import type { ExpenseCategory, ExpenseLine, ShownFact } from '../domain/event.schema.js';
 import { decodeXml, readZipEntries } from './docx.js';
 import { noReceiptNote } from './expense-guards.js';
 import {
@@ -350,7 +350,7 @@ export function checkForm(
       findings.push(
         `${at}: description "${row.description}" is the blank template's sample wording, word for word (its sample row: ${sample.merchant}, ${sample.description}, ${centsToText(sample.amountCents)})`,
       );
-    if (parts.length === 1 && norm(row.description) !== norm(l.description))
+    if (parts.length === 1 && norm(withoutPages(row.description)) !== norm(l.description))
       findings.push(
         `${at}: description "${row.description}" on the form, "${l.description}" in ${sourceWords(first)}`,
       );
@@ -438,11 +438,49 @@ function splitPartsFor(
 
 // ---- the form, produced from the record -----------------------------------------------------------------
 
+/** The form's rows: in receipt date order; the same day in the record's order. */
+export const inFormOrder = (lines: readonly ExpenseLine[]): ExpenseLine[] =>
+  [...lines].sort((a, b) => a.date.localeCompare(b.date));
+
+/** What the report shows, row by row: kept with a produced one, so a line corrected afterwards makes it stale. */
+export const reportFacts = (lines: readonly ExpenseLine[]): ShownFact[] =>
+  inFormOrder(lines).map((l, i) => ({
+    key: `row.${String(i + 1)}`,
+    label: `row ${String(i + 1)}`,
+    value: [
+      l.date,
+      l.merchant,
+      l.description,
+      CATEGORY_HEADINGS[l.category],
+      `${centsToText(l.amountCents)} ${l.currency}`,
+      l.receipt?.path ?? l.noReceiptReason ?? 'no receipt',
+    ].join(', '),
+  }));
+
+/** A receipt's pages in the merged PDF, 1-based. */
+export interface PageRange {
+  from: number;
+  to: number;
+}
+
+/**
+ * The description as the file shows it, with the page of its receipt, or that there is none: "taxi (p. 3-4)". The form
+ * has no column for either.
+ */
+export function formDescription(l: ExpenseLine, pages?: PageRange): string {
+  if (!pages) return `${l.description} (no receipt: ${l.noReceiptReason ?? 'no reason recorded'})`;
+  const { from, to } = pages;
+  return `${l.description} (p. ${String(from)}${to > from ? `-${String(to)}` : ''})`;
+}
+const withoutPages = (description: string): string =>
+  description.replace(/ \((?:p\. \d+(?:-\d+)?|no receipt: .*)\)$/, '');
+
 /**
  * The record as the form's rows: "EXPENSE DATE (MM/DD/YY)", Merchant, Expense Description, the three category
  * columns, Currency, TOTAL; then the two computed totals. MM/DD/YY exists only here, where the form is produced.
  */
-export function renderExpenseForm(lines: readonly ExpenseLine[]): string {
+export function renderExpenseForm(recorded: readonly ExpenseLine[]): string {
+  const lines = inFormOrder(recorded);
   const head = [
     'EXPENSE DATE (MM/DD/YY)',
     'Merchant',

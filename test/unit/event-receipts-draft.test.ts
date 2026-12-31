@@ -538,7 +538,7 @@ describe('a row has its receipt, or a recorded reason why there is none', () => 
     const deps = { admin: s.admin, root };
     expect(await expenseCommand(s.event(), { sub: 'form' }, deps)).toBe(1);
     expect(io.out()).toBe('');
-    expect(io.err()).toContain('Refused: 2 of 3 line(s)');
+    expect(io.err()).toContain('Refused, 2 thing(s) wrong');
     expect(io.err()).toContain('  2. 2027-11-04');
     expect(io.err()).toMatch(/ {2}3\. .*not in the event's folder: .*lost\.pdf/);
     const why = (n: string, value: string) =>

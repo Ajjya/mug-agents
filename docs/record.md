@@ -24,7 +24,7 @@ npm run event -- deck  --event <id> --speaker <id> --file <path>
 npm run event -- run-of-show <id> [list | add | reorder | assign | remove]
 npm run event -- outcome <id> --attendance n --went-well "..." --went-badly "..."
 npm run event -- receipts <id> --dir <folder of receipt PDFs> --date-order dmy
-npm run event -- expense <id> [list | form | check --form <filled.xlsx> | accept | set ... | add ... | remove --at n]
+npm run event -- expense <id> [list | form | produce [--check] | check --form <filled.xlsx> | accept | set ... | add ... | remove --at n]
 ```
 
 **Never a form you fill in; always a proposal you confirm.** Every write shows the value beside the exact text it came
@@ -40,7 +40,7 @@ the organiser's own event document. **C** is the non-employee expense report.
 
 | Field                                                           | Source        | Notes                                                                                                                                                                                                                                                                                 |
 | --------------------------------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| organiser name, email                                           | A, C          | config (`ORGANISER_NAME`, `ORGANISER_EMAIL`, default `IMAP_USER`): the same every event                                                                                                                                                                                               |
+| organiser name, email                                           | A, C          | config (`ORGANISER_NAME`, `ORGANISER_EMAIL`, default `IMAP_USER`; for C also `ORGANISER_PHONE`, `ORGANISER_POSTAL_ADDRESS`): the same every event                                                                                                                                     |
 | `city`                                                          | A             |                                                                                                                                                                                                                                                                                       |
 | `date`                                                          | A, B          | the start instant; the document gives day and month, the year is chosen at import, never assumed                                                                                                                                                                                      |
 | `startTime`, `endTime`                                          | B             | local time in `EVENT_TIME_ZONE`                                                                                                                                                                                                                                                       |
@@ -137,7 +137,8 @@ kept for the event that no line points to, so they never pass for evidence.
 - **Discount lines are copied, never applied**, whatever their size. Nobody reasons about what a discount "really"
   covers.
 - **Dates are parsed by an explicit order** (`--date-order dmy`; `YYYY-MM-DD` needs none), never by guessing which
-  number is the day. They are stored ISO; the form's MM/DD/YY exists only in `expense form`.
+  number is the day. They are stored ISO; the form's MM/DD/YY exists only in
+  `expense form` and `expense produce`.
 - **Totals are computed** (reimbursable, non-reimbursable, per category); there is no field to type one into.
 - The form's rules are quoted in the code, typo included: travel "Limited to taxi, train or bus" (anything else is
   flagged) and other expenses "Must have been preaproved via the Event Activation Form" (a warning). Neither decides
@@ -145,23 +146,60 @@ kept for the event that no line points to, so they never pass for evidence.
 
 #### What the expense report guarantees today
 
-Four rules are specified. **One is built; three are not.** Their one place is `src/events/expense-guards.ts`: `expense
-form` asks there, and `produce`, when it is built, asks there too.
+Four rules, all of them refusals. Their one place is `src/events/expense-guards.ts`: `expense form` and `expense produce`
+both ask there.
 
-| Rule                                                              | Holds today                                     |
-| ----------------------------------------------------------------- | ----------------------------------------------- |
-| Every row has its receipt, or a recorded reason why there is none | **yes**: `expense form` is refused otherwise    |
-| Every receipt has a row                                           | no: orphans are listed, and nothing is refused  |
-| The merged PDF's pages are in the order of the rows               | no: nothing merges the receipts yet             |
-| The rows sum to the stated total                                  | no: `expense check` reports it, nothing refuses |
+| Rule                                                              | Holds today                                                                              |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Every row has its receipt, or a recorded reason why there is none | **yes**: `form` and `produce` are refused otherwise                                      |
+| Every receipt has a row                                           | **yes**: a file in the event's receipts folder with no row refuses both                  |
+| The merged PDF's pages are in the order of the rows               | **yes**: `produce` compares the finished PDF with the receipts, page by page             |
+| The rows sum to the stated total                                  | **yes**: `form` refuses mixed currencies; `produce` reads its own file back and compares |
 
-The last three guard the `produce` step (`specs/M6-telegram-intake.md`), which does not exist yet.
+What refuses is that something is wrong, never that something is flagged: a line with a rule flag is produced, with the
+flag shown. Inbox receipts, cancelled or never given an event, are listed by `expense list` and refuse nothing. A receipt
+with no row that is only a copy is moved out of the folder by you; nothing here deletes it.
 
 "Its receipt" is the file, in the event's own folder: a line that names a file no longer there is refused too. Cash and
 lost receipts are real, so a line can say why it has none: `expense add` needs `--no-receipt-reason "paid cash, no receipt
 issued"`, and `expense set --field no-receipt-reason` puts one on a line already there. The reason is shown wherever the
 line is: `expense list` and `form`, `event show`, the page. A line stored earlier with neither is still read and listed,
 marked `NO RECEIPT, and no reason recorded`, and `event missing` holds the report as blocked until it is put right.
+
+#### The two files that close an event
+
+`expense <id> produce` fills in the blank form and puts the receipts in one PDF; `--check` does all of it in memory and
+writes nothing. Either every check holds and both files exist, or neither does.
+
+- **The form is filled in, never generated.** The data cells of `reports/Non-Employee Expense Report - TEMPLATE.xlsx` are
+  written; its formulas stay, with their results brought up to date for a viewer that does not recompute; every other part
+  is copied as it is. Another version of the form, or one already filled in, is refused. So are more than twelve lines:
+  the sums and the layout are the form's, and no row is inserted.
+- **Rows are in receipt date order**, and the PDF's pages in the order of the rows. Every page of a receipt is kept (a ride
+  invoice has its QR code on a second one), so a row's page is not its number: the description says it, "taxi (p. 3-4)".
+  A line with no receipt has no page, and its description says why.
+- **A line that is not reimbursable refuses it.** The form's REIMBURSABLE AMT. adds up every row, so it would claim it.
+- **The name, email, phone, address and signature** are yours, from `.env` and `private/signature.png`
+  ([setup](setup.md#your-part-of-the-expense-report)), never from the record. One that is missing is left out and named.
+- **Every total is recalculated by another program before the file exists.** Beside each formula the file keeps a result,
+  which a preview shows and Excel replaces with its own. LibreOffice recalculates the finished form, headless, from a copy
+  whose results are made wrong on purpose, so it cannot repeat what the file says; any difference refuses the report, and
+  so does having no LibreOffice (`DECK_SOFFICE`). The copy is in a temporary folder of yours for those seconds, and removed.
+- The PDF is made with macOS PDFKit, as receipts are read. No model is used and nothing leaves the machine.
+
+**Decisions (2026-12-31): two things are written in "Expense Description" that are not the description.** The form has no
+column for either, and someone who approves the form reads this one. A change to the column is a change to what they
+approve, so it is made here first. Nothing else is ever added to it (`formDescription`, `src/events/expense-form.ts`).
+
+1. **The page of the receipt in the merged PDF**, on every row that has one. A page where the receipt has one, a range where
+   it has more: `pizzas (p. 2)`, `taxi (p. 3-4)`. The rule asked for was "row N is page N"; a receipt of two pages makes that
+   impossible, and dropping the second would drop its QR code and ATCUD.
+2. **Why there is no receipt**, on a row without one, in the words recorded with the line:
+   `taxi (no receipt: paid cash, no receipt issued)`. An unexplained missing receipt gets the row rejected.
+
+The record keeps the description alone. `expense check --form` takes both off before it compares.
+
+It then waits, as [produced](outputs.md#the-expense-report), until you have attached it.
 
 `expense check --form <filled.xlsx>` reads a filled form in code and reports where it differs from what the receipts
 say: the record, and the draft not yet accepted (a receipt in both counts once, as the record's). It changes nothing.

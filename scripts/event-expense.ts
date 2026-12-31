@@ -14,6 +14,7 @@ import {
   type Event,
   type ExpenseCategory,
   type ExpenseLine,
+  type Handover,
   type ReceiptLine,
 } from '../src/domain/event.schema.js';
 import type { StructuredCall } from '../src/llm/structured.js';
@@ -29,7 +30,13 @@ import {
   type DateOrder,
 } from '../src/events/expense-rules.js';
 import { hasReceiptFile, noReceiptNote, reportRefusals } from '../src/events/expense-guards.js';
-import { checkForm, readExpenseForm, renderExpenseForm } from '../src/events/expense-form.js';
+import {
+  checkForm,
+  formDescription,
+  readExpenseForm,
+  renderExpenseForm,
+} from '../src/events/expense-form.js';
+import { prepareReport, type ReportInput } from '../src/events/expense-produce.js';
 import { receiptDraftPath, storeFile } from '../src/events/material.js';
 import { describeParts, readReceipt } from '../src/events/receipt-read.js';
 import {
@@ -252,6 +259,59 @@ function describeLine(l: ExpenseLine): string {
   return `${l.date}  ${l.merchant}  "${l.description}"  ${CATEGORY_HEADINGS[l.category]}  ${centsToText(l.amountCents)} ${l.currency}  ${l.reimbursable ? 'reimbursable' : 'NOT reimbursable'}${note ? `  (${note})` : ''}`;
 }
 
+/** What is wrong, and what puts each kind right. */
+function refusalText(eventId: string, refused: readonly string[]): string {
+  const has = (words: string): boolean => refused.some((r) => r.includes(words));
+  return [
+    `Refused, ${String(refused.length)} thing(s) wrong:`,
+    ...refused.map((r) => `  ${r}`),
+    ...(has('no receipt, and no reason') || has("not in the event's folder")
+      ? [
+          `If there is no receipt to be had, say why, and it is shown with the line: npm run event -- expense ${eventId} set --at <n> --field no-receipt-reason --value "paid cash, no receipt issued"`,
+        ]
+      : []),
+    ...(has('a receipt with no row')
+      ? [
+          `A receipt with no row: add it with "receipts", or, if it is a copy, move the file out of the event's receipts folder. Nothing here deletes it.`,
+        ]
+      : []),
+  ].join('\n');
+}
+
+/**
+ * `expense produce`: the report and its receipts, made and checked in memory; `handOver` stores them and records that
+ * they wait. Without it (`--check`), nothing is written.
+ */
+export async function produceReportCommand(
+  a: ReportInput,
+  handOver?: (files: { form: Buffer; receipts?: Buffer }) => Promise<Handover>,
+): Promise<number> {
+  const r = prepareReport(a);
+  for (const m of r.missing) console.log(`Left out of the form: ${m}`);
+  if (!r.files) {
+    console.error(refusalText(a.eventId, r.refusals));
+    return 1;
+  }
+  r.rows.forEach(({ line: l, pages }, i) => {
+    console.log(
+      `${String(i + 1)}. ${l.date}  ${l.merchant}  "${pages ? formDescription(l, pages) : l.description}"  ${CATEGORY_HEADINGS[l.category]}  ${centsToText(l.amountCents)} ${l.currency}`,
+    );
+    const note = noReceiptNote(l);
+    for (const f of [...(l.reasons ?? []), ...(note ? [note] : [])]) console.log(`     ! ${f}`);
+  });
+  const t = expenseTotals(a.lines);
+  console.log(`REIMBURSABLE AMT. = ${centsToText(t.reimbursableCents)} ${t.currency ?? ''}`);
+  if (!handOver) {
+    console.log('It holds: every check passes. Nothing was written (--check).');
+    return 0;
+  }
+  const h = await handOver(r.files);
+  console.log(
+    `Produced, to attach to the closing form:\n  ${[h.files?.form, h.files?.receipts].filter(Boolean).join('\n  ')}\nOnce it is attached: npm run event -- produced ${a.eventId} --what expense_report`,
+  );
+  return 0;
+}
+
 export async function expenseCommand(
   e: Event,
   a: ExpenseArgs,
@@ -305,9 +365,7 @@ export async function expenseCommand(
     case 'form': {
       const refused = reportRefusals(e._id, lines, root ?? process.cwd());
       if (refused.length > 0) {
-        console.error(
-          `Refused: ${String(refused.length)} of ${String(lines.length)} line(s) without a receipt.\n${refused.map((r) => `  ${r}`).join('\n')}\nIf there is none to be had, say why, and it is shown with the line: npm run event -- expense ${e._id} set --at <n> --field no-receipt-reason --value "paid cash, no receipt issued"`,
-        );
+        console.error(refusalText(e._id, refused));
         return 1;
       }
       console.log(renderExpenseForm(lines));
@@ -479,7 +537,7 @@ export async function expenseCommand(
     }
     default:
       throw new ExpenseUsageError(
-        `expense: list, form, check, accept, set, add or remove, not "${a.sub ?? ''}"`,
+        `expense: list, form, produce, check, accept, set, add or remove, not "${a.sub ?? ''}"`,
       );
   }
 }

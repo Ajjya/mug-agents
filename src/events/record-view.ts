@@ -235,10 +235,10 @@ export function renderShow(ctx: RecordContext): string {
     out.push(
       `  ${p.output}${p.speakerId ? ` (${speakerName(ctx, p.speakerId)})` : ''}: ${p.on.slice(0, 10)}${p.url ? ` ${p.url}` : ''}`,
     );
-  if ((e.handovers ?? []).length > 0) out.push('', '== Produced, not published yet ==');
+  if ((e.handovers ?? []).length > 0) out.push('', '== Produced, not out yet ==');
   for (const h of e.handovers ?? [])
     out.push(
-      `  ${h.output}${h.speakerId ? ` (${speakerName(ctx, h.speakerId)})` : ''}: ${h.text}${h.image ? `, ${h.image}` : ''}`,
+      `  ${h.output}${h.speakerId ? ` (${speakerName(ctx, h.speakerId)})` : ''}: ${[h.text, h.image, h.files?.form, h.files?.receipts].filter(Boolean).join(', ')}`,
     );
   out.push('');
   out.push('== Identity (M4d) ==');

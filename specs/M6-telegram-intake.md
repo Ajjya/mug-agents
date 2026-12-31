@@ -150,6 +150,9 @@ and the model boundary in `event-model-boundary.test.ts`.
 
 ## The end of the chain (scoped 16 Dec, not built)
 
+> The expense report was built on 31 Dec, and differs from what is scoped here: `docs/record.md`, "The two files that close
+> an event". The closing form is still not built.
+
 What the record is for: the two documents that close an event, produced from it, attached as they are. Nothing is
 retyped.
 

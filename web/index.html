@@ -633,8 +633,14 @@
         if (!r) return h('p', { class: 'empty' }, 'No readiness.');
         // Only a cancelled event has no outputs to report: the text says so, as `event -- missing` does.
         if (!r.items.length) return h('p', { class: 'empty' }, r.text);
-        const word = (s) =>
-          s === 'produced' ? 'produced, not published' : s === 'outdated' ? 'out of date' : s;
+        const word = (s, consumer) =>
+          s === 'produced'
+            ? consumer === 'Expense report'
+              ? 'produced, to attach'
+              : 'produced, not published'
+            : s === 'outdated'
+              ? 'out of date'
+              : s;
         const owner = (o) => (o === 'you' ? 'your work' : o === 'the tool' ? "the tool's" : o);
         return h(
           'div',
@@ -644,7 +650,7 @@
               'div',
               { class: 'card' },
               h('strong', {}, it.consumer + ' '),
-              h('span', { class: 'pill ' + it.state }, word(it.state)),
+              h('span', { class: 'pill ' + it.state }, word(it.state, it.consumer)),
               it.position ? h('div', { class: 'from' }, it.position) : '',
               it.state === 'blocked'
                 ? h(
@@ -666,7 +672,15 @@
               it.state === 'produced' || it.state === 'outdated'
                 ? h('ul', {}, ...it.changed.map((c) => h('li', {}, 'changed: ' + c)))
                 : '',
-              it.artefact ? h('div', { class: 'from' }, it.artefact.text) : '',
+              it.artefact
+                ? h(
+                    'div',
+                    { class: 'from' },
+                    it.artefact.files
+                      ? Object.values(it.artefact.files).join(', ')
+                      : it.artefact.text,
+                  )
+                : '',
               it.on
                 ? h(
                     'div',

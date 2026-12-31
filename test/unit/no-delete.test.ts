@@ -36,6 +36,8 @@ const FILE_DELETES_ALLOWED: Record<string, number> = {
   // What the tool itself made a moment before: a conversion that failed, and the deck's rendered slides and work folder.
   [join('src', 'events', 'material.ts')]: 1,
   [join('src', 'deck', 'deck.service.ts')]: 2,
+  // Its own work folder in the system's temporary one: the filled form holds the organiser's address and signature.
+  [join('src', 'events', 'expense-recalc.ts')]: 1,
 };
 
 export const BANNED = [DRIVER_DELETE_CALL, DRIVER_DELETE_OPERATION, EXPORTED_DELETE_HELPER];

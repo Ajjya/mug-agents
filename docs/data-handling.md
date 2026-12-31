@@ -158,7 +158,8 @@ No bank detail is stored (src/privacy/bank-details.ts). Three checks, one detect
 PowerPoint files, archives and lock files (`BINARY_PATH`) are skipped, and so is any blob containing a NUL byte. If a
 PDF or a spreadsheet holding an IBAN is ever committed (a filled expense form with its wire-transfer block, say), no
 check will see it. On 2026-12-16 the history held no such file. Filled forms and receipts belong under `private/`,
-which git ignores.
+which git ignores. The one spreadsheet that is tracked is the blank expense form, and a test opens it and fails if
+it holds a name, an amount or a filled cell (`test/unit/expense-produce.test.ts`).
 
 The detector is a text scan: lower case, dashes or dots between groups, a value split over lines, or one built at run
 time from parts are not matched (recorded as tests in test/unit/no-bank-details.test.ts).

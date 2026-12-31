@@ -368,6 +368,13 @@ export type PublishedOutput = (typeof PUBLISHED_OUTPUTS)[number];
 export const isPublishedOutput = (o: string): o is PublishedOutput =>
   (PUBLISHED_OUTPUTS as readonly string[]).includes(o);
 
+/**
+ * What can wait as `produced`: those, and the expense report, which is not published. It is two files the organiser
+ * attaches to the closing form, so it has no URL, and it is done by `event produced`.
+ */
+export const HANDED_OVER_OUTPUTS = [...PUBLISHED_OUTPUTS, 'expense_report'] as const;
+export type HandedOverOutput = (typeof HANDED_OVER_OUTPUTS)[number];
+
 /** Where a published output is: a web address, never another scheme. */
 export const PublishedUrlSchema = url.refine(
   (u) => /^https?:\/\//i.test(u),
@@ -416,20 +423,30 @@ export type Produced = z.infer<typeof ProducedSchema>;
  */
 export const HandoverSchema = z
   .object({
-    output: z.enum(PUBLISHED_OUTPUTS),
+    output: z.enum(HANDED_OVER_OUTPUTS),
     speakerId: entityId.optional(),
     /** When the generator finished. */
     at: isoDate,
-    /** Repository-relative, under private/events/<eventId>/outputs/. */
-    text,
+    /** Repository-relative, under private/events/<eventId>/outputs/. Every output but the expense report. */
+    text: text.optional(),
     image: text.optional(),
+    /** The expense report: the filled form, and the receipts as one PDF. */
+    files: z.object({ form: text, receipts: text.optional() }).strict().optional(),
+    /** The facts it was made from (the listing's, the report's rows): it is stale once the record says otherwise. */
     shown: z.array(ShownFactSchema).optional(),
   })
   .strict()
   .refine(...speakerPostNamesSpeaker)
   .refine(
-    (p) => p.shown === undefined || p.output === 'listing',
-    'only the listing keeps what it shows',
+    (p) =>
+      p.output === 'expense_report'
+        ? p.files !== undefined && p.text === undefined && p.image === undefined
+        : p.files === undefined && p.text !== undefined,
+    'the expense report is files; every other output is a text',
+  )
+  .refine(
+    (p) => p.shown === undefined || p.output === 'listing' || p.output === 'expense_report',
+    'only the listing and the expense report keep what they show',
   );
 export type Handover = z.infer<typeof HandoverSchema>;
 

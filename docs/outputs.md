@@ -15,8 +15,8 @@ blocked -> ready -> produced -> live <-> outdated         the Luma page: created
   `private/events/<id>/outputs/`. Refused while the output is blocked, and once a post is published. No post or listing
   generator exists yet; this is the call it makes when it finishes.
 - **What waits, across all events**: `GET /api/waiting` answers `{ items: [...] }`, soonest event first. Each item has
-  `eventId`, `event`, `date`, `output` (`announcement`, `speaker_post`, `listing`), `speakerId`, `speaker`, `state`
-  (`produced` or `outdated`), `text`, `textPath`, `image` (absolute paths), `producedAt`, `url`, `changed`, `problem`.
+  `eventId`, `event`, `date`, `output` (`announcement`, `speaker_post`, `listing`, `expense_report`), `speakerId`, `speaker`, `state`
+  (`produced` or `outdated`), `text`, `textPath`, `image` (absolute paths), `files` (the expense report only), `producedAt`, `url`, `changed`, `problem`.
   A `produced` listing with something in `changed` was written before a fact changed: its text is stale.
 - **It is out**: `POST /api/events/<eventId>/published` with `{ output, url, speakerId?, at? }` (`speakerId` for a
   speaker post, `at` an ISO time, now by default). It needs `Content-Type: application/json` and
@@ -29,6 +29,15 @@ blocked -> ready -> produced -> live <-> outdated         the Luma page: created
   in code. If it does not name exactly one output, the bot asks and writes nothing.
 - **The daily digest** ends with a line of counts when anything waits ("2 posts waiting to publish · Luma page not created
   yet", or "Luma page out of date"), and has no such line otherwise.
+
+### The expense report
+
+`npm run event -- expense <id> produce` hands over two files, `form` (.xlsx) and `receipts` (.pdf), the same way: they are in
+`GET /api/waiting` under `files`, with `text` null, and the digest counts them ("1 expense report to attach to the closing
+form"). It is not published, so it has no URL and the `published` route does not take it. You attach both to the closing
+form yourself, then `npm run event -- produced <id> --what expense_report`. A line corrected in between is named in
+`changed`: run `produce` again, and the new files replace the ones that wait. What it checks first:
+[the record](record.md#what-the-expense-report-guarantees-today).
 
 **When the Luma page is out of date.** The facts its text was written from are kept with it, and compared with the record
 at every read (`src/events/listing-facts.ts`): nothing has to remember to flag it, and a fact changed back makes it

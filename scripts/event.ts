@@ -42,7 +42,8 @@ import { applyImport } from '../src/events/import-apply.js';
 import { MaterialError, storePhoto, storeSpeakerDeck } from '../src/events/material.js';
 import { createSpeakerFromName } from '../src/events/new-speaker.js';
 import { loadRecordContext } from '../src/events/record-context.js';
-import { localToUtcIso } from '../src/events/local-time.js';
+import { libreOffice } from '../src/events/expense-recalc.js';
+import { localToUtcIso, utcToLocal } from '../src/events/local-time.js';
 import { PublicationError, Publications, renderPublished } from '../src/events/publications.js';
 import { readiness, renderReadiness } from '../src/events/readiness.js';
 import { segmentSpeakers, withSpeakers } from '../src/events/talk-order.js';
@@ -67,7 +68,12 @@ import {
 } from '../src/repositories/speakers.repository.js';
 import { runCli } from './cli.js';
 import { Confirmer, confirmAll } from './event-confirm.js';
-import { ExpenseUsageError, expenseCommand, receiptsCommand } from './event-expense.js';
+import {
+  ExpenseUsageError,
+  expenseCommand,
+  produceReportCommand,
+  receiptsCommand,
+} from './event-expense.js';
 
 const USAGE = `Usage: npm run event -- <command> [options]
 
@@ -134,7 +140,15 @@ the proposals are printed and nothing is written.
   expense <id> accept           writes the last receipts draft, exactly as shown, to the record
   expense <id> [list]           the lines, their receipts and the computed totals
   expense <id> form             the lines as the expense form's rows (MM/DD/YY) and totals. Refused while a line has
-                                neither its receipt nor a recorded reason why there is none
+                                neither its receipt nor a recorded reason why there is none, a receipt has no line, or
+                                the lines do not add up to one total
+  expense <id> produce [--check]
+                                the two files for the closing form: the expense report (.xlsx, your name, email, phone,
+                                address and signature filled in where they are set up) and its receipts as one PDF, in
+                                the order of its rows. The same refusals as "form", the PDF's page order, and every total
+                                recalculated with LibreOffice; nothing is
+                                written unless all of it holds. --check writes nothing at all. Once you have attached
+                                them: produced <id> --what expense_report
   expense <id> check --form <filled.xlsx>
                                 the filled form against the record: spellings, dates, split lines, sample rows, totals
   expense <id> add --date YYYY-MM-DD --merchant "as printed" --description "..." --amount 12,30
@@ -188,6 +202,7 @@ const { values, positionals } = parseArgs({
     category: { type: 'string' },
     currency: { type: 'string' },
     form: { type: 'string' },
+    check: { type: 'boolean' },
     what: { type: 'string' },
     url: { type: 'string' },
     image: { type: 'string' },
@@ -325,6 +340,10 @@ runCli(
           }
           await admin.patch(e._id, (cur) => ({
             produced: [...(cur.produced ?? []).filter((p) => !same(p)), entry],
+            // Done: it no longer waits. Its files stay in the event's folder.
+            ...(cur.handovers?.some((h) => h.output === entry.output)
+              ? { handovers: cur.handovers.filter((h) => h.output !== entry.output) }
+              : {}),
           }));
           console.log('Written.');
           return 0;
@@ -346,7 +365,7 @@ runCli(
             },
             'event handover',
           );
-          console.log(`Produced, not published yet: ${output}\n  ${h.text}`);
+          console.log(`Produced, not published yet: ${output}\n  ${h.text ?? ''}`);
           if (h.image) console.log(`  ${h.image}`);
           return 0;
         }
@@ -887,6 +906,32 @@ runCli(
         }
         case 'expense': {
           const e = await admin.find(eventArg(target));
+          if (sub === 'produce') {
+            const now = new Date();
+            const ctx = await ctxOf(e);
+            return await produceReportCommand(
+              {
+                eventId: e._id,
+                lines: e.expenses ?? [],
+                organiser: {
+                  ...organiser,
+                  ...(config.ORGANISER_PHONE ? { phone: config.ORGANISER_PHONE } : {}),
+                  ...(config.ORGANISER_POSTAL_ADDRESS
+                    ? { postalAddress: config.ORGANISER_POSTAL_ADDRESS }
+                    : {}),
+                },
+                signedOn: utcToLocal(now.toISOString(), timeZone).day,
+                root: process.cwd(),
+                recalculate: libreOffice(config.DECK_SOFFICE),
+              },
+              values.check
+                ? undefined
+                : (files) =>
+                    app
+                      .get(Publications, { strict: false })
+                      .handOverReport(ctx, files, 'event expense produce'),
+            );
+          }
           return await expenseCommand(
             e,
             {

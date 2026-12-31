@@ -242,6 +242,14 @@ const baseEnvSchema = z.object({
    */
   ORGANISER_NAME: z.string().trim().min(1).optional(),
   ORGANISER_EMAIL: z.email().optional(),
+  /** For the expense report only, printed as typed. Config, not the record: neither is ever stored with an event. */
+  ORGANISER_PHONE: z.string().trim().min(1).optional(),
+  /** One line, as the form prints it. */
+  ORGANISER_POSTAL_ADDRESS: z
+    .string()
+    .trim()
+    .regex(/^[^\r\n]+$/, 'one line')
+    .optional(),
   /**
    * M6, Telegram intake: the bot's token (a secret: never logged, never in an error) and the ONE chat it answers.
    * Both are needed to start the bot; `telegram whoami` needs only the token, to find the chat id.
@@ -309,7 +317,7 @@ const baseEnvSchema = z.object({
     .toLowerCase()
     .regex(/^[0-9a-f]{64}$/, 'must be a SHA-256, 64 hexadecimal digits')
     .default('86851803af2db84c50db1a898de6d3ff212c11589aada3d72347ecbad1fda557'),
-  /** A Python with tools/deck/requirements.txt, and LibreOffice. */
+  /** A Python with tools/deck/requirements.txt, and LibreOffice (which also recalculates the expense report). */
   DECK_PYTHON: z.string().trim().min(1).default('private/deck/venv/bin/python'),
   DECK_SOFFICE: z
     .string()

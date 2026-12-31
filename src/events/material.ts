@@ -345,6 +345,21 @@ export function storeOutput(
   return { text: rel(root, dest), image: rel(root, image) };
 }
 
+/** The expense report's two files, beside the outputs that wait to be published. */
+export function storeReport(
+  eventId: string,
+  a: { form: Buffer; receipts?: Buffer },
+  opts: StoreOptions = {},
+): { form: string; receipts?: string } {
+  const put = (name: string, ext: string, bytes: Buffer): string => {
+    const { root, dest } = destination('outputs', eventId, name, ext, opts);
+    writeFileSync(dest, bytes, { mode: 0o600, flag: 'wx' });
+    return rel(root, dest);
+  };
+  const form = put('expense-report', '.xlsx', a.form);
+  return a.receipts ? { form, receipts: put('expense-receipts', '.pdf', a.receipts) } : { form };
+}
+
 /** §5.6. Any non-empty file: PDF, PowerPoint, Keynote. Extracting an image from it is a later milestone's job. */
 export function storeSpeakerDeck(
   eventId: string,

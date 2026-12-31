@@ -2,7 +2,9 @@ import { readFileSync } from 'node:fs';
 import { z } from 'zod';
 import {
   PublishedUrlSchema,
+  isPublishedOutput,
   type Event,
+  type HandedOverOutput,
   type Handover,
   type Produced,
   type PublishedOutput,
@@ -12,7 +14,8 @@ import { declareWrite, type WriteDeclaration } from '../record/provenance.js';
 import type { EventAdmin } from './event-admin.js';
 import { listingFacts } from './listing-facts.js';
 import { utcToLocal } from './local-time.js';
-import { storeOutput } from './material.js';
+import { reportFacts } from './expense-form.js';
+import { storeOutput, storeReport } from './material.js';
 import { readPublishedNote, resolvePublished, type Target } from './publication-note.js';
 import { blockedOn, dayMonth, isOver, OUTPUT_OF, readiness, type Readiness } from './readiness.js';
 import { insideEventFolder } from './receipt-files.js';
@@ -21,7 +24,8 @@ import { speakerName, type RecordContext } from './record-view.js';
 /**
  * The stage between "can be produced" and "published". A generator hands its artefact over (`handOver`); a chat asks
  * what waits, across all events (`waiting`); and once it is out, it is marked published (`markPublished`), by the
- * chat's one route or by a sentence typed to the bot (`typed`).
+ * chat's one route or by a sentence typed to the bot (`typed`). The expense report waits the same way (`handOverReport`),
+ * and is never published: `event produced` records it as done, and `markPublished` does not take it.
  *
  * `markPublished` IS THE EXCEPTION to "every write is a proposal you confirm": the organiser has just said yes to the
  * chat, and the worst a wrong call does is put a bad URL on something already published. It writes where an output is
@@ -45,7 +49,7 @@ export interface WaitingItem {
   event: string;
   /** The event's local day. */
   date: string | null;
-  output: PublishedOutput;
+  output: HandedOverOutput;
   speakerId: string | null;
   speaker: string | null;
   /** `produced`: publish it. `outdated` (the Luma page only): it is up at `url`, and needs updating. */
@@ -55,9 +59,11 @@ export interface WaitingItem {
   /** Absolute paths. */
   textPath: string | null;
   image: string | null;
+  /** The expense report's two files, absolute; null for every other output. `receipts` is null when no row has one. */
+  files: { form: string | null; receipts: string | null } | null;
   producedAt: string | null;
   url: string | null;
-  /** Facts that changed since the text was written (the listing only). With state `produced`: the text is stale. */
+  /** Facts that changed since it was made (the listing, and the expense report's rows). With state `produced`: the text is stale. */
   changed: string[];
   problem: string | null;
 }
@@ -86,6 +92,12 @@ export interface PublicationDeps {
   root: string;
 }
 
+/** One output of one event: a speaker post names its speaker. */
+interface Which {
+  output: HandedOverOutput;
+  speakerId?: string;
+}
+
 const lc = (s: string | undefined): string => (s ?? '').toLowerCase();
 const same =
   (t: { output: string; speakerId?: string | undefined }) =>
@@ -102,19 +114,21 @@ const each = (list: Readiness[]): Readiness[] =>
 export class Publications {
   constructor(private readonly d: PublicationDeps) {}
 
-  private stateOf(ctx: RecordContext, t: Omit<Target, 'eventId'>): Readiness | undefined {
+  private stateOf(ctx: RecordContext, t: Which): Readiness | undefined {
     return each(readiness(ctx, this.d.now())).find(
       (r) => OUTPUT_OF[r.consumer] === t.output && lc(r.speakerId) === lc(t.speakerId),
     );
   }
 
-  private name(ctx: RecordContext, t: Omit<Target, 'eventId'>): string {
+  private name(ctx: RecordContext, t: Which): string {
     const what =
       t.output === 'listing'
         ? 'the Luma page'
         : t.output === 'announcement'
           ? 'the announcement post'
-          : `the post about ${speakerName(ctx, t.speakerId ?? '')}`;
+          : t.output === 'expense_report'
+            ? 'the expense report'
+            : `the post about ${speakerName(ctx, t.speakerId ?? '')}`;
     return `${what} of ${ctx.event.title}`;
   }
 
@@ -138,6 +152,49 @@ export class Publications {
       throw new PublicationError(
         `The text of ${what} has a bank detail in it: nothing was recorded.`,
       );
+    this.mustBeOwed(ctx, a);
+    const files = storeOutput(
+      ctx.event._id,
+      a.speakerId ? `${a.output}-${a.speakerId.toLowerCase()}` : a.output,
+      { text, ...(a.image ? { image: a.image } : {}) },
+      { root: this.d.root, now: this.d.now() },
+    );
+    return await this.record(
+      ctx,
+      {
+        output: a.output,
+        ...(a.speakerId ? { speakerId: a.speakerId } : {}),
+        at: this.d.now().toISOString(),
+        ...files,
+        ...(a.output === 'listing' ? { shown: listingFacts(ctx) } : {}),
+      },
+      generator,
+    );
+  }
+
+  /** The expense report's two files, already checked (events/expense-produce.ts). Made again, it replaces the one that waits. */
+  async handOverReport(
+    ctx: RecordContext,
+    files: { form: Buffer; receipts?: Buffer },
+    generator: string,
+  ): Promise<Handover> {
+    this.mustBeOwed(ctx, { output: 'expense_report' });
+    const now = this.d.now();
+    return await this.record(
+      ctx,
+      {
+        output: 'expense_report',
+        at: now.toISOString(),
+        files: storeReport(ctx.event._id, files, { root: this.d.root, now }),
+        shown: reportFacts(ctx.event.expenses ?? []),
+      },
+      generator,
+    );
+  }
+
+  /** Refuses, before a file is stored, what nobody waits for. */
+  private mustBeOwed(ctx: RecordContext, a: Which): void {
+    const what = this.name(ctx, a);
     const now = this.stateOf(ctx, a);
     if (!now)
       throw new PublicationError(
@@ -148,20 +205,12 @@ export class Publications {
         `${what} is blocked on ${blockedOn(now.blockedBy)}: nothing was recorded.`,
       );
     if (now.state === 'done')
-      throw new PublicationError(`${what} is already published: nothing was recorded.`);
-    const files = storeOutput(
-      ctx.event._id,
-      a.speakerId ? `${a.output}-${a.speakerId.toLowerCase()}` : a.output,
-      { text, ...(a.image ? { image: a.image } : {}) },
-      { root: this.d.root, now: this.d.now() },
-    );
-    const entry: Handover = {
-      output: a.output,
-      ...(a.speakerId ? { speakerId: a.speakerId } : {}),
-      at: this.d.now().toISOString(),
-      ...files,
-      ...(a.output === 'listing' ? { shown: listingFacts(ctx) } : {}),
-    };
+      throw new PublicationError(
+        `${what} is already ${isPublishedOutput(a.output) ? 'published' : 'recorded as done'}: nothing was recorded.`,
+      );
+  }
+
+  private async record(ctx: RecordContext, entry: Handover, generator: string): Promise<Handover> {
     await declareWrite({ via: 'agent', source: { kind: 'agent', name: generator } }, () =>
       this.d.admin.patch(ctx.event._id, (cur) => ({
         handovers: [...(cur.handovers ?? []).filter((p) => !same(entry)(p)), entry],
@@ -195,21 +244,25 @@ export class Publications {
       (p && insideEventFolder(e._id, p, this.d.root)) ?? null;
     const textPath = file(a?.text);
     const image = file(a?.image);
+    const files = a?.files ? { form: file(a.files.form), receipts: file(a.files.receipts) } : null;
     const gone = [
-      ...(a && !textPath ? [`the text (${a.text})`] : []),
+      ...(a?.text && !textPath ? [`the text (${a.text})`] : []),
       ...(a?.image && !image ? [`the image (${a.image})`] : []),
+      ...(a?.files && !files?.form ? [`the form (${a.files.form})`] : []),
+      ...(a?.files?.receipts && !files?.receipts ? [`the receipts (${a.files.receipts})`] : []),
     ];
     return {
       eventId: e._id,
       event: e.title,
       date: e.date ? utcToLocal(e.date, ctx.timeZone).day : null,
-      output: OUTPUT_OF[r.consumer] as PublishedOutput,
+      output: OUTPUT_OF[r.consumer] as HandedOverOutput,
       speakerId: r.speakerId ?? null,
       speaker: r.speakerId ? speakerName(ctx, r.speakerId) : null,
       state: r.state,
       text: textPath ? readFileSync(textPath, 'utf8').trimEnd() : null,
       textPath,
       image,
+      files,
       producedAt: a?.at ?? null,
       url: r.state === 'outdated' ? r.url : null,
       changed: r.changed,
@@ -304,11 +357,17 @@ export class Publications {
     }
     const waiting = (await this.waiting())
       .filter((w) => w.state === 'produced')
-      .map((w): Target => ({
-        eventId: w.eventId,
-        output: w.output,
-        ...(w.speakerId ? { speakerId: w.speakerId } : {}),
-      }));
+      .flatMap((w): Target[] =>
+        isPublishedOutput(w.output)
+          ? [
+              {
+                eventId: w.eventId,
+                output: w.output,
+                ...(w.speakerId ? { speakerId: w.speakerId } : {}),
+              },
+            ]
+          : [],
+      );
     const r = resolvePublished(note, contexts, waiting);
     if (r.kind === 'note') return undefined;
     if (r.kind === 'ask')
@@ -344,7 +403,8 @@ const plural = (n: number, one: string, many: string): string =>
 export function waitingLine(
   items: readonly Pick<WaitingItem, 'output' | 'state'>[],
 ): string | undefined {
-  const posts = items.filter((i) => i.output !== 'listing').length;
+  const reports = items.filter((i) => i.output === 'expense_report').length;
+  const posts = items.filter((i) => i.output !== 'listing').length - reports;
   const pages = items.filter((i) => i.output === 'listing');
   const page = (n: number, words: string): string[] =>
     n === 0 ? [] : [n === 1 ? `Luma page ${words}` : `${String(n)} Luma pages ${words}`];
@@ -352,6 +412,9 @@ export function waitingLine(
     ...(posts > 0 ? [`${plural(posts, 'post', 'posts')} waiting to publish`] : []),
     ...page(pages.filter((i) => i.state === 'produced').length, 'not created yet'),
     ...page(pages.filter((i) => i.state === 'outdated').length, 'out of date'),
+    ...(reports > 0
+      ? [`${plural(reports, 'expense report', 'expense reports')} to attach to the closing form`]
+      : []),
   ];
   return parts.length > 0 ? parts.join(' · ') : undefined;
 }

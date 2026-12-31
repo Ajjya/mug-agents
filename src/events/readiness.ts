@@ -1,5 +1,6 @@
 import type { EventSpeaker, Handover, Produced, ProducedOutput } from '../domain/event.schema.js';
 import { deckPlan } from '../deck/deck-plan.js';
+import { reportFacts } from './expense-form.js';
 import { isUnexplained } from './expense-guards.js';
 import { changedFacts, listingFacts } from './listing-facts.js';
 import { utcToLocal } from './local-time.js';
@@ -340,7 +341,8 @@ export function readiness(
     if (blockedBy.length > 0) return { state: 'blocked', consumer, label, blockedBy, ...at };
     // After the preconditions: a text written for a speaker who is no longer confirmed must not go out.
     if (artefact) {
-      const changed = artefact.shown ? changedFacts(artefact.shown, listingFacts(ctx)) : [];
+      const now = output === 'expense_report' ? reportFacts(e.expenses ?? []) : listingFacts(ctx);
+      const changed = artefact.shown ? changedFacts(artefact.shown, now) : [];
       return { state: 'produced', consumer, label, artefact, changed, ...at };
     }
     return { state: 'ready', consumer, label, toFill, ...at };
@@ -627,12 +629,24 @@ function headOf(r: Readiness): string {
     case 'outdated':
       return `OUT OF DATE since it was last updated (${r.on.slice(0, 10)}) ${r.url}`;
     case 'produced':
-      return `${partly(r, 'produced')}, not published yet`;
+      return r.consumer === 'Expense report'
+        ? 'produced, to attach to the closing form'
+        : `${partly(r, 'produced')}, not published yet`;
     case 'ready':
       return partly(r, 'ready');
     case 'blocked':
       return `blocked on ${blockedOn(r.blockedBy)}`;
   }
+}
+
+/** The files of what waits, by what each is, in the order they are shown. */
+export function artefactFiles(a: Handover): Record<string, string> {
+  return {
+    ...(a.text ? { text: a.text } : {}),
+    ...(a.image ? { image: a.image } : {}),
+    ...(a.files ? { form: a.files.form } : {}),
+    ...(a.files?.receipts ? { receipts: a.files.receipts } : {}),
+  };
 }
 
 function renderOne(r: Readiness, indent: string, out: string[]): void {
@@ -651,8 +665,7 @@ function renderOne(r: Readiness, indent: string, out: string[]): void {
       );
     if (r.artefact)
       out.push(
-        `${inner}text: ${r.artefact.text}`,
-        ...(r.artefact.image ? [`${inner}image: ${r.artefact.image}`] : []),
+        ...Object.entries(artefactFiles(r.artefact)).map(([k, path]) => `${inner}${k}: ${path}`),
       );
   }
   if (r.state === 'ready')
