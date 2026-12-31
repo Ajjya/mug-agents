@@ -1,10 +1,11 @@
-import type { Event } from '../domain/event.schema.js';
+import type { Event, ProducedOutput } from '../domain/event.schema.js';
 import { utcToLocal } from './local-time.js';
 import {
   dayMonth,
   daysBetween,
   GUIDANCE_WEEKS,
   isOver,
+  OUTPUT_OF,
   readiness,
   span,
   type Consumer,
@@ -49,6 +50,10 @@ export interface WorkLine {
   text: string;
   /** What the line stands for, one key each, to tell a new line from one that was there. Ids, never names. */
   keys: string[];
+  /** Can be done now: which output, as the published route names it, for which speakers, and how it is made. */
+  output?: ProducedOutput;
+  speakerIds?: string[];
+  way?: Way;
 }
 
 export interface EventWork {
@@ -122,7 +127,10 @@ export function eventWork(
 
   // ---- can be done now: one line per output, the speaker posts in the same state together ----
   const makes = (r: Readiness, way: Way): boolean => MADE[r.consumer].way === way;
-  const can = new Map<string, { text: string; note?: string; keys: string[] }>();
+  const can = new Map<
+    string,
+    { consumer: Consumer; note: string; keys: string[]; speakerIds: string[] }
+  >();
   for (const r of list) {
     const d = doable(r);
     // The daily run builds the deck: there is nothing to do for it.
@@ -139,11 +147,8 @@ export function eventWork(
         : []),
     ].join('; ');
     const id = `${r.consumer}|${notes}`;
-    const line = can.get(id) ?? {
-      text: NAME[r.consumer],
-      keys: [],
-      ...(notes ? { note: notes } : {}),
-    };
+    const line = can.get(id) ?? { consumer: r.consumer, note: notes, keys: [], speakerIds: [] };
+    if (r.speakerId) line.speakerIds.push(r.speakerId);
     line.keys.push(key('now', r.consumer, r.speakerId?.toLowerCase() ?? '', d.state));
     can.set(id, line);
   }
@@ -179,9 +184,12 @@ export function eventWork(
     day,
     over,
     heading: day === null ? 'An event with no date' : heading(day, today, over ? undefined : when),
-    now: [...can.values()].map(({ text, note, keys }) => ({
-      text: `${keys.length > 1 ? plural(keys.length, text) : text}${note ? `: ${note}` : ''}`,
+    now: [...can.values()].map(({ consumer, note, keys, speakerIds }) => ({
+      text: `${keys.length > 1 ? plural(keys.length, NAME[consumer]) : NAME[consumer]}: ${note}`,
       keys,
+      output: OUTPUT_OF[consumer],
+      ...(speakerIds.length > 0 ? { speakerIds } : {}),
+      way: MADE[consumer].way,
     })),
     you,
     event: waits,
@@ -246,22 +254,19 @@ export function remember(
   };
 }
 
+/** Not on the list of the last earlier day. Never so while there is no such list. */
+export const isNew = (l: WorkLine, before: readonly string[] | undefined): boolean =>
+  before !== undefined && l.keys.some((k) => !before.includes(k));
+
 export function renderWork(
   list: readonly EventWork[],
   before: readonly string[] | undefined,
 ): string[] {
-  const was = before && new Set(before);
   // What waits on the event, or has nothing to make it, asks for nothing: it is never marked.
   const section = (title: string, lines: readonly WorkLine[], marked: boolean): string[] =>
     lines.length === 0
       ? []
-      : [
-          title,
-          ...lines.map(
-            (l) =>
-              `  • ${l.text}${marked && was && l.keys.some((k) => !was.has(k)) ? ' (new)' : ''}`,
-          ),
-        ];
+      : [title, ...lines.map((l) => `  • ${l.text}${marked && isNew(l, before) ? ' (new)' : ''}`)];
   const together = (lines: readonly WorkLine[]): WorkLine[] =>
     lines.length === 0 ? [] : [{ text: lines.map((l) => l.text).join(', '), keys: [] }];
   return list.flatMap((w, i) => [

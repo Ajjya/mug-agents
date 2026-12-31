@@ -14,6 +14,14 @@ _Front page to come._
 - [Design](docs/design.md): where a change is documented, the design notes
 - [Data handling](docs/data-handling.md): what leaves the machine
 
+## Post examples
+
+`private/posts/` holds the organiser's own posts, which a chat reads to write the next one:
+`announcement/`, `speaker/`, `thanks/` and `not-like-this/` ([Outputs](docs/outputs.md#post-examples)).
+
+Git ignores everything under `private/`: a clone has none of these files, and git does not back them up. **Do not treat
+the folder as the only copy.** The posts themselves are on LinkedIn, and can be copied from there again.
+
 ## License
 
 [MIT](LICENSE)

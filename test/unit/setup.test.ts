@@ -13,12 +13,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { readEnv } from '../../src/config/env.schema.js';
 import { SIGNATURE_PATH, TEMPLATE_PATH } from '../../src/events/expense-workbook.js';
 import { fileStates } from '../../src/events/needed-files.js';
-import {
-  ANNOUNCEMENT_EXAMPLES,
-  EXAMPLE_KEY,
-  renderSetup,
-  setupItems,
-} from '../../src/setup/setup.js';
+import { POST_FOLDERS, POSTS_DIR } from '../../src/events/post-examples.js';
+import { EXAMPLE_KEY, renderSetup, setupItems } from '../../src/setup/setup.js';
 
 /** `npm run init`: the first thing anyone who clones this sees. */
 
@@ -50,13 +46,8 @@ const missing = (env: Record<string, string>): string[] =>
     .filter((i) => i.missing !== undefined)
     .map((i) => i.name);
 const fill = (): void => {
-  for (const p of [
-    '.env',
-    TEMPLATE_PATH,
-    ...Object.values(PATHS),
-    `${ANNOUNCEMENT_EXAMPLES}one.md`,
-  ])
-    put(p);
+  for (const p of ['.env', TEMPLATE_PATH, ...Object.values(PATHS)]) put(p);
+  for (const f of Object.keys(POST_FOLDERS)) put(`${POSTS_DIR}/${f}/one.md`);
   put(SIGNATURE_PATH, Buffer.from([0xff, 0xd8, 0xff, 0xe0]));
 };
 
@@ -122,8 +113,8 @@ describe('npm run init', () => {
   it('an empty folder of examples is none', () => {
     fill();
     root = mkdtempSync(join(tmpdir(), 'setup-'));
-    put(`${ANNOUNCEMENT_EXAMPLES}.DS_Store`);
-    expect(missing(FULL)).toContain(ANNOUNCEMENT_EXAMPLES);
+    put(`${POSTS_DIR}/announcement/.DS_Store`);
+    expect(missing(FULL)).toContain(`${POSTS_DIR}/announcement/`);
   });
 
   it('before npm ci it says to run that, not that tsc is not found', () => {

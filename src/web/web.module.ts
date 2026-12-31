@@ -3,6 +3,7 @@ import type { Db } from 'mongodb';
 import { APP_CONFIG, APP_ROOT } from '../config/config.module.js';
 import { allPages } from '../agents/planner/plan-persistence.js';
 import type { AppConfig } from '../config/env.schema.js';
+import { eventSlides } from '../deck/deck-slides.js';
 import { eventMailReaderFor } from '../events/event-mail.js';
 import { recordContextLoader } from '../events/record-context.js';
 import { IntakeModule } from '../intake/intake.module.js';
@@ -66,6 +67,7 @@ import { RECORD_QUERIES, WEB_ROOT, WebController } from './web.controller.js';
             const n = await legacy.findById(id);
             return n ? { text: n.text, receivedAt: n.receivedAt } : null;
           },
+          slides: (ctx) => eventSlides(ctx, config.DECK_OUTPUT_DIR, root),
           timeZone: config.EVENT_TIME_ZONE,
           now: () => new Date(),
           root,

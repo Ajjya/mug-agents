@@ -31,6 +31,37 @@ blocked -> ready -> produced -> live <-> outdated         the Luma page: created
   in code. If it does not name exactly one output, the bot asks and writes nothing.
 - **The morning list** has it under "Can be done now": [Your list](daily.md#your-list).
 
+### What a chat reads
+
+A chat writes the posts with you; the app writes none. It arrives knowing nothing, so everything it needs is a `GET` on
+the page's address (`http://127.0.0.1:3000`). These reads write nothing, and take no file path.
+
+- **`/api/work`**: your list, as the morning report has it ([Your list](daily.md#your-list)), for every event. Here it has
+  the title and `eventId`, and each line of `now` has its `output` (the name `/published` takes), `speakerIds` for
+  speaker posts, `way` (`chat`, `hand`, `command`) and `new`. `/api/waiting` stays the place for the text itself.
+- **`/api/events/<id>/facts`**: one event, to write from. `facts` are what the Luma page shows, confirmed speakers only.
+  `speakers` has everyone who has not declined, with `confirmed`, `linkedin` and `photo`: one with `confirmed: false` is
+  not to be named in a post. Also the registration link, the activation form's answers, the run of show, the outcome,
+  and what each output lacks.
+- **`/api/events/<id>/slides`**: the slide images, `{ images: [{ name, path, ready }], problem }`, paths absolute.
+  `ready: false` is a slide with something missing (`NOT-READY` in its name): not one to publish. With no images,
+  `problem` says why.
+- **`/api/post-examples`**: your own posts to write like, and those not to, from the files below.
+
+### Post examples
+
+Text files (`.txt` or `.md`), one post each, that you edit in any editor. They are read at every call.
+
+```
+private/posts/
+  announcement/    event announcements
+  speaker/         speaker posts
+  thanks/          thank-you posts after an event
+  not-like-this/   posts that did not work; the first line says why: "Why: too many hashtags"
+```
+
+A file that is not read (another type, empty, a link) is named in `skipped`. `npm run init` says which folders are empty.
+
 ### The expense report
 
 `npm run event -- expense <id> produce` hands over two files, `form` (.xlsx) and `receipts` (.pdf), the same way: they are in

@@ -923,6 +923,7 @@ describe('the page: a value a note removed shows how, not a bare "(empty)"', () 
       proposals: new InMemoryProposalsRepository(),
       message: () => Promise.resolve(null),
       legacyNote: () => Promise.resolve(null),
+      slides: () => ({ images: [], problem: null }),
       timeZone: TZ,
       now: () => new Date('2026-12-16T10:00:00Z'),
       root: process.cwd(),

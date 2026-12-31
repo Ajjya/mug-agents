@@ -124,7 +124,7 @@ export function folderName(ctx: RecordContext, prefix: string): string {
 }
 
 /** The one folder whose name starts with the day. None: undefined. Two: stop and ask. */
-function findFolder(assets: string, prefix: string): string | undefined {
+export function findFolder(assets: string, prefix: string): string | undefined {
   const found = readdirSync(assets)
     .filter((n) => n.startsWith(prefix) && !/^\d/.test(n.slice(prefix.length)))
     .filter((n) => statSync(join(assets, n), { throwIfNoEntry: false })?.isDirectory())

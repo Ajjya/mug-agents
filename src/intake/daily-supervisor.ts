@@ -82,6 +82,18 @@ export interface NoticeDays {
   set(kind: NoticeKind, day: string): void;
 }
 
+/** private/daily/state.json, read and nothing made. One that cannot be read counts as none. */
+export function readDailyState(dir: string): DailyState {
+  const none: DailyState = { notices: {}, undelivered: [] };
+  const path = join(dir, 'state.json');
+  if (!existsSync(path)) return none;
+  try {
+    return { ...none, ...(JSON.parse(readFileSync(path, 'utf8')) as Partial<DailyState>) };
+  } catch {
+    return none;
+  }
+}
+
 /** The state file: written whole through a temporary file and a rename, so a crash mid-write leaves the old one. */
 export class DailyFiles implements NoticeDays {
   private state: DailyState;
@@ -95,14 +107,7 @@ export class DailyFiles implements NoticeDays {
   }
 
   private read(): DailyState {
-    if (!existsSync(this.path)) return { notices: {}, undelivered: [] };
-    try {
-      const s = JSON.parse(readFileSync(this.path, 'utf8')) as Partial<DailyState>;
-      return { notices: s.notices ?? {}, undelivered: s.undelivered ?? [], ...s };
-    } catch {
-      // A state file that cannot be read is replaced; that it was unreadable is not worth a silent stop.
-      return { notices: {}, undelivered: [] };
-    }
+    return readDailyState(this.dir);
   }
 
   /** Read from the file each time: the supervisor and the run inside it each hold their own DailyFiles. */

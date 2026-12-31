@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import type { Event, ExpenseLine, FieldSource } from '../domain/event.schema.js';
 import type { Organisation } from '../domain/organisation.schema.js';
@@ -11,12 +12,22 @@ import {
   type Orphan,
   receiptsState,
 } from '../events/receipt-files.js';
-import { readiness, renderReadiness, type Readiness } from '../events/readiness.js';
+import { isOver, readiness, renderReadiness, type Readiness } from '../events/readiness.js';
+import { listingFacts } from '../events/listing-facts.js';
+import { postExamples, type PostExamples } from '../events/post-examples.js';
+import { isSkipped } from '../events/talk-order.js';
+import { comparedWith, isNew, workList, type WorkLine } from '../events/work-list.js';
+import { readDailyState } from '../intake/daily-supervisor.js';
+import type { EventSlides } from '../deck/deck-slides.js';
 import { utcToLocal, weekdayName } from '../events/local-time.js';
 import {
+  activationForm,
+  activeTalks,
   cityOf,
   isConfirmed,
+  isDeclined,
   personName,
+  registrationLink,
   renderBrief,
   segmentLine,
   speakerName,
@@ -83,6 +94,8 @@ interface RecordDeps {
   message: (id: string) => Promise<{ from: string; receivedAt: string } | null>;
   /** An M6 Telegram note by id: its text and when it was written. */
   legacyNote: (id: string) => Promise<{ text: string; receivedAt: string } | null>;
+  /** The event's slide images, where the daily run leaves them. */
+  slides: (ctx: RecordContext) => EventSlides;
   timeZone: string;
   now: () => Date;
   root: string;
@@ -593,6 +606,83 @@ export class RecordQueries {
       receiptsState(e._id, this.d.root),
     );
     return { items, text: renderReadiness(items) };
+  }
+
+  // ---- what a chat needs: it arrives knowing nothing, and keeps nothing ---------------------------------
+
+  /** The organiser's list, as the morning report has it, with the titles the report leaves out. */
+  async work(): Promise<{ events: unknown[] }> {
+    const now = this.d.now();
+    const all = await this.d.events.list();
+    const list = await workList({
+      events: () => Promise.resolve(all),
+      context: this.d.context,
+      receipts: (id) => receiptsState(id, this.d.root),
+      now,
+    });
+    const before = comparedWith(
+      readDailyState(join(this.d.root, 'private', 'daily')).list,
+      utcToLocal(now.toISOString(), this.d.timeZone).day,
+    );
+    const lines = (ls: WorkLine[], marked: boolean): unknown[] =>
+      ls.map(({ keys, ...l }) => ({ ...l, new: marked && isNew({ ...l, keys }, before) }));
+    return {
+      events: list.map((w) => ({
+        eventId: w.eventId,
+        title: all.find((e) => e._id === w.eventId)?.title ?? null,
+        day: w.day,
+        over: w.over,
+        heading: w.heading,
+        now: lines(w.now, true),
+        you: lines(w.you, true),
+        event: lines(w.event, false),
+        unmade: lines(w.unmade, false),
+      })),
+    };
+  }
+
+  /**
+   * One event's facts, to write from. `facts` are the ones the Luma page shows, in the same words the record compares
+   * them by (listing-facts.ts): only confirmed speakers are in them. The rest is what they leave out on purpose.
+   */
+  async facts(id: string): Promise<object | null> {
+    const e = await this.d.events.findById(id);
+    if (!e) return null;
+    const ctx = await this.d.context(e);
+    const now = this.d.now();
+    return {
+      eventId: e._id,
+      title: e.title,
+      phase: e.phase,
+      day: e.date ? utcToLocal(e.date, ctx.timeZone).day : null,
+      over: isOver(ctx, now),
+      facts: listingFacts(ctx),
+      registrationLink: registrationLink(e) ?? null,
+      capacity: e.capacity?.value ?? null,
+      city: cityOf(ctx) ?? null,
+      speakers: activeTalks(ctx).map((t) => ({
+        speakerId: t.speakerId,
+        name: speakerName(ctx, t.speakerId),
+        confirmed: isConfirmed(ctx, t),
+        linkedin: ctx.speakers.get(t.speakerId.toLowerCase())?.handles.linkedin ?? null,
+        photo: (t.photo && insideEventFolder(e._id, t.photo.path, this.d.root)) ?? null,
+      })),
+      activationForm: activationForm(ctx).map((l) => ({ label: l.label, value: l.value ?? null })),
+      runOfShow: (e.runOfShow ?? [])
+        .filter((r) => !isSkipped(r, (s) => isDeclined(ctx, s)))
+        .map((r) => segmentLine(ctx, r)),
+      outcome: e.outcome ?? null,
+      readiness: renderReadiness(readiness(ctx, now, receiptsState(e._id, this.d.root))),
+    };
+  }
+
+  async slides(id: string): Promise<EventSlides | null> {
+    const e = await this.d.events.findById(id);
+    return e ? this.d.slides(await this.d.context(e)) : null;
+  }
+
+  postExamples(): PostExamples {
+    return postExamples(this.d.root);
   }
 
   async expenses(id: string): Promise<{

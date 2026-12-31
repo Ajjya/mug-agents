@@ -1,7 +1,8 @@
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { type PartialEnv, mailCredentials } from '../config/env.schema.js';
 import { fileStates } from '../events/needed-files.js';
+import { POST_FOLDERS, postExamples, POSTS_DIR, type PostFolder } from '../events/post-examples.js';
 
 /**
  * `npm run init`: what this machine has and what it lacks, each missing thing with what it is for. A report, not a
@@ -17,8 +18,6 @@ export interface SetupItem {
 
 /** What .env.example has in the key's place: copied, it is not a key. */
 export const EXAMPLE_KEY = 'your-ollama-api-key';
-
-export const ANNOUNCEMENT_EXAMPLES = 'private/posts/announcement/';
 
 export function setupItems(root: string, env: PartialEnv): SetupItem[] {
   const { config: c, invalid, unset } = env;
@@ -87,19 +86,22 @@ export function setupItems(root: string, env: PartialEnv): SetupItem[] {
   for (const { path, short, use, missing } of fileStates(root, c))
     items.push({ name: `${path} (${short})`, use, ...(missing === undefined ? {} : { missing }) });
 
-  items.push({
-    name: ANNOUNCEMENT_EXAMPLES,
-    use: 'the examples the chat writes an announcement from',
-    ...(hasFile(join(root, ANNOUNCEMENT_EXAMPLES))
-      ? {}
-      : { missing: 'put announcements you have published there, one file each' }),
-  });
+  const { examples } = postExamples(root);
+  for (const [folder, use] of Object.entries(POST_FOLDERS))
+    items.push({
+      name: `${POSTS_DIR}/${folder}/`,
+      use,
+      ...(examples[folder as PostFolder].length > 0
+        ? {}
+        : {
+            missing:
+              folder === 'not-like-this'
+                ? 'put them there as .txt or .md files, the first line "Why: ..."'
+                : 'put posts you have published there, one .txt or .md file each',
+          }),
+    });
   return items;
 }
-
-const hasFile = (dir: string): boolean =>
-  existsSync(dir) &&
-  readdirSync(dir, { withFileTypes: true }).some((f) => f.isFile() && !f.name.startsWith('.'));
 
 export function renderSetup(items: readonly SetupItem[]): string {
   const present = items.filter((i) => i.missing === undefined);

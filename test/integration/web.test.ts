@@ -322,6 +322,10 @@ describe('M7: the page over the intake service, on 127.0.0.1', () => {
       '/api/feed',
       '/api/queue',
       '/api/waiting',
+      '/api/work',
+      `/api/events/${id}/facts`,
+      `/api/events/${id}/slides`,
+      '/api/post-examples',
       '/health/live',
     ];
     const before = writes.length;
@@ -604,6 +608,70 @@ describe('M7: the page over the intake service, on 127.0.0.1', () => {
     } finally {
       rmSync(inbox, { recursive: true, force: true });
     }
+  });
+
+  // ---- what a chat reads -------------------------------------------------------------------------------
+
+  it("the list, one event's facts, its slides, and the post examples", async () => {
+    const e = await seedEvent(mongo, {
+      title: 'Read by a chat',
+      date: '2097-02-23T18:00:00.000Z',
+      venue: { mode: 'virtual' },
+    });
+    const speaker = async (name: string, status: 'confirmed' | 'invited') =>
+      await declareWrite(SEED, () =>
+        new MongoSpeakersRepository(mongo.db).insert(
+          speakerInput({
+            name,
+            emails: [],
+            handles: { linkedin: `https://example.org/${status}` },
+            perEvent: [{ eventId: e._id, status, updatedAt: '2026-12-01T00:00:00.000Z' }],
+          }),
+        ),
+      );
+    const yes = await speaker('Ana Ferreira', 'confirmed');
+    const maybe = await speaker('Basil Smith', 'invited');
+    await declareWrite(SEED, () =>
+      new EventAdmin(new MongoEventsRepository(mongo.db), 'Europe/Lisbon').patch(e._id, {
+        speakers: [{ speakerId: yes._id, title: 'Indexes' }, { speakerId: maybe._id }],
+      }),
+    );
+
+    const facts = await getJson<{ facts: unknown; speakers: unknown }>(
+      r,
+      `/api/events/${e._id}/facts`,
+    );
+    expect(facts).toMatchObject({ title: 'Read by a chat', day: '2097-02-23', over: false });
+    expect(facts.speakers).toMatchObject([
+      { name: 'Ana Ferreira', confirmed: true, linkedin: 'https://example.org/confirmed' },
+      { name: 'Basil Smith', confirmed: false, linkedin: 'https://example.org/invited' },
+    ]);
+    expect(JSON.stringify(facts.facts)).toContain('Ana Ferreira');
+    expect(JSON.stringify(facts.facts)).not.toContain('Basil Smith');
+
+    const work = await getJson<{
+      events: {
+        eventId: string;
+        title: string;
+        now: { output: string; way: string; new: boolean }[];
+      }[];
+    }>(r, '/api/work');
+    const mine = work.events.find((w) => w.eventId === e._id);
+    expect(mine).toMatchObject({ title: 'Read by a chat' });
+    expect(mine?.now).toContainEqual(
+      expect.objectContaining({ output: 'listing', way: 'chat', new: false }),
+    );
+    expect(JSON.stringify(work)).not.toContain('"keys"');
+
+    expect(await getJson(r, `/api/events/${e._id}/slides`)).toMatchObject({ images: [] });
+    const dir = join(root, 'private', 'posts', 'announcement');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'one.md'), 'Come along');
+    expect(await getJson(r, '/api/post-examples')).toMatchObject({
+      examples: { announcement: [{ name: 'one.md', text: 'Come along' }] },
+    });
+    for (const p of ['facts', 'slides'])
+      expect((await raw(r, `/api/events/aaaaaaaaaaaaaaaaaaaaaaaa/${p}`)).status).toBe(404);
   });
 
   // ---- publishing: what waits, and the one write that is not a proposal ---------------------------------

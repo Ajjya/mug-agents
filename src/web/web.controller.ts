@@ -204,6 +204,29 @@ export class WebController {
     await this.json(res, async () => (ID.test(id) ? await this.q.readiness(id) : null));
   }
 
+  // What a chat asks before it writes a post with the organiser: what there is to do, one event's facts, its slides, and
+  // the organiser's own posts to write like (docs/outputs.md, "What a chat reads").
+
+  @Get('api/work')
+  async work(@Res() res: ServerResponse): Promise<void> {
+    await this.json(res, () => this.q.work());
+  }
+
+  @Get('api/events/:id/facts')
+  async facts(@Param('id') id: string, @Res() res: ServerResponse): Promise<void> {
+    await this.json(res, async () => (ID.test(id) ? await this.q.facts(id) : null));
+  }
+
+  @Get('api/events/:id/slides')
+  async slides(@Param('id') id: string, @Res() res: ServerResponse): Promise<void> {
+    await this.json(res, async () => (ID.test(id) ? await this.q.slides(id) : null));
+  }
+
+  @Get('api/post-examples')
+  async postExamples(@Res() res: ServerResponse): Promise<void> {
+    await this.json(res, () => Promise.resolve(this.q.postExamples()));
+  }
+
   /** What a chat has to publish, across all events: produced and not out, and a Luma page that is out of date. */
   @Get('api/waiting')
   async waiting(@Res() res: ServerResponse): Promise<void> {
