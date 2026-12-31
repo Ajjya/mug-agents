@@ -8,7 +8,6 @@ import {
   sniffImage,
   storePhoto,
   storeSpeakerDeck,
-  storeSpeakerPhoto,
 } from '../../src/events/material.js';
 
 /** A system image macOS always ships, converted to HEIC by the test itself (no binary fixture in the repository). */
@@ -39,7 +38,7 @@ describe('speaker photos: files the organiser supplies, never fetched', () => {
     const root = repo();
     const src = join(root, 'p.jpg');
     writeFileSync(src, JPEG);
-    const r = storeSpeakerPhoto('eeeeeeeeeeeeeeeeeeeeeee1', 'aaaaaaaaaaaaaaaaaaaaaaa1', src, {
+    const r = storePhoto('eeeeeeeeeeeeeeeeeeeeeee1', 'aaaaaaaaaaaaaaaaaaaaaaa1', src, {
       root,
       now: new Date('2027-01-01T00:00:00Z'),
     });
@@ -113,13 +112,13 @@ describe('speaker photos: files the organiser supplies, never fetched', () => {
     const src = join(root, 'not-a-photo.jpg');
     writeFileSync(src, '%PDF-1.7 not an image');
     expect(() =>
-      storeSpeakerPhoto('eeeeeeeeeeeeeeeeeeeeeee1', 'aaaaaaaaaaaaaaaaaaaaaaa1', src, { root }),
+      storePhoto('eeeeeeeeeeeeeeeeeeeeeee1', 'aaaaaaaaaaaaaaaaaaaaaaa1', src, { root }),
     ).toThrow(MaterialError);
   });
 
   it('refuses a URL: nothing is downloaded', () => {
     expect(() =>
-      storeSpeakerPhoto(
+      storePhoto(
         'eeeeeeeeeeeeeeeeeeeeeee1',
         'aaaaaaaaaaaaaaaaaaaaaaa1',
         'https://media.licdn.com/p.jpg',
@@ -135,7 +134,7 @@ describe('speaker photos: files the organiser supplies, never fetched', () => {
     const root = repo();
     const src = join(root, 'p.jpg');
     writeFileSync(src, JPEG);
-    storeSpeakerPhoto('eeeeeeeeeeeeeeeeeeeeeee1', 'aaaaaaaaaaaaaaaaaaaaaaa1', src, { root });
+    storePhoto('eeeeeeeeeeeeeeeeeeeeeee1', 'aaaaaaaaaaaaaaaaaaaaaaa1', src, { root });
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
@@ -154,7 +153,7 @@ describe('speaker photos: files the organiser supplies, never fetched', () => {
     const src = join(dir, 'p.jpg');
     writeFileSync(src, JPEG);
     expect(() =>
-      storeSpeakerPhoto('eeeeeeeeeeeeeeeeeeeeeee1', 'aaaaaaaaaaaaaaaaaaaaaaa1', src, { root: dir }),
+      storePhoto('eeeeeeeeeeeeeeeeeeeeeee1', 'aaaaaaaaaaaaaaaaaaaaaaa1', src, { root: dir }),
     ).toThrow();
   });
 });

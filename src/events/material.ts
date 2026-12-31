@@ -264,16 +264,6 @@ export function storePhoto(
   return { path: rel(root, dest), kind: 'jpeg', original: rel(root, original), putBack };
 }
 
-/** §5.5, a speaker's photo. */
-export function storeSpeakerPhoto(
-  eventId: string,
-  speakerId: string,
-  file: string,
-  opts: PhotoOptions = {},
-): StoredPhoto {
-  return storePhoto(eventId, speakerId, file, opts);
-}
-
 /**
  * M12. An organisation's logo for one purpose: private/organisations/<id>/. PNG or JPEG, named for the purpose
  * (`logo-for-main-slide-...`). `original`: the vector file it was drawn from, kept beside it.
