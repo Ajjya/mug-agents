@@ -597,8 +597,8 @@ def named_as_used(font, family, bold):
 
 def for_drawing(deck, folder):
     """A copy of the deck for LibreOffice alone. PowerPoint embeds a file under the name the slides use, whatever name is
-    inside it: this kit's "Special Gothic" is a file that calls itself "Special Gothic SemiBold". PowerPoint goes by the
-    first name, LibreOffice by the second, does not find it, and draws Bold. In the copy the two agree."""
+    inside it: in one save of the kit "Special Gothic" was a file that calls itself "Special Gothic SemiBold". PowerPoint
+    goes by the first name, LibreOffice by the second, does not find it, and draws Bold. In the copy the two agree."""
     data = Path(deck).read_bytes()
     fonts = {}
     for (family, bold), (part, _, _) in embedded_parts(data).items():

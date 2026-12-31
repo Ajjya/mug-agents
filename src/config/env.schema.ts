@@ -318,7 +318,7 @@ const baseEnvSchema = z.object({
     .trim()
     .toLowerCase()
     .regex(/^[0-9a-f]{64}$/, 'must be a SHA-256, 64 hexadecimal digits')
-    .default('5524a95ca35a4498340fdf3c4fe7fad7c44296690bcb820413fd3874c05af4eb'),
+    .default('5004e6d7c7a12e0b3d1757cf97b14fe3d4189255ca047ffa2ac1a0c60178588b'),
   /** A Python with tools/deck/requirements.txt, and LibreOffice (which also recalculates the expense report). */
   DECK_PYTHON: z.string().trim().min(1).default('private/deck/venv/bin/python'),
   DECK_SOFFICE: z
