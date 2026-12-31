@@ -204,31 +204,19 @@ describe('downstream cannot tell which transport delivered a message', () => {
     for (const line of uses) expect(line).toMatch(/cursor/i);
   });
 
-  it('inReplyTo, which can differ, is stored and read by nothing; the parked drafts write their own', () => {
+  it('inReplyTo, which can differ, is stored and read by nothing', () => {
     const named = readdirSync('src', { recursive: true, encoding: 'utf8' })
       .filter((f) => f.endsWith('.ts') && !f.startsWith('inbox/'))
       .filter((f) => /\binReplyTo\b/.test(readFileSync(join('src', f), 'utf8')));
     expect(named.sort()).toEqual([
       'domain/inbox.schema.ts', // where it is declared
     ]);
-    // parked/drafts (M4b, off): a draft's own header, made of the original's Message-ID.
-    const uses = readFileSync('parked/drafts/threading.ts', 'utf8').match(/.*\binReplyTo\b.*/g);
-    expect(uses?.map((l) => l.trim())).toEqual([
-      'inReplyTo?: string;',
-      'inReplyTo: source.rfcMessageId,',
-    ]);
     const service = readFileSync('src/inbox/inbox.service.ts', 'utf8').match(/.*\binReplyTo\b.*/g);
     expect(service).toHaveLength(1); // the write
   });
 
   it('labelIds, which differ, are read by nothing after ingestion', () => {
-    const readers = [
-      'parked/drafts',
-      'src/tasks',
-      'src/events',
-      'src/agents',
-      'src/telegram',
-    ].flatMap((d) =>
+    const readers = ['src/tasks', 'src/events', 'src/agents', 'src/telegram'].flatMap((d) =>
       readdirSync(d, { recursive: true, encoding: 'utf8' })
         .filter((f) => f.endsWith('.ts'))
         .filter((f) => readFileSync(join(d, f), 'utf8').includes('labelIds')),

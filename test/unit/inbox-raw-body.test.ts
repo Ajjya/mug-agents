@@ -25,12 +25,7 @@ function* files(dir: string): Generator<string> {
 const sources = [...files('src'), ...files('scripts')];
 const insideInbox = (f: string): boolean => f.startsWith('src/inbox/') || f === 'scripts/inbox.ts';
 /**
- * M4b, off, so no longer an exception in src/: the parked drafts service quotes the original under a reply, and reads
- * that one body to do it. Its shape is still held to one read and no model.
- */
-const DRAFTS_BODY_READER = 'parked/drafts/drafts.service.ts';
-/**
- * M4c, the second exception: task extraction is a second model call over a mail body, and it imports the inbox's
+ * M4c, the exception: task extraction is a second model call over a mail body, and it imports the inbox's
  * redaction, the action_required gate and the span check. It receives the stored REDACTED body, the same text
  * triage receives (docs/data-handling.md): never `bodyText`, never `getRawBody`, which the tests above still forbid
  * everywhere outside the inbox. Exactly this one file.
@@ -68,16 +63,6 @@ describe('no downstream module can reach a raw body', () => {
   it('getRawBody is mentioned only inside the inbox module and the inbox CLI', () => {
     const offenders = sources.filter((f) => !insideInbox(f) && RAW_BODY_CALL.test(read(f)));
     expect(offenders).toEqual([]);
-  });
-
-  it('the parked drafts module reads a body in exactly one place, and calls no model', () => {
-    const code = read(DRAFTS_BODY_READER)
-      .replace(/\/\*[\s\S]*?\*\//g, '')
-      .replace(/^\s*\/\/.*$/gm, '');
-    expect(code.match(/\.getRawBody\(/g)).toHaveLength(1);
-    const drafts = [...files('parked/drafts')];
-    expect(drafts.length).toBeGreaterThan(0);
-    expect(drafts.filter((f) => /from\s+['"][^'"]*\/llm\//.test(read(f)))).toEqual([]);
   });
 
   it('the bodyText field is mentioned only there and in the domain schema that defines it', () => {
