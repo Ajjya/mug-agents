@@ -97,7 +97,7 @@ export function setupItems(root: string, env: PartialEnv): SetupItem[] {
             missing:
               folder === 'not-like-this'
                 ? 'put a post you would not write again there, as .txt or .md; its first line says why: "Why: too many hashtags"'
-                : 'copy a few from LinkedIn into it, one .txt or .md file each',
+                : 'put a few from LinkedIn there, one .txt or .md file each',
           }),
     });
   return items;
