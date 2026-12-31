@@ -31,7 +31,7 @@ export const VECTOR_LONG_SIDE = 2400;
 const MAX_VECTOR_BYTES = 5 * 1024 * 1024;
 const TIME_LIMIT_MS = 20_000;
 
-export const SANDBOX = `(version 1)
+const SANDBOX = `(version 1)
 (allow default)
 (deny network*)
 (deny file-write*)

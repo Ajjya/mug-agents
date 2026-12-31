@@ -10,7 +10,7 @@ import {
 import { join, relative, resolve, sep } from 'node:path';
 import type { ExpenseLine } from '../domain/event.schema.js';
 import { isSettled, type Proposal } from '../domain/proposal.schema.js';
-import { receiptPinsPath, receiptsDir } from './material.js';
+import { receiptPinsPath } from './material.js';
 import { STAGING } from './staging.js';
 
 /**
@@ -26,7 +26,7 @@ export const sha256 = (file: string): string =>
 const TOOL_FILE = /^(?:draft(?:\.accepted-.+)?|descriptions)\.json$/;
 
 /** The event's folder, without creating it: undefined when it does not exist. */
-export function eventFolder(eventId: string, root: string): string | undefined {
+function eventFolder(eventId: string, root: string): string | undefined {
   const dir = join(root, 'private', 'events', eventId);
   return existsSync(dir) ? realpathSync(dir) : undefined;
 }
@@ -67,7 +67,7 @@ export function orphanReceipts(
 }
 
 /** Where receipts wait before an event is known (M7): private/events/_inbox/. */
-export const INBOX_DIR = STAGING.receipt.dir;
+const INBOX_DIR = STAGING.receipt.dir;
 
 /** A receipt proposal's file, and whether the proposal is still open (in the queue). */
 export interface InboxOwner {
@@ -86,7 +86,7 @@ export interface Orphan {
  * Receipts in private/events/_inbox/ that no open proposal holds: cancelled, failed, or never given a proposal. Each
  * carries the event its proposal named, if any. Read-only, sorted.
  */
-export function inboxOrphans(
+function inboxOrphans(
   owners: readonly InboxOwner[],
   root: string | undefined,
 ): { path: string; eventId?: string }[] {
@@ -188,5 +188,3 @@ export function storedHash(path: string, root: string | undefined): string | und
 
 /** The receipt's issuer as printed: a ride line shows its platform on the form and keeps the issuer here. */
 export const issuer = (l: ExpenseLine): string => l.receipt?.merchant ?? l.merchant;
-
-export { receiptsDir };

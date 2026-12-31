@@ -63,7 +63,7 @@ export function assertEveryKindHasIdentity(
 }
 assertEveryKindHasIdentity(TASK_KINDS, TASK_KIND_IDENTITY);
 /** Where a due date was resolved from: the asking message's own date, or the linked event's. */
-export const DUE_RESOLVED_FROM = ['message', 'event'] as const;
+const DUE_RESOLVED_FROM = ['message', 'event'] as const;
 
 const taskBase = z
   .object({

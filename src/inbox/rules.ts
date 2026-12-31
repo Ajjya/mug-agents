@@ -74,7 +74,7 @@ export function senderOnList(address: string, list: readonly string[]): boolean 
 }
 
 /** Every classification that applies, strongest first. */
-export function candidates(
+function candidates(
   f: SenderFacts,
   documentShareSenders: readonly string[],
   relaySenders: readonly string[],

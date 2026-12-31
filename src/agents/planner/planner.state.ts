@@ -7,7 +7,7 @@ import type { LlmCallRecord } from '../../llm/model.types.js';
 import { MILESTONE_KEYS } from './timeline.js';
 import { ChecklistOutputSchema, TimelineOutputSchema } from './llm-schemas.js';
 
-export const BRIEF_FORMATS = ['talks', 'workshop', 'lightning'] as const;
+const BRIEF_FORMATS = ['talks', 'workshop', 'lightning'] as const;
 
 /** `YYYY-MM-DD` or a full ISO-8601 instant. Date-only means UTC midnight. */
 const briefDate = z

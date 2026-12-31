@@ -167,12 +167,12 @@ export const RULES = [
 }[];
 
 /** The day an `idea` speaker becomes a task for you to reach out: T-6w. */
-export const OUTREACH_OFFSET_DAYS = -42;
+const OUTREACH_OFFSET_DAYS = -42;
 
 export type Rule = (typeof RULES)[number];
 
 /** Kinds that apply in a status (nothing for `declined` and `thanked`). */
-export function kindsFor(status: SpeakerStatus): DraftKind[] {
+function kindsFor(status: SpeakerStatus): DraftKind[] {
   return RULES.filter((r) => r.status === status).map((r) => r.kind);
 }
 
@@ -198,7 +198,7 @@ const PENDING: readonly MessageStatus[] = ['draft', 'approved'];
  * understand is still a reply, and chasing someone who has written back is the worst failure this
  * system can produce, so this does not depend on triage at all.
  */
-export function unhandledReply(
+function unhandledReply(
   speaker: Pick<PipelineSpeaker, 'lastInboundAt' | 'statusSince'>,
   messages: readonly PipelineMessage[],
 ): boolean {

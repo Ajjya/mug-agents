@@ -31,7 +31,7 @@ export const DRAFT_KINDS = [
 ] as const satisfies readonly (typeof MESSAGE_KINDS)[number][];
 export type DraftKind = (typeof DRAFT_KINDS)[number];
 
-export const CHASE_KINDS = [
+const CHASE_KINDS = [
   'chase_reply',
   'chase_abstract',
   'chase_bio',
@@ -124,7 +124,7 @@ const messageBase = z
  * A send a human did outside this system and recorded afterwards (`speakers sent --speaker ...`).
  * It has no text, and `sentBy` is `recorded:<name>`: that prefix is the marker, in one place.
  */
-export const RECORDED_PREFIX = 'recorded:';
+const RECORDED_PREFIX = 'recorded:';
 export const recordedBy = (name: string): string => `${RECORDED_PREFIX}${name}`;
 export const isRecordedOutside = (m: { sentBy?: string | undefined }): boolean =>
   m.sentBy?.startsWith(RECORDED_PREFIX) === true;
@@ -179,7 +179,7 @@ export const MessagePatchSchema = messageBase
 
 export type MessageChannel = (typeof MESSAGE_CHANNELS)[number];
 export type MessageKind = (typeof MESSAGE_KINDS)[number];
-export type ChaseKind = (typeof CHASE_KINDS)[number];
+type ChaseKind = (typeof CHASE_KINDS)[number];
 export type MessageStatus = (typeof MESSAGE_STATUSES)[number];
 export type FactSlot = (typeof FACT_SLOTS)[number];
 export type MessageFacts = z.infer<typeof MessageFactsSchema>;

@@ -3,8 +3,8 @@ import { documentShape, entityId, isoDate, nonEmpty } from '../domain/common.js'
 import { type PlanReviewPayload, PlanReviewPayloadSchema } from './plan-review.payload.js';
 import { type SpeakerReviewPayload, SpeakerReviewPayloadSchema } from './speaker-review.payload.js';
 
-export const APPROVAL_KINDS = ['plan_review', 'speaker_messages'] as const;
-export type ApprovalKind = (typeof APPROVAL_KINDS)[number];
+const APPROVAL_KINDS = ['plan_review', 'speaker_messages'] as const;
+type ApprovalKind = (typeof APPROVAL_KINDS)[number];
 
 /**
  * What a human is shown, one schema per kind. Both are strict objects with disjoint required keys
@@ -20,7 +20,7 @@ export const isSpeakerReview = (p: ApprovalPayload): p is SpeakerReviewPayload =
 export const payloadKind = (p: ApprovalPayload): ApprovalKind =>
   isPlanReview(p) ? 'plan_review' : 'speaker_messages';
 export const APPROVAL_REQUEST_STATUSES = ['pending', 'decided', 'expired'] as const;
-export const APPROVAL_DECISIONS = ['approve', 'edit', 'reject'] as const;
+const APPROVAL_DECISIONS = ['approve', 'edit', 'reject'] as const;
 
 // --- ApprovalRequest -------------------------------------------------------------------------
 

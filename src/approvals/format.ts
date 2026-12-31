@@ -42,7 +42,7 @@ export function formatReview(review: PlanReviewPayload): string {
 }
 
 /** Speaker drafts a human is asked to approve: recipient, kind, reason, then the text. */
-export function formatSpeakerReview(review: SpeakerReviewPayload): string {
+function formatSpeakerReview(review: SpeakerReviewPayload): string {
   const out: string[] = [
     `Event ${review.eventId}: ${review.eventTitle}`,
     '',
@@ -66,7 +66,7 @@ export function formatSpeakerReview(review: SpeakerReviewPayload): string {
   return out.join('\n');
 }
 
-export function formatPayload(payload: ApprovalPayload): string {
+function formatPayload(payload: ApprovalPayload): string {
   return isPlanReview(payload) ? formatReview(payload) : formatSpeakerReview(payload);
 }
 

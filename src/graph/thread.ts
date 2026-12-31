@@ -4,14 +4,14 @@ import { ENTITY_ID_RE } from '../domain/common.js';
 export const THREAD_PURPOSES = ['plan', 'speakers'] as const;
 export type ThreadPurpose = (typeof THREAD_PURPOSES)[number];
 
-export interface ThreadRef {
+interface ThreadRef {
   kind: 'event';
   /** Lower-case 24-hex entity id. */
   eventId: string;
   purpose: ThreadPurpose;
 }
 
-export type ParsedThread = { ok: true; value: ThreadRef } | { ok: false; error: string };
+type ParsedThread = { ok: true; value: ThreadRef } | { ok: false; error: string };
 
 /**
  * `event:<eventId>:plan`. Deterministic, so planning the same event again lands on the same thread

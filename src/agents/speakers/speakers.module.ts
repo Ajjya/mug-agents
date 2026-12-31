@@ -48,10 +48,10 @@ import { SpeakersService } from './speakers.service.js';
 import { SpeakerPipelineStore } from './speakers.store.js';
 
 export const SPEAKERS_RUNTIME = Symbol('SPEAKERS_RUNTIME');
-export const SPEAKER_PIPELINE_STORE = Symbol('SPEAKER_PIPELINE_STORE');
+const SPEAKER_PIPELINE_STORE = Symbol('SPEAKER_PIPELINE_STORE');
 
 /** A recorded approval decision's timestamp; a rejection is dated by it. */
-export const decidedAtFrom =
+const decidedAtFrom =
   (decisions: ApprovalDecisionsRepository) =>
   async (requestId: string): Promise<string> => {
     const d = await decisions.findByRequestId(requestId);

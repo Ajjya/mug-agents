@@ -42,7 +42,7 @@ export interface IdentifierConflict {
 }
 
 /** Anything identified by aliases (and, for events, external ids): events and organisations alike. */
-export interface Identified {
+interface Identified {
   _id: string;
   aliases?: readonly string[] | undefined;
   externalIds?: readonly string[] | undefined;

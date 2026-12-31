@@ -16,7 +16,7 @@ export const isReservedAddress = (address: string): boolean =>
 /** Exactly the inbox's normalisation of a sender address (AddressSchema.address in inbox.schema.ts). */
 const ADDRESS = z.email().toLowerCase();
 
-export type AddressCheck = { ok: true; address: string } | { ok: false; why: string };
+type AddressCheck = { ok: true; address: string } | { ok: false; why: string };
 
 /**
  * `allowReserved`: adopt-address keeps its historical behaviour and accepts any address a real message came

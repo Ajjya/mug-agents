@@ -18,7 +18,7 @@ export const SPEAKER_STATUSES = [
  */
 export const SPEAKER_HANDLE_KINDS = ['linkedin', 'whatsapp', 'other'] as const;
 export type SpeakerHandleKind = (typeof SPEAKER_HANDLE_KINDS)[number];
-export const SpeakerHandlesSchema = z
+const SpeakerHandlesSchema = z
   .object({
     linkedin: nonEmpty.optional(),
     whatsapp: nonEmpty.optional(),
@@ -30,14 +30,14 @@ export const SpeakerHandlesSchema = z
  * Where a speaker can be READ about, never how to REACH them: `handles` owns everything used to reach a
  * person (LinkedIn included). A LinkedIn URL has exactly one home, `handles.linkedin`.
  */
-export const SpeakerLinksSchema = z
+const SpeakerLinksSchema = z
   .object({
     github: z.url().optional(),
     website: z.url().optional(),
   })
   .strict();
 
-export const SpeakerEventStatusSchema = z
+const SpeakerEventStatusSchema = z
   .object({
     eventId: entityId,
     status: z.enum(SPEAKER_STATUSES),
@@ -61,7 +61,7 @@ export const SpeakerEventStatusSchema = z
  * One address may carry both (the claim and the evidence agree). Where they disagree (a seeded address already
  * on another speaker, adopted or seeded), the seed says so and changes neither: nothing is silently preferred.
  */
-export const EMAIL_SOURCES = ['seeded', 'adopted'] as const;
+const EMAIL_SOURCES = ['seeded', 'adopted'] as const;
 export const SpeakerEmailSourceSchema = z
   .object({
     address: z.email().toLowerCase(),

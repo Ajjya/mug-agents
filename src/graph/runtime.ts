@@ -68,7 +68,7 @@ const CommonStateSchema = z.looseObject({
 });
 
 /** The two calls the runtime makes on a compiled graph (method syntax: any compiled graph fits). */
-export interface RunnableGraph {
+interface RunnableGraph {
   invoke(input: unknown, config: { configurable: { thread_id: string } }): Promise<unknown>;
   getState(config: { configurable: { thread_id: string } }): Promise<{
     values: unknown;
@@ -82,7 +82,7 @@ export interface RunnableGraph {
   }>;
 }
 
-export interface GraphRuntimeOptions<R> {
+interface GraphRuntimeOptions<R> {
   /** The thread purpose this runtime owns (`event:<id>:<purpose>`). */
   purpose: ThreadPurpose;
   /** The node that writes the ApprovalRequest and suspends. */

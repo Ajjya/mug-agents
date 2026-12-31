@@ -14,7 +14,7 @@ import EmailReplyParser from 'email-reply-parser';
  *
  * `full` is the untouched original text, kept only when something was cut, so nothing is lost.
  */
-export interface QuotedSplit {
+interface QuotedSplit {
   /** The newest message only. */
   text: string;
   /** The complete original text; present only when quoted history was removed. */

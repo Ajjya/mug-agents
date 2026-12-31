@@ -155,8 +155,8 @@ export const isStringifiedNothing = (text: string): boolean => {
   return t === 'undefined' || t === 'null';
 };
 
-export const TRIAGE_STATES = ['pending', 'done', 'failed'] as const;
-export const LINK_STATES = ['unlinked', 'auto', 'confirmed_by_human'] as const;
+const TRIAGE_STATES = ['pending', 'done', 'failed'] as const;
+const LINK_STATES = ['unlinked', 'auto', 'confirmed_by_human'] as const;
 /**
  * M4d: which rule linked a message to its event. `sender`: the speaker or contact the sender is (the M4a rules);
  * `manual`: `inbox link`; the rest are the event rules of src/inbox/event-linking.ts. Absent on links made before
@@ -304,7 +304,7 @@ export type InboundMessagePatch = z.infer<typeof InboundMessagePatchSchema>;
 
 // ---- admitted / excluded / candidate threads ----
 
-export const ADMITTED_BY = ['label', 'human'] as const;
+const ADMITTED_BY = ['label', 'human'] as const;
 
 /** Once any message of a thread carried the label (or I admitted it), later messages are in scope. */
 export const AdmittedThreadInputSchema = z
@@ -313,7 +313,7 @@ export const AdmittedThreadInputSchema = z
 export const AdmittedThreadSchema = AdmittedThreadInputSchema.extend(documentShape);
 export const AdmittedThreadPatchSchema = z.object({}).strict();
 
-export const EXCLUSION_STATUSES = ['excluded', 'lifted'] as const;
+const EXCLUSION_STATUSES = ['excluded', 'lifted'] as const;
 /** Revocable: lifting is a status, nothing is deleted. */
 export const ExcludedThreadInputSchema = z
   .object({
@@ -334,7 +334,7 @@ export const ExcludedThreadPatchSchema = ExcludedThreadInputSchema.pick({
   .partial()
   .strict();
 
-export const CANDIDATE_STATES = ['pending', 'admitted', 'dismissed'] as const;
+const CANDIDATE_STATES = ['pending', 'admitted', 'dismissed'] as const;
 /**
  * A thread carrying only the loose label. Metadata only, in its own collection, so there is no path by
  * which a candidate's record grows a body field: this schema has no field that could hold one, and it
@@ -370,7 +370,7 @@ export type ExcludedThreadInput = z.infer<typeof ExcludedThreadInputSchema>;
 
 // ---- contacts: the outbound allow-list, enforced by M4b's Gmail drafts (off: parked/drafts) ----
 
-export const CONTACT_SOURCES = ['seed', 'replied_to_us', 'added_by_human'] as const;
+const CONTACT_SOURCES = ['seed', 'replied_to_us', 'added_by_human'] as const;
 /**
  * The outbound allow-list. A Gmail draft (parked/drafts, off) goes only to one of the linked speaker's own addresses
  * or to an address listed here (recipientRefusal in parked/drafts/eligibility.ts); any other recipient, such as
@@ -403,7 +403,7 @@ export type ContactInput = z.infer<typeof ContactInputSchema>;
 // ---- the poll cursor ----
 
 /** IMAP: the highest UID processed in ONE label folder, under the UIDVALIDITY it was read with. */
-export const ImapFolderCursorSchema = z
+const ImapFolderCursorSchema = z
   .object({
     folder: nonEmpty,
     uidValidity: nonEmpty,

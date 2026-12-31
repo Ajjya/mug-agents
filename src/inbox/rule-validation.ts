@@ -10,7 +10,7 @@ import { classify, type Candidate } from './rules.js';
  * which. So this reports the disagreements one by one and picks no winner.
  */
 
-export interface ValidationInput {
+interface ValidationInput {
   messages: readonly InboundMessage[];
   speakerEmails: ReadonlySet<string>;
   contactRoles: ReadonlyMap<string, ContactRole>;
@@ -18,7 +18,7 @@ export interface ValidationInput {
   relaySenders: readonly string[];
 }
 
-export interface Disagreement {
+interface Disagreement {
   gmailId: string;
   receivedAt: string;
   sender: string;
@@ -28,7 +28,7 @@ export interface Disagreement {
   ruleIntent: string;
 }
 
-export interface SenderRow {
+interface SenderRow {
   sender: string;
   /** All stored messages from this sender. */
   total: number;
@@ -44,7 +44,7 @@ export interface SenderRow {
   allHaveListUnsubscribe: boolean;
 }
 
-export interface ValidationReport {
+interface ValidationReport {
   total: number;
   /** Messages whose structure (List-Unsubscribe, calendar) has been read: the header rules can only judge these. */
   structureChecked: number;

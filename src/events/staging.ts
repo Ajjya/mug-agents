@@ -121,7 +121,7 @@ export function whyGone(path: string, root: string): string | undefined {
 
 // ---- what is staged, and until when --------------------------------------------------------------------------------
 
-export interface StagedFile {
+interface StagedFile {
   kind: StagedKind;
   /** Repository-relative. */
   path: string;

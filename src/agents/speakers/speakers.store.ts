@@ -47,7 +47,7 @@ export class SpeakerNotInEventError extends Error {
  * The second layer of the structural guarantee (the first is decideActions): a draft for a speaker to whom
  * no message of ours has ever been marked sent is refused at the write. The agent never writes first contact.
  */
-export class FirstContactError extends Error {
+class FirstContactError extends Error {
   constructor(public readonly speakerId: string) {
     super(
       `Refusing to draft for ${speakerId}: no message of ours has ever been sent to them. The first message is yours to write, by hand.`,
@@ -99,13 +99,13 @@ export interface LoadedPipeline {
 
 const PENDING = new Set(['draft', 'approved']);
 
-export const sendKey = (messageId: string): string => `send:${messageId}`;
-export const FIND_CONTACT_KEY = 'find-contact';
+const sendKey = (messageId: string): string => `send:${messageId}`;
+const FIND_CONTACT_KEY = 'find-contact';
 /** One task per (event, speaker): you write the first message yourself. */
-export const REACH_OUT_KEY = 'reach-out';
+const REACH_OUT_KEY = 'reach-out';
 
 /** `chase-limit:<kind>` on a task with relatedSpeakerId: the blocked item's natural key. */
-export const chaseLimitKey = (kind: MessageKind): string => `chase-limit:${kind}`;
+const chaseLimitKey = (kind: MessageKind): string => `chase-limit:${kind}`;
 
 const KIND_LABEL: Record<MessageKind, string> = {
   invitation: 'the invitation',

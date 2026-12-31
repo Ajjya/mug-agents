@@ -27,7 +27,7 @@ const TOKEN_SHAPES: readonly RegExp[] = [
   /Bearer\s+[\w.~+/=-]+/gi,
 ];
 
-export function scrub(text: string, secrets: readonly string[]): string {
+function scrub(text: string, secrets: readonly string[]): string {
   let out = text;
   for (const secret of secrets) {
     if (secret.length >= 6) out = out.split(secret).join('[redacted]');

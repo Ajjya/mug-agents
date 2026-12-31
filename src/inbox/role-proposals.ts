@@ -8,7 +8,7 @@ import { type ContactRole, INTENT_BY_ROLE, type InboundMessage } from '../domain
  * only when a human runs `set-role` or `import-roles`.
  */
 
-export type Signal = 'thread company' | 'address domain' | 'repeated triage intent';
+type Signal = 'thread company' | 'address domain' | 'repeated triage intent';
 
 export interface Evidence {
   signal: Signal;
@@ -31,7 +31,7 @@ export interface RolelessSender {
   proposal: ContactRole | undefined;
 }
 
-export interface RoleInputs {
+interface RoleInputs {
   messages: readonly InboundMessage[];
   contactRoles: ReadonlyMap<string, ContactRole>;
   speakerEmails: ReadonlySet<string>;

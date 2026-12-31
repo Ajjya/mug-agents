@@ -78,7 +78,7 @@ export interface InboxDeps {
   log: (message: string, fields?: Record<string, number | string | boolean>) => void;
 }
 
-export interface ReconcileTasksReport {
+interface ReconcileTasksReport {
   /** Messages with a triage (done or failed) whose tasks were reconciled. */
   considered: number;
   /** Still pending triage: left alone. */
@@ -87,12 +87,12 @@ export interface ReconcileTasksReport {
   written: boolean;
 }
 
-export interface RetriageReport extends PollReport {
+interface RetriageReport extends PollReport {
   /** Messages considered for re-triage. */
   considered: number;
 }
 
-export interface BackfillReport {
+interface BackfillReport {
   /** Stored messages whose structure had never been read. */
   needed: number;
   checked: number;
@@ -103,7 +103,7 @@ export interface BackfillReport {
   notFound: number;
 }
 
-export interface PollOptions {
+interface PollOptions {
   /** Only consider messages received on or after this date (a narrowing; the label still scopes). */
   since?: string;
   /** Report what would be stored: reads headers only, fetches no body, calls no model, writes nothing. */
@@ -203,7 +203,7 @@ export interface EventRelinkReport {
   unlinkedReasons: Record<EventUnlinkedReason, number>;
 }
 
-export interface RepairBodiesReport {
+interface RepairBodiesReport {
   /** Stored messages looked at. */
   considered: number;
   /** Messages whose stored body normalisation would change (changed, when `written`). */

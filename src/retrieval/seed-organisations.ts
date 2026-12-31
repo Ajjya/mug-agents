@@ -11,7 +11,7 @@ import type { SeedResult } from './seed-speakers.js';
  * never go into git (add contacts by hand in the database). `history` is not seeded either, it needs
  * event ids that only exist per database.
  */
-export const SeedOrganisationSchema = z
+const SeedOrganisationSchema = z
   .object({
     name: OrganisationInputSchema.shape.name,
     kind: OrganisationInputSchema.shape.kind,
@@ -21,7 +21,7 @@ export const SeedOrganisationSchema = z
   })
   .strict();
 
-export const SeedOrganisationsFileSchema = z
+const SeedOrganisationsFileSchema = z
   .object({ organisations: z.array(SeedOrganisationSchema).min(1) })
   .strict()
   .superRefine((f, ctx) => {

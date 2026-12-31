@@ -50,9 +50,7 @@ export function replySubject(original: string): string {
  * because of their client. The original's own Message-ID is different: it is what In-Reply-To names, the one id
  * the reply is an answer to, so a malformed one is not dropped but refused (replyHeaders, then buildMime).
  */
-export function replyReferences(
-  source: Pick<ReplySource, 'references' | 'rfcMessageId'>,
-): string[] {
+function replyReferences(source: Pick<ReplySource, 'references' | 'rfcMessageId'>): string[] {
   const inherited = (source.references ?? []).map((r) => r.trim()).filter(isMessageId);
   const own = source.rfcMessageId?.trim();
   return [...new Set([...inherited, ...(own ? [own] : [])])];

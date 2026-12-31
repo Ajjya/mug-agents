@@ -5,12 +5,12 @@ import type { ThreadLock } from '../../graph/thread-lock.js';
 import { NODE_REQUEST_APPROVAL, type ApprovalGraph } from './planner.graph.js';
 import type { EventBrief } from './planner.state.js';
 
-export type { RetentionPort, ThreadStatus } from '../../graph/runtime.js';
-export type PlanThreadView = ThreadView<PlanReviewPayload>;
+export type { RetentionPort } from '../../graph/runtime.js';
+type PlanThreadView = ThreadView<PlanReviewPayload>;
 /** Kept for the planner's callers: a thread view whose review is a plan. */
 export type { PlanThreadView as ThreadView };
 
-export interface StartInput {
+interface StartInput {
   brief: EventBrief;
   eventId: string;
   now?: Date;

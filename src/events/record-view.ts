@@ -97,7 +97,7 @@ function localDay(ctx: RecordContext): { day: string; time: string } | undefined
 
 // ---- A: the activation form, in its own order ----------------------------------------------------
 
-export interface FormLine {
+interface FormLine {
   label: string;
   value: string | undefined;
 }

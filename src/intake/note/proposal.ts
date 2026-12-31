@@ -54,7 +54,7 @@ export interface ProposalContext {
   photo?: string;
 }
 
-export interface Proposal {
+interface Proposal {
   fields: ProposedField[];
   /** What was not taken, and why; what was already on the record. */
   notes: string[];

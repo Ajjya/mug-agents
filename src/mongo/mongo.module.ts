@@ -15,7 +15,7 @@ import { MONGO_CLIENT, MONGO_DB } from './tokens.js';
 import { MongoHealthIndicator } from './mongo.health.js';
 
 @Injectable()
-export class MongoLifecycle implements OnModuleInit, OnApplicationShutdown {
+class MongoLifecycle implements OnModuleInit, OnApplicationShutdown {
   private readonly logger = new Logger('Mongo');
 
   constructor(
@@ -58,5 +58,3 @@ export class MongoLifecycle implements OnModuleInit, OnApplicationShutdown {
   exports: [MONGO_CLIENT, MONGO_DB, MongoHealthIndicator],
 })
 export class MongoModule {}
-
-export { MONGO_CLIENT, MONGO_DB };

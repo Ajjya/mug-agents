@@ -61,7 +61,7 @@ export class PendingDecisionUndeliveredError extends Error {
   }
 }
 
-export interface RunResult {
+interface RunResult {
   status: 'awaiting_approval' | 'completed';
   threadId: string;
   /** The pending approval request this run retired (its drafts are asked for again). */
@@ -78,7 +78,7 @@ export interface RunResult {
 }
 
 /** A message in the event's pipeline, as `list` shows it. */
-export interface MessageRow {
+interface MessageRow {
   id: string;
   speakerId: string;
   speakerName: string;
@@ -93,9 +93,9 @@ export interface MessageRow {
 }
 
 /** What `list` hides unless asked: drafts that are no longer part of the work. */
-export const HIDDEN_BY_DEFAULT: readonly Message['status'][] = ['superseded', 'rejected'];
+const HIDDEN_BY_DEFAULT: readonly Message['status'][] = ['superseded', 'rejected'];
 
-export interface PipelineRow {
+interface PipelineRow {
   speakerId: string;
   name: string;
   status: SpeakerStatus;

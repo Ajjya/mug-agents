@@ -28,7 +28,7 @@ export interface CaseResult {
 }
 
 /** Accuracy of one field on the messages code decided and on the messages the model decided, apart. */
-export interface SplitCell {
+interface SplitCell {
   n: number;
   correct: number;
 }
@@ -39,11 +39,11 @@ export const SCORED_FIELDS = [
   'needs_human',
   'action_required',
 ] as const;
-export type ScoredField = (typeof SCORED_FIELDS)[number];
-export type FieldSplit = Record<ScoredField, { code: SplitCell; model: SplitCell }>;
+type ScoredField = (typeof SCORED_FIELDS)[number];
+type FieldSplit = Record<ScoredField, { code: SplitCell; model: SplitCell }>;
 
 /** A yes/no field where a miss is silent: accuracy alone hides it, so it is counted. */
-export interface BinaryScore {
+interface BinaryScore {
   accuracy: number;
   precision: number | null;
   recall: number | null;
@@ -53,7 +53,7 @@ export interface BinaryScore {
   trueNegatives: number;
 }
 
-export interface ModelScore {
+interface ModelScore {
   split: FieldSplit;
   messages: number;
   answered: number;
@@ -84,7 +84,7 @@ const ratio = (num: number, den: number): number | null => (den === 0 ? null : n
  * everything mostly reports the accuracy of an if-statement. The other three fields are code's only when the
  * message never reached a model (`rule`): their value is then the rule summary's empty default.
  */
-export function splitScores(cases: readonly CaseResult[]): FieldSplit {
+function splitScores(cases: readonly CaseResult[]): FieldSplit {
   const cell = (): SplitCell => ({ n: 0, correct: 0 });
   const out: FieldSplit = {
     intent: { code: cell(), model: cell() },
@@ -119,7 +119,7 @@ export function answerOf(c: CaseResult, f: ScoredField): string {
 }
 
 /** Whether one case got one field right: the single definition every score uses. */
-export function isCorrect(c: CaseResult, f: ScoredField): boolean {
+function isCorrect(c: CaseResult, f: ScoredField): boolean {
   switch (f) {
     case 'intent':
       return c.output?.intent === c.expected.intent.value;
@@ -138,7 +138,7 @@ export function isCorrect(c: CaseResult, f: ScoredField): boolean {
 
 // ---- several runs of the same set: the run-to-run spread ---------------------------------------
 
-export interface FieldSpread {
+interface FieldSpread {
   field: ScoredField;
   /** Correct answers in each run, in run order. */
   correct: number[];
@@ -166,7 +166,7 @@ export function spreadOf(runs: readonly (readonly CaseResult[])[]): FieldSpread[
 }
 
 /** A message whose answer for a field was not the same in every run: where a disagreement between runs lives. */
-export interface MovedMessage {
+interface MovedMessage {
   field: ScoredField;
   id: string;
   expected: string;
@@ -274,7 +274,7 @@ export function scoreModel(cases: readonly CaseResult[]): ModelScore {
 }
 
 /** What constant answers would score: the numbers any accuracy figure has to be read against. */
-export interface Baselines {
+interface Baselines {
   messages: number;
   intentClasses: Record<string, number>;
   majorityIntent: { intent: string; count: number; share: number } | null;
@@ -348,7 +348,7 @@ const pct = (x: number | null): string => (x === null ? 'n/a' : `${(x * 100).toF
 const ms = (x: number | null): string =>
   x === null ? 'n/a' : x >= 1000 ? `${(x / 1000).toFixed(1)} s` : `${x.toFixed(0)} ms`;
 
-export interface ReportInput {
+interface ReportInput {
   date: string;
   dir: string;
   source: string;

@@ -17,7 +17,7 @@ export function segmentSpeakers(r: RunOfShowItem): string[] {
     : [...(r.speakerId ? [r.speakerId] : []), ...(r.coSpeakerIds ?? [])];
 }
 
-export type Declined = (speakerId: string) => boolean;
+type Declined = (speakerId: string) => boolean;
 
 /** M8: a talk nobody is left to give. */
 export function isSkipped(r: RunOfShowItem, declined: Declined): boolean {
@@ -25,7 +25,7 @@ export function isSkipped(r: RunOfShowItem, declined: Declined): boolean {
   return ids.length > 0 && ids.every(declined);
 }
 
-export interface NumberedTalk {
+interface NumberedTalk {
   number: number;
   /** Its place in the run of show. */
   index: number;

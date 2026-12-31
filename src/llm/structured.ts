@@ -63,7 +63,7 @@ export type StructuredCall = <T>(
 
 const MAX_ISSUES = 10;
 
-export function formatIssues(error: z.ZodError): string[] {
+function formatIssues(error: z.ZodError): string[] {
   return error.issues
     .slice(0, MAX_ISSUES)
     .map((i) => `${i.path.map(String).join('.') || '(root)'}: ${i.message}`);

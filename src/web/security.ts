@@ -12,7 +12,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
  *  - Nothing here is cached, and nothing is framed by another site.
  */
 
-export function allowedHost(req: IncomingMessage): boolean {
+function allowedHost(req: IncomingMessage): boolean {
   const host = (req.headers.host ?? '').toLowerCase();
   const port = req.socket.localPort;
   if (port === undefined) return false;
@@ -21,7 +21,7 @@ export function allowedHost(req: IncomingMessage): boolean {
 
 const RECEIPT_TYPES = /^(?:application\/pdf|image\/(?:jpeg|png|heic)|application\/octet-stream)$/;
 
-export function writeRefusal(req: IncomingMessage): string | undefined {
+function writeRefusal(req: IncomingMessage): string | undefined {
   const method = (req.method ?? 'GET').toUpperCase();
   if (method === 'GET' || method === 'HEAD') return undefined;
   const origin = req.headers.origin;

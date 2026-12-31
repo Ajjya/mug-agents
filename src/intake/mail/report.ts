@@ -18,7 +18,7 @@ const fact = (f: FactLine, extra = ''): string[] => [
     : []),
 ];
 
-export function tokens(calls: readonly LlmCallRecord[]): { in: number; out: number } {
+function tokens(calls: readonly LlmCallRecord[]): { in: number; out: number } {
   return calls.reduce((t, c) => ({ in: t.in + c.tokensIn, out: t.out + c.tokensOut }), {
     in: 0,
     out: 0,

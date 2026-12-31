@@ -19,7 +19,7 @@ export function questionsForAppended(items: readonly MailItem[], offset: number)
   return questionsFor(items).map((q) => ({ ...q, field: q.field + offset }));
 }
 
-export interface WriteSplit {
+interface WriteSplit {
   /** Ticked, answered, and not held: written. */
   write: MailItem[];
   /** Live and not ticked, or dropped by an answer (Neither, No longer, No): declined, never offered again. */

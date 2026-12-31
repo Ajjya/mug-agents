@@ -361,7 +361,7 @@ function numbersInWords(span: string): string {
 }
 
 /** The words `parseFood` reads as "no food": a negation cue among them is the value, not a reason to hold it. */
-export const FOOD_NEGATION = /^(?:no|not|without|none|nothing)$/i;
+const FOOD_NEGATION = /^(?:no|not|without|none|nothing)$/i;
 
 /** "pizza and drinks on them" -> true; "no food" -> false. */
 export function parseFood(span: string): Parsed<boolean> {

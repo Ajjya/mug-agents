@@ -18,7 +18,7 @@ export interface MatchableEvent {
   names: { kind: 'venue' | 'co-host' | 'speaker'; name: string }[];
 }
 
-export interface MatchInput {
+interface MatchInput {
   note: string;
   /** The note's date, already derived from its span, YYYY-MM-DD. */
   day?: string;

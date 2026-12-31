@@ -39,7 +39,7 @@ export interface MailForPass extends LinkedMail {
   postalAddresses?: string[];
 }
 
-export class EventMailReader {
+class EventMailReader {
   constructor(
     private readonly inbound: InboundMessagesRepository,
     private readonly contactsRepo: ContactsRepository,

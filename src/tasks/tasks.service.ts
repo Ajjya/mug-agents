@@ -15,10 +15,10 @@ import type { ExtractedTask, TaskExtractor } from './extract.js';
 import type { AskingMessage, MailForTasks, TaskMail } from './task-mail.js';
 
 /** The start of the reason a task folded into another by `tasks apply-events` is cancelled with. */
-export const MERGED_PREFIX = 'merged into ';
+const MERGED_PREFIX = 'merged into ';
 
 /** The owner every task from mail is raised for: the organiser, as the inbox's own tasks are. */
-export const MAIL_TASK_OWNER = 'organiser';
+const MAIL_TASK_OWNER = 'organiser';
 
 /** One ask, as one message makes it: the first span of its kind in that message, and a deadline if it has one. */
 export interface Ask {
@@ -33,7 +33,7 @@ export interface Ask {
     | { expression: string; unresolved: 'no linked event' | 'not understood' };
 }
 
-export type MergeChange = 'new' | 'asked_again' | 'unchanged';
+type MergeChange = 'new' | 'asked_again' | 'unchanged';
 
 /**
  * Folds one ask into the task its key names (or none yet). Pure. The same message twice changes nothing; a newer
@@ -157,7 +157,7 @@ export interface ApplyEventsReport {
   stillUnresolved: { taskId: string; expression: string; reason: string }[];
 }
 
-export interface TasksServiceDeps {
+interface TasksServiceDeps {
   tasks: TasksRepository;
   events: EventsRepository;
   mail: TaskMail;
@@ -167,7 +167,7 @@ export interface TasksServiceDeps {
   log?: (message: string, fields?: Record<string, unknown>) => void;
 }
 
-export interface ListOptions {
+interface ListOptions {
   open?: boolean;
   eventId?: string;
   dueBefore?: string;

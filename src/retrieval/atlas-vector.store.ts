@@ -12,8 +12,8 @@ import {
   validateQuery,
 } from './vector-store.js';
 
-export const VECTOR_INDEX = 'chunks_vector';
-export const TEXT_INDEX = 'chunks_text';
+const VECTOR_INDEX = 'chunks_vector';
+const TEXT_INDEX = 'chunks_text';
 
 /**
  * The same collection layout as BruteForceStore (it inherits upsert and stats, so both arms hold the

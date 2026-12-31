@@ -36,12 +36,12 @@ export interface EventLinkMessage {
 
 export type LinkableEvent = Pick<Event, '_id' | 'title' | 'phase' | 'aliases' | 'externalIds'>;
 
-export interface Candidate {
+interface Candidate {
   eventId: string;
   rule: EventLinkRule;
 }
 
-export type EventDecision =
+type EventDecision =
   /** Already linked (rule 1, or an earlier link): left exactly as it is. */
   | { kind: 'kept'; eventId: string; manual: boolean }
   | { kind: 'link'; eventId: string; rule: EventLinkRule }
@@ -52,7 +52,7 @@ export type EventDecision =
     }
   | { kind: 'none'; reason: 'no_candidate' };
 
-export interface EventLinkPlan {
+interface EventLinkPlan {
   decisions: Map<string, EventDecision>;
   /** For every linkable event, how many messages' subjects each alias matches (all messages, linked or not). */
   aliasHits: { eventId: string; alias: string; messages: number }[];

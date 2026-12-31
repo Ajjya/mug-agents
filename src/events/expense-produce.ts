@@ -23,7 +23,7 @@ import { ReceiptTextError } from './receipt-text.js';
  * The two files that close an event: the expense report filled in, and its receipts as one PDF, in the order of its
  * rows. Made in memory and checked there: nothing is written here, and nothing half-right is returned.
  */
-export interface PreparedReport {
+interface PreparedReport {
   /** Why there is no report; the files are then absent. */
   refusals: string[];
   /** What is left out of the form, and the key or the file that would fill it. Never a refusal. */

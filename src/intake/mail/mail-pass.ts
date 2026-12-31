@@ -46,7 +46,7 @@ import { isLive } from './mail-proposal.js';
  */
 
 /** Bumped when the prompt changes; recorded on each message read, for the record. A read message is not read again. */
-export const MAIL_FACTS_PROMPT = 1;
+const MAIL_FACTS_PROMPT = 1;
 const MAX_MESSAGES_PER_CALL = 12;
 const MAX_CHARS_PER_CALL = 20_000;
 

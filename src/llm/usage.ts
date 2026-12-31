@@ -13,7 +13,7 @@ export function callCost(
   );
 }
 
-export interface UsageSummary {
+interface UsageSummary {
   calls: number;
   tokensIn: number;
   tokensOut: number;

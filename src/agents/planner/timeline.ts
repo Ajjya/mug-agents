@@ -1,7 +1,7 @@
 const DAY_MS = 86_400_000;
 
 /** Milestones in chronological order. Offsets are in days relative to the event day. */
-export const MILESTONE_DEFS = [
+const MILESTONE_DEFS = [
   { key: 'T-8w', label: '8 weeks before', offsetDays: -56 },
   { key: 'T-6w', label: '6 weeks before', offsetDays: -42 },
   { key: 'T-4w', label: '4 weeks before', offsetDays: -28 },

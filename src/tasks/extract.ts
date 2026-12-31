@@ -15,7 +15,6 @@ import type { StructuredCall } from '../llm/structured.js';
  */
 
 /** The closed set (defined with the task schema, which stores it). */
-export { TASK_KINDS, type TaskKind };
 
 // ---- the gate: decided in code, from stored facts --------------------------------------------------
 
@@ -54,14 +53,14 @@ const ExtractedTaskSchema = z
 const ExtractionOutputBaseSchema = z
   .object({ tasks: z.array(ExtractedTaskSchema).max(6) })
   .strict();
-export type ExtractionOutput = z.infer<typeof ExtractionOutputBaseSchema>;
+type ExtractionOutput = z.infer<typeof ExtractionOutputBaseSchema>;
 
 /**
  * Built per message, from the text the model was given. A span or a deadline that is not verbatim in that text is a
  * fabrication: refused and retried, the same substring check triage `mentions` use. Issue messages never echo what
  * the model wrote.
  */
-export function extractionOutputSchema(text: string): z.ZodType<ExtractionOutput> {
+function extractionOutputSchema(text: string): z.ZodType<ExtractionOutput> {
   return ExtractionOutputBaseSchema.superRefine((value, ctx) => {
     value.tasks.forEach((t, i) => {
       if (!spanInText(t.span, text))
@@ -174,11 +173,11 @@ export interface ExtractedTask {
   droppedDueExpression?: string;
 }
 
-export type ExtractionOutcome =
+type ExtractionOutcome =
   | { ok: true; tasks: ExtractedTask[]; calls: LlmCallRecord[]; model: string }
   | { ok: false; issues: string[]; calls: LlmCallRecord[]; reason: 'validation' | 'deadline' };
 
-export interface ExtractorOptions {
+interface ExtractorOptions {
   call: StructuredCall;
   startAt: number;
   deadlineMs?: number;

@@ -13,7 +13,7 @@ import {
 } from './deck.service.js';
 
 /** What the daily run has already asked, between runs: private/deck/state/asked.json. */
-export interface DeckMemory {
+interface DeckMemory {
   get(key: string): string | undefined;
   set(key: string, value: string): void;
 }

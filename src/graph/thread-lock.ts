@@ -6,7 +6,7 @@ import { type Collection, type Db, MongoServerError } from 'mongodb';
 export const LOCKS_COLLECTION = 'graph_locks';
 
 /** Long enough for a whole run (two model nodes, full ladder, timeouts); a crashed holder frees it then. */
-export const DEFAULT_LEASE_MS = 15 * 60_000;
+const DEFAULT_LEASE_MS = 15 * 60_000;
 
 export class ThreadBusyError extends Error {
   constructor(

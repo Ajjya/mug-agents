@@ -52,7 +52,7 @@ export interface DraftContext {
   forDraft(event: Event, speaker: Speaker, kind: MessageKind): Promise<ChunkView[]>;
 }
 
-export interface SpeakersGraphDeps {
+interface SpeakersGraphDeps {
   call: StructuredCall;
   gate: ApprovalGate;
   store: SpeakerPipelineStore;
@@ -67,7 +67,7 @@ export interface SpeakersGraphDeps {
 
 const concat = <T>(a: T[], b: T[]): T[] => a.concat(b);
 
-export const SpeakersStateSchema = z.object({
+const SpeakersStateSchema = z.object({
   eventId: z.string().optional(),
   /** Injected "today": a frozen clock in tests and evals. */
   nowIso: z.string().nullable().optional(),
@@ -93,7 +93,7 @@ export const SpeakersStateSchema = z.object({
     .default(() => [])
     .register(registry, { reducer: { fn: concat }, default: () => [] }),
 });
-export type SpeakersState = z.infer<typeof SpeakersStateSchema>;
+type SpeakersState = z.infer<typeof SpeakersStateSchema>;
 
 const PENDING_STATUSES: readonly string[] = ['draft', 'approved'];
 
@@ -102,7 +102,7 @@ const nowOf = (state: SpeakersState): Date => (state.nowIso ? new Date(state.now
 // ---- nodes ------------------------------------------------------------------------------------
 
 /** No model. Loads the event and its speakers, and starts a fresh run (run-scoped fields reset). */
-export async function loadPipeline(
+async function loadPipeline(
   deps: SpeakersGraphDeps,
   state: SpeakersState,
 ): Promise<Partial<SpeakersState>> {
@@ -126,7 +126,7 @@ export async function loadPipeline(
 }
 
 /** No model, no I/O: the pure decision function over what was loaded. */
-export function decide(deps: SpeakersGraphDeps, state: SpeakersState): Partial<SpeakersState> {
+function decide(deps: SpeakersGraphDeps, state: SpeakersState): Partial<SpeakersState> {
   const p = state.pipeline;
   if (!p) throw new Error('decideActions ran before loadPipeline');
   return {
@@ -149,7 +149,7 @@ export function decide(deps: SpeakersGraphDeps, state: SpeakersState): Partial<S
 }
 
 /** The only model calls: one per planned action, to word a message whose facts code decided. */
-export async function draftMessages(
+async function draftMessages(
   deps: SpeakersGraphDeps,
   state: SpeakersState,
 ): Promise<Partial<SpeakersState>> {
@@ -207,7 +207,7 @@ export async function draftMessages(
 }
 
 /** Upserts drafts (status draft), supersedes stale ones, turns blocked items into tasks. Idempotent. */
-export async function persistDrafts(
+async function persistDrafts(
   deps: SpeakersGraphDeps,
   state: SpeakersState,
 ): Promise<Partial<SpeakersState>> {
@@ -261,7 +261,7 @@ export async function persistDrafts(
 }
 
 /** Suspends for a human when a draft needs approval; otherwise passes straight through. */
-export async function requestApproval(
+async function requestApproval(
   deps: SpeakersGraphDeps,
   state: SpeakersState,
   config: LangGraphRunnableConfig,
@@ -306,7 +306,7 @@ export async function requestApproval(
 }
 
 /** approve: all approved. edit: kept approved, removed rejected. reject: all rejected. Idempotent. */
-export async function applyDecision(
+async function applyDecision(
   deps: SpeakersGraphDeps,
   state: SpeakersState,
 ): Promise<Partial<SpeakersState>> {

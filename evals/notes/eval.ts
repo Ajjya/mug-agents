@@ -9,7 +9,7 @@ import { questionsFor } from '../../src/intake/note/questions.js';
  * day, so nothing here goes stale.
  */
 
-export const WRITTEN_ON = '2026-12-30'; // a Wednesday
+const WRITTEN_ON = '2026-12-30'; // a Wednesday
 
 export interface NoteCase {
   field: 'event_date' | 'start_time' | 'end_time' | 'capacity' | 'talk_duration' | 'money';

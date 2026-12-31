@@ -84,7 +84,7 @@ export interface WebhookInfo {
 }
 
 /** M10: the webhook calls, made only from this Mac (the relay never holds the bot token). */
-export interface TelegramWebhookApi {
+interface TelegramWebhookApi {
   getWebhookInfo(): Promise<WebhookInfo>;
   setWebhook(o: { url: string; secretToken: string }): Promise<void>;
   /** Never drops pending updates: they stay for getUpdates. */
@@ -92,7 +92,7 @@ export interface TelegramWebhookApi {
 }
 
 /** The update types the bot reads, for getUpdates and for the webhook alike: nothing else is delivered or held. */
-export const ALLOWED_UPDATES = ['message', 'edited_message', 'callback_query'];
+const ALLOWED_UPDATES = ['message', 'edited_message', 'callback_query'];
 
 export class TelegramApiError extends Error {
   constructor(
@@ -105,7 +105,7 @@ export class TelegramApiError extends Error {
 }
 
 /** Telegram allows 4096 characters in a message. */
-export const MAX_MESSAGE = 4000;
+const MAX_MESSAGE = 4000;
 const clip = (t: string): string => (t.length > MAX_MESSAGE ? `${t.slice(0, MAX_MESSAGE)}…` : t);
 
 export class HttpTelegramApi implements TelegramApi, TelegramWebhookApi {

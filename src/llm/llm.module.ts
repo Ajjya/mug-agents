@@ -7,7 +7,7 @@ import { OllamaProvider } from './ollama.provider.js';
 import { Semaphore } from './semaphore.js';
 import { type StructuredCall, callStructured } from './structured.js';
 
-export const LLM_PROVIDERS_TOKEN = Symbol('LLM_PROVIDERS');
+const LLM_PROVIDERS_TOKEN = Symbol('LLM_PROVIDERS');
 export const STRUCTURED_CALL = Symbol('STRUCTURED_CALL');
 
 export type ProviderRegistry = Record<

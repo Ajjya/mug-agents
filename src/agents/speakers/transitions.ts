@@ -34,7 +34,7 @@ export class IllegalTransitionError extends Error {
   }
 }
 
-export function canTransition(from: SpeakerStatus, to: SpeakerStatus): boolean {
+function canTransition(from: SpeakerStatus, to: SpeakerStatus): boolean {
   return SPEAKER_TRANSITIONS[from].includes(to);
 }
 

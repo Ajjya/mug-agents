@@ -22,7 +22,7 @@ const CELL = /<c r="([A-Z]+\d+)"((?:[^>/]|\/(?!>))*)>([\s\S]*?)<\/c>/g;
 const RESULT = /<v>([\s\S]*?)<\/v>/;
 
 /** "sheet1!I24" -> its result as written, for every formula of the workbook. */
-export type FormulaResults = Map<string, string>;
+type FormulaResults = Map<string, string>;
 
 const sheets = (xlsx: Buffer): [string, string][] =>
   [...readZipEntries(xlsx)]
@@ -40,7 +40,7 @@ export function formulaResults(xlsx: Buffer): FormulaResults {
 }
 
 /** The same workbook with a wrong result beside every formula. */
-export function withWrongResults(xlsx: Buffer): Buffer {
+function withWrongResults(xlsx: Buffer): Buffer {
   return rewriteZip(
     xlsx,
     new Map(
@@ -57,7 +57,7 @@ export function withWrongResults(xlsx: Buffer): Buffer {
   );
 }
 
-export class RecalculationError extends Error {
+class RecalculationError extends Error {
   constructor(why: string) {
     super(`the totals could not be recalculated: ${why}`);
     this.name = 'RecalculationError';

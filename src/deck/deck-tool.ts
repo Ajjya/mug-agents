@@ -32,7 +32,7 @@ export interface ProofLine {
 }
 
 /** The families the kit sets visible text in, and the one it sets a space in. */
-export const KIT_FAMILIES = [
+const KIT_FAMILIES = [
   'Special Gothic',
   'Special Gothic Medium',
   'Special Gothic Condensed One',

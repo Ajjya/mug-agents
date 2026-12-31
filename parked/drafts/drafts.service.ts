@@ -52,7 +52,7 @@ import {
  */
 export const STALE_CLAIM_MS = 5 * APPEND_TIMEOUT_MS;
 
-export interface DraftsDeps {
+interface DraftsDeps {
   messages: MessagesRepository;
   speakers: Pick<SpeakersRepository, 'findById'>;
   inbound: Pick<InboundMessagesRepository, 'findLinkedTo' | 'findById' | 'getRawBody'>;
@@ -82,19 +82,19 @@ export interface Prepared {
   mime: string;
 }
 
-export interface NotEligible {
+interface NotEligible {
   message: Message;
   why: string;
 }
 
 /** Eligible, but addressed (by the speaker's record or an inbound header) somewhere the checks refuse. */
-export interface RefusedRecipient {
+interface RefusedRecipient {
   message: Message;
   address: string;
   why: string;
 }
 
-export interface PendingReport {
+interface PendingReport {
   eligible: Message[];
   /** Also listed in notEligible, with why: a push turns each into a task, never a draft. */
   refused: RefusedRecipient[];
@@ -123,7 +123,7 @@ export type PushOutcome =
   | { messageId: EntityId; result: 'claimed_elsewhere'; claimedAt: string }
   | { messageId: EntityId; result: 'failed'; error: string };
 
-export interface PushReport {
+interface PushReport {
   outcomes: PushOutcome[];
   /** Eligible messages left for a later run by --limit. */
   remaining: number;

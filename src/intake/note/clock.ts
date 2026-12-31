@@ -12,7 +12,7 @@ export interface TimeReading {
   /** Set when it is a range. */
   end?: string;
 }
-export type ReadTime =
+type ReadTime =
   | { ok: true; reading: TimeReading; words: string; at: number }
   | { ok: false; words: string; at: number; readings: TimeReading[] }
   | { ok: false; why: string };

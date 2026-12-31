@@ -81,7 +81,7 @@ export function mailPassFor(
 }
 
 /** What the intake reads of the record, and `missing` for one event. Reads only. */
-export function intakeWorld(
+function intakeWorld(
   db: Db,
   config: AppConfig,
   events: EventsRepository,

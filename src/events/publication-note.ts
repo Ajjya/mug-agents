@@ -10,7 +10,7 @@ import { activeTalks, speakerName, type RecordContext } from './record-view.js';
  * where notes go. A sentence of this shape that does not name ONE output is asked about, and writes nothing.
  */
 
-export interface PublishedNote {
+interface PublishedNote {
   url: string;
   /** `post` alone does not say which. */
   what: 'listing' | 'announcement' | 'post';
@@ -61,7 +61,7 @@ export interface Target {
   output: PublishedOutput;
   speakerId?: string;
 }
-export type Resolved =
+type Resolved =
   | { kind: 'one'; target: Target }
   /** Of the shape, and not clear which: what to answer. */
   | { kind: 'ask'; why: string }

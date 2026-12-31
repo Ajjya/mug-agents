@@ -49,7 +49,7 @@ import { AppLogger } from '../../src/logging/logger.module.js';
  */
 export const SAMPLE_DIR = 'corpus/sample/inbox-golden';
 
-export interface EvalIo {
+interface EvalIo {
   log(line: string): void;
   error(line: string): void;
   /** Where reports on the fictional sample are written (evals/triage in the repo, tracked). */

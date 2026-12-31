@@ -58,7 +58,7 @@ export function bm25<T>(
 }
 
 /** The constant from Cormack et al. (2009); 60 is the standard choice. */
-export const RRF_K = 60;
+const RRF_K = 60;
 
 /**
  * Reciprocal rank fusion: score(d) = sum over lists of 1 / (k + rank). It uses ranks only, so it needs

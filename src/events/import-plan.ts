@@ -76,7 +76,7 @@ export interface Proposal {
   note?: string;
 }
 
-export interface ImportReport {
+interface ImportReport {
   /** Lines of the document with nowhere to go in the record. The real output of the import. */
   unplaced: (Source & { reason: string })[];
   /** Things the document refers to and does not contain. */
@@ -87,7 +87,7 @@ export interface ImportReport {
   structure: Source[];
 }
 
-export interface ImportPlan {
+interface ImportPlan {
   proposals: Proposal[];
   report: ImportReport;
 }

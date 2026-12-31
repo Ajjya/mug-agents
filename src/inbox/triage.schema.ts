@@ -79,11 +79,10 @@ export const triageRestLenientSchema = TriageOutputBaseSchema.omit({ intent: tru
 
 export type TriageOutput = z.infer<typeof TriageOutputBaseSchema>;
 /** What the model returns when the sender is already known: everything except `intent`, which code fixed. */
-export type TriageRestOutput = Omit<TriageOutput, 'intent'>;
+type TriageRestOutput = Omit<TriageOutput, 'intent'>;
 
 /** Whitespace-collapsed, case-folded: "verbatim" tolerates a client's line wrapping, not invention. */
-export const normaliseForSearch = (s: string): string =>
-  s.replace(/\s+/g, ' ').trim().toLowerCase();
+const normaliseForSearch = (s: string): string => s.replace(/\s+/g, ' ').trim().toLowerCase();
 
 export const spanInText = (candidate: string, text: string): boolean =>
   normaliseForSearch(text).includes(normaliseForSearch(candidate));

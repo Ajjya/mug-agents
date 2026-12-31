@@ -137,7 +137,7 @@ export interface VectorStore {
   stats(): Promise<StoreStats>;
 }
 
-export class SearchQueryError extends Error {
+class SearchQueryError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'SearchQueryError';
@@ -242,7 +242,7 @@ export function decide(
 }
 
 /** Fuses an already scope-filtered vector list and keyword list. Items keep their chunk identity. */
-export function fuseHybrid(vector: readonly Hit[], keyword: readonly Hit[], limit: number): Hit[] {
+function fuseHybrid(vector: readonly Hit[], keyword: readonly Hit[], limit: number): Hit[] {
   const fused: Scored<Hit>[] = rrf([vector, keyword], (h) => h.chunk.id);
   return fused.slice(0, limit).map((s) => ({ chunk: s.item.chunk, score: s.score }));
 }

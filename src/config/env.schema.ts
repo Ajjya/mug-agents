@@ -1,11 +1,11 @@
 import { z } from 'zod';
 import { MAIL_TRANSPORTS } from '../domain/mail-transport.js';
 
-export const NODE_ENVS = ['development', 'test', 'production'] as const;
-export const LOG_LEVELS = ['silent', 'fatal', 'error', 'warn', 'info', 'debug', 'trace'] as const;
+const NODE_ENVS = ['development', 'test', 'production'] as const;
+const LOG_LEVELS = ['silent', 'fatal', 'error', 'warn', 'info', 'debug', 'trace'] as const;
 
 /** Providers the registry knows how to build. Adding a vendor = add it here + implement it. */
-export const LLM_PROVIDERS = ['ollama'] as const;
+const LLM_PROVIDERS = ['ollama'] as const;
 export type LlmProviderName = (typeof LLM_PROVIDERS)[number];
 
 export interface ModelRef {
@@ -29,10 +29,10 @@ export function parseModelRef(raw: string): ModelRef | string {
   return { provider: provider as LlmProviderName, model };
 }
 
-export const DEFAULT_MODEL_LADDER = 'ollama:gemma4:31b,ollama:gpt-oss:20b,ollama:mistral-large-4';
+const DEFAULT_MODEL_LADDER = 'ollama:gemma4:31b,ollama:gpt-oss:20b,ollama:mistral-large-4';
 
 /** Ordered, comma-separated model refs. Rungs must differ; one rung means "no escalation". */
-export const modelLadderSchema = z
+const modelLadderSchema = z
   .string()
   .default(DEFAULT_MODEL_LADDER)
   .transform((value, ctx) => {
@@ -65,7 +65,7 @@ export const PriceSchema = z
 export type Price = z.infer<typeof PriceSchema>;
 
 /** JSON map of model ref -> price per 1M tokens. Never hard-coded: prices change. */
-export const pricesSchema = z
+const pricesSchema = z
   .string()
   .default('{}')
   .transform((value, ctx) => {
@@ -98,13 +98,13 @@ export const minAttemptsToReachAllRungs = (rungs: number): number =>
   ATTEMPTS_PER_RUNG * (rungs - 1) + 1;
 
 /** Default budget: every rung gets its full share. */
-export const defaultMaxAttempts = (rungs: number): number => ATTEMPTS_PER_RUNG * rungs;
+const defaultMaxAttempts = (rungs: number): number => ATTEMPTS_PER_RUNG * rungs;
 
 /** Embedding providers the registry can build. Local only, by decision (see docs/data-handling.md). */
-export const EMBEDDING_PROVIDERS = ['ollama-local'] as const;
-export type EmbeddingProviderName = (typeof EMBEDDING_PROVIDERS)[number];
+const EMBEDDING_PROVIDERS = ['ollama-local'] as const;
+type EmbeddingProviderName = (typeof EMBEDDING_PROVIDERS)[number];
 
-export interface EmbedderRef {
+interface EmbedderRef {
   provider: EmbeddingProviderName;
   model: string;
 }
@@ -112,7 +112,7 @@ export interface EmbedderRef {
 export const formatEmbedderRef = (ref: EmbedderRef): string => `${ref.provider}:${ref.model}`;
 
 /** `ollama-local:nomic-embed-text,ollama-local:other` -> refs. Unknown provider or duplicates rejected. */
-export const embedderListSchema = z.string().transform((value, ctx) => {
+const embedderListSchema = z.string().transform((value, ctx) => {
   const refs: EmbedderRef[] = [];
   for (const part of value
     .split(',')

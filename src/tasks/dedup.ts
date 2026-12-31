@@ -1,7 +1,7 @@
 import { TASK_KIND_IDENTITY, type TaskKind } from '../domain/task.schema.js';
 
 /** What an ask is grouped by, besides its kind. */
-export interface AskScope {
+interface AskScope {
   threadId: string;
   /** The event the message is linked to, when a human or the linker linked it. Never guessed from a subject. */
   eventId?: string;

@@ -38,7 +38,7 @@ export class EventNotFoundError extends Error {
   }
 }
 
-export interface InsertedTasks {
+interface InsertedTasks {
   created: Task[];
   /** Items that already existed (same event + milestone + normalised title). */
   skipped: number;

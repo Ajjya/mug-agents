@@ -6,7 +6,7 @@ import {
 } from '../config/env.schema.js';
 
 /** What task extraction needs from the environment. No Gmail label is required: it reads what is stored. */
-export interface TasksConfig {
+interface TasksConfig {
   /** The organiser's own addresses (IMAP_USER), lower-cased: the broadcast gate. */
   ownAddresses: string[];
   /** The ladder rung extraction starts on: the same model triage starts on (TRIAGE_START_MODEL). */

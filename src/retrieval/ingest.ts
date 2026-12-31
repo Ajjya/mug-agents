@@ -4,7 +4,7 @@ import { CorpusError, loadCorpus } from './corpus.js';
 import type { Embedder } from './embedder.js';
 import type { Chunk, VectorStore } from './vector-store.js';
 
-export interface IngestResult {
+interface IngestResult {
   documents: number;
   chunks: number;
   /** Tokens the embedder processed (prompt_eval_count). */

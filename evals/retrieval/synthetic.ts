@@ -25,7 +25,7 @@ export function unitVector(next: () => number, dim: number): number[] {
   return v.map((x) => x / n);
 }
 
-export type Crossover =
+type Crossover =
   | { kind: 'none' }
   | { kind: 'below'; size: number }
   | { kind: 'above'; size: number }

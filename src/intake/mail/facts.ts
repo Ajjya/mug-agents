@@ -203,7 +203,7 @@ export function parseFact(
 export const isRefusal = (x: ParsedFact | FactRefusal): x is FactRefusal => 'why' in x;
 
 /** Stands in for an address line in a refusal: who sent an address that was not taken is shown, the address is not. */
-export const ADDRESS_NOT_SHOWN = '(an address line: not shown)';
+const ADDRESS_NOT_SHOWN = '(an address line: not shown)';
 
 /**
  * The postal addresses a message's redaction masked, read in code at ingestion (never by the model), as venue-address
@@ -251,7 +251,7 @@ export function sameValue(field: MailFieldKey, a: string, b: string): boolean {
 // ---- what the record's value rests on --------------------------------------------------------------------------
 
 /** What the stored value of a field was written from: nothing recorded, or a claim with (if known) its date. */
-export type Claim = { kind: 'none' } | { kind: 'claim'; label: string; at?: string };
+type Claim = { kind: 'none' } | { kind: 'claim'; label: string; at?: string };
 
 /**
  * The claim behind the value at `path` now: the newest ledger change of that path whose value is still there (the

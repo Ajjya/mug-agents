@@ -5,7 +5,7 @@ import { type ChecklistOutput, normaliseTitle } from './llm-schemas.js';
 import type { EventBrief } from './planner.state.js';
 import type { Milestone } from './timeline.js';
 
-export const REJECTION_PREFIX = 'Plan rejected: ';
+const REJECTION_PREFIX = 'Plan rejected: ';
 
 /** One line, so the note stays a single, recognisable entry (multi-line reasons are flattened). */
 export function rejectionNote(reason: string): string {

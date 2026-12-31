@@ -29,7 +29,7 @@ export const PseudonymMapSchema = z
     hosts: z.record(z.string(), z.string()).optional(),
   })
   .strict();
-export type PseudonymMap = z.infer<typeof PseudonymMapSchema>;
+type PseudonymMap = z.infer<typeof PseudonymMapSchema>;
 
 export const emptyMap = (): PseudonymMap => ({
   people: {},
@@ -180,7 +180,7 @@ function scrubToken(token: string, replacement: () => string): string {
 }
 
 /** Does this token, base64 or base64url decoded (up to three layers deep), contain an address? */
-export function tokenHidesAddress(token: string, depth = 0): boolean {
+function tokenHidesAddress(token: string, depth = 0): boolean {
   if (depth > 2) return false;
   const standard = token.replace(/-/g, '+').replace(/_/g, '/').replace(/=+$/, '');
   let decoded: string;

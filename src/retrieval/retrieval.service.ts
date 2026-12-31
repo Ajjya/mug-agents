@@ -18,7 +18,7 @@ export interface SearchOptions {
   classification?: ClassificationScope;
 }
 
-export const DEFAULT_SCOPE: readonly [Classification] = ['public'];
+const DEFAULT_SCOPE: readonly [Classification] = ['public'];
 
 /** Generic search: embeds the query locally (unless keyword-only) and asks the store. */
 export class RetrievalService {

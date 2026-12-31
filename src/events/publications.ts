@@ -68,13 +68,13 @@ export interface WaitingItem {
   problem: string | null;
 }
 
-export interface PublishInput extends Target {
+interface PublishInput extends Target {
   url: string;
   /** When it went out. Default: now. */
   at?: string;
 }
 
-export interface PublishResult {
+interface PublishResult {
   /** False when it was already recorded so: nothing was written. */
   written: boolean;
   /** "the announcement post of Vector search in production". */
@@ -85,7 +85,7 @@ export interface PublishResult {
   changed: string[];
 }
 
-export interface PublicationDeps {
+interface PublicationDeps {
   admin: EventAdmin;
   context: (e: Event) => Promise<RecordContext>;
   now: () => Date;

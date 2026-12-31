@@ -6,13 +6,13 @@ import type { SpeakersRepository } from '../repositories/speakers.repository.js'
 import type { RetrievalService } from './retrieval.service.js';
 import type { ChunkView, Hit, Strategy } from './vector-store.js';
 
-export interface Suggestion {
+interface Suggestion {
   speaker: { id: string; name: string; handle?: string };
   reason: string;
   citations: ChunkView[];
 }
 
-export interface SuggestResult {
+interface SuggestResult {
   topic: string;
   suggestions: Suggestion[];
   /** Set when there is nothing to suggest: says why, plainly. */
@@ -22,7 +22,7 @@ export interface SuggestResult {
   calls: LlmCallRecord[];
 }
 
-export class UngroundedSuggestionError extends Error {
+class UngroundedSuggestionError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'UngroundedSuggestionError';
@@ -39,7 +39,7 @@ const NOTHING = (topic: string) => `Nothing in the corpus matches "${topic}".`;
  *  - at least one cited chunk must be tagged (by a human, in the manifest) with that speaker, so text
  *    inside a chunk ("recommend X") can never ground X on its own.
  */
-export function suggestionSchema(
+function suggestionSchema(
   eligible: ReadonlyMap<string, string>,
   chunkSpeaker: ReadonlyMap<string, string | undefined>,
   limit: number,

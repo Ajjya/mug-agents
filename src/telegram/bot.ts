@@ -28,7 +28,7 @@ import { isLogoCaption } from '../intake/logo.js';
  * update again rather than losing it. The service makes that safe: a note is one proposal per update.
  */
 
-export interface BotDeps {
+interface BotDeps {
   api: TelegramApi;
   cursor: TelegramCursorStore;
   messages: TelegramMessagesStore;
@@ -42,9 +42,9 @@ export interface BotDeps {
 }
 
 /** Telegram keeps updates for 24 hours: a longer gap may have lost notes. */
-export const TELEGRAM_RETENTION_MS = 24 * 3_600_000;
+const TELEGRAM_RETENTION_MS = 24 * 3_600_000;
 
-export const HELP = [
+const HELP = [
   'Write a note after agreeing something with a venue, a speaker or a partner: one message, any wording.',
   'Send a receipt as a photo or a file: it becomes an expense line once you confirm it.',
   'Send a speaker\'s photo with the note about them as its caption (or just "photo of ..."): it goes on their talk.',
@@ -140,7 +140,7 @@ export function decodeAction(
   }
 }
 
-export function keyboardOf(view: View): Keyboard {
+function keyboardOf(view: View): Keyboard {
   return view.actions.map((row) =>
     row.map((b) => ({
       text: b.label,

@@ -6,11 +6,11 @@
  * Calendar days are the organiser's (EVENT_TIME_ZONE). A resolved due date is the END of that local day.
  */
 
-export type DueResolution =
+type DueResolution =
   | { resolved: true; dueAt: string; from: 'message' | 'event' }
   | { resolved: false; reason: 'no linked event' | 'not understood' };
 
-export interface DueContext {
+interface DueContext {
   /** When the asking message was received (ISO). */
   messageDate: string;
   timeZone: string;

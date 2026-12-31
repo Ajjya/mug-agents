@@ -6,7 +6,7 @@ import {
 } from './model.types.js';
 import type { Semaphore } from './semaphore.js';
 
-export interface OllamaProviderOptions {
+interface OllamaProviderOptions {
   baseUrl: string;
   /** Secret. Only ever placed in the Authorization header; never logged or put in an error. */
   apiKey: string | undefined;

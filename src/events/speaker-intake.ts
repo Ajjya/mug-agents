@@ -37,7 +37,7 @@ export const SpeakerIntakeSchema = z
   .strict();
 export type SpeakerIntake = z.infer<typeof SpeakerIntakeSchema>;
 
-export const VenueIntakeSchema = z
+const VenueIntakeSchema = z
   .object({
     venue_name: field,
     address: field,
@@ -46,7 +46,7 @@ export const VenueIntakeSchema = z
     contact_name: field,
   })
   .strict();
-export type VenueIntake = z.infer<typeof VenueIntakeSchema>;
+type VenueIntake = z.infer<typeof VenueIntakeSchema>;
 
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
 const PHONE_CANDIDATE = /\+?\d[\d ().-]{6,}\d/g;
@@ -54,7 +54,7 @@ const LINKEDIN = /^https?:\/\/([a-z]{2,3}\.)?linkedin\.com\/\S+$/i;
 /** A run of digits that is a date, not a phone number: 2027-02-23, 23/02/2027, 23.02.27. */
 const DATE_LIKE = /^(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[./-]\d{1,2}[./-]\d{2,4})$/;
 
-export interface ContactDetailSpan {
+interface ContactDetailSpan {
   kind: 'email' | 'phone';
   /** Exactly as written. */
   span: string;
@@ -139,7 +139,7 @@ function checked<T extends Record<string, string | null>>(
 export function speakerIntakeSchema(text: string): z.ZodType<SpeakerIntake> {
   return checked(SpeakerIntakeSchema, text, ['linkedin']);
 }
-export function venueIntakeSchema(text: string): z.ZodType<VenueIntake> {
+function venueIntakeSchema(text: string): z.ZodType<VenueIntake> {
   return checked(VenueIntakeSchema, text, []);
 }
 
@@ -318,7 +318,7 @@ function prompt(kind: IntakeKind, text: string): string {
   ].join('\n\n');
 }
 
-export interface IntakeResult<T> {
+interface IntakeResult<T> {
   /** The text exactly as the model saw it (masked): every value is a span of this. */
   text: string;
   value: T;

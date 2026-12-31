@@ -22,7 +22,7 @@ import { EventCandidateSchema, ProposedFieldSchema, QuestionSchema } from './tel
 const noBankDetail = (v: string): boolean => findBankDetails(v).length === 0;
 const text = nonEmpty.refine(noBankDetail, 'a bank detail is never stored');
 
-export const PROPOSAL_STATES = [
+const PROPOSAL_STATES = [
   /** Arrived; the model is reading it. */
   'reading',
   /** Proposed: asking which event, asking a question, or waiting for ticks and Write. */
@@ -40,7 +40,7 @@ export const PROPOSAL_STATES = [
 export const SURFACES = ['telegram', 'web'] as const;
 export type Surface = (typeof SURFACES)[number];
 
-export const PRODUCERS = ['note', 'receipt', 'mail', 'logo'] as const;
+const PRODUCERS = ['note', 'receipt', 'mail', 'logo'] as const;
 
 export const OriginSchema = z.discriminatedUnion('surface', [
   z
@@ -112,7 +112,7 @@ export const NotePayloadSchema = z
 export type NotePayload = z.infer<typeof NotePayloadSchema>;
 
 /** What the model read off a receipt, as printed. The receipt's own text is not kept. */
-export const ReceiptReadingSchema = z
+const ReceiptReadingSchema = z
   .object({
     merchant: text.optional(),
     date: text.optional(),
@@ -248,14 +248,14 @@ export const LogoPayloadSchema = z
   .strict();
 export type LogoPayload = z.infer<typeof LogoPayloadSchema>;
 
-export const PayloadSchema = z.discriminatedUnion('kind', [
+const PayloadSchema = z.discriminatedUnion('kind', [
   NotePayloadSchema,
   ReceiptPayloadSchema,
   MailPayloadSchema,
   LogoPayloadSchema,
 ]);
 
-export const ResultSchema = z
+const ResultSchema = z
   .object({
     writtenAt: isoDate,
     eventId: entityId,

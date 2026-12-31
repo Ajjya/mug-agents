@@ -75,7 +75,7 @@ function foldHeader(name: string, tokens: readonly string[]): string {
 }
 
 /** An unstructured header value (Subject): plain ASCII as is, anything else as encoded-words. */
-export function unstructuredHeader(name: string, value: string): string {
+function unstructuredHeader(name: string, value: string): string {
   const oneLine = value.replace(/[\r\n]+/g, ' ');
   // Folding at a space and unfolding give back single spaces only, so a value whose whitespace is anything
   // else (a double space, a tab, a leading or trailing space: real subjects have them) is encoded instead,
@@ -88,7 +88,7 @@ export function unstructuredHeader(name: string, value: string): string {
 const ADDRESS_RE = /^[^\s<>@",;]+@[^\s<>@",;]+$/;
 
 /** One mailbox: `"Name" <address>`, or `=?UTF-8?B?...?= <address>` for a non-ASCII name. */
-export function formatAddress(a: MailAddress): string[] {
+function formatAddress(a: MailAddress): string[] {
   if (!ADDRESS_RE.test(a.address)) throw new Error('not a usable email address');
   const name = a.name?.replace(/[\r\n]+/g, ' ').trim();
   if (!name) return [a.address];

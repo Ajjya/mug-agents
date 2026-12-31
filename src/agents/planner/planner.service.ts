@@ -50,7 +50,7 @@ export class PlanRunInterruptedError extends Error {
   }
 }
 
-export interface PlanStartOptions {
+interface PlanStartOptions {
   now?: Date;
   /** Ladder index the model nodes start at. */
   startAt?: number;

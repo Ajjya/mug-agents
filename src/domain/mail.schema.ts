@@ -125,7 +125,7 @@ export type MailFact = z.infer<typeof MailFactSchema>;
 export type MailFactPatch = z.infer<typeof MailFactPatchSchema>;
 
 /** Why an item left a proposal without being written or declined. */
-export const MAIL_ITEM_CLOSED = ['on_record', 'superseded', 'lapsed'] as const;
+const MAIL_ITEM_CLOSED = ['on_record', 'superseded', 'lapsed'] as const;
 
 /** A fact as a proposal shows it: the note's field, plus the fact, who said it, and what the record held. */
 export const MailItemSchema = ProposedFieldSchema.extend({

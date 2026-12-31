@@ -16,7 +16,7 @@ import type { Decision, PlannedAction } from './decide.js';
  *                                   task so a person sends it by hand;
  *  - nothing at all              -> `no_contact`: no draft, one task to find contact details.
  */
-export type Delivery = 'email' | `manual:${SpeakerHandleKind}` | 'no_contact';
+type Delivery = 'email' | `manual:${SpeakerHandleKind}` | 'no_contact';
 
 /** First handle wins, in this order. */
 const HANDLE_ORDER: readonly SpeakerHandleKind[] = ['linkedin', 'whatsapp', 'other'];

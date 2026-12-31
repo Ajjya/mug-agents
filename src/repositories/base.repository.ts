@@ -36,7 +36,7 @@ export interface UpdateWithRetryOptions {
  * "not provided", so taking a field off is said explicitly: `withUnset(patch, ['venueOrganisationId'])`. The keys ride
  * on the patch object under a symbol, which no schema sees, through `updateWithRetry` unchanged.
  */
-export const UNSET: unique symbol = Symbol('unset');
+const UNSET: unique symbol = Symbol('unset');
 
 export function withUnset<P extends object>(patch: P, keys: readonly string[]): P {
   const out = { ...patch } as P & { [UNSET]?: readonly string[] };

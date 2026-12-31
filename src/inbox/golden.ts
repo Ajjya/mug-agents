@@ -38,7 +38,7 @@ import type { Triager } from './triage.js';
  * configurations against it. Each file records which model seeded it.
  */
 
-export const FIELD_STATUSES = ['unverified', 'verified'] as const;
+const FIELD_STATUSES = ['unverified', 'verified'] as const;
 const field = <T extends z.ZodType>(value: T) =>
   z.object({ value, status: z.enum(FIELD_STATUSES) }).strict();
 
@@ -50,14 +50,14 @@ export const GOLDEN_FIELDS = [
   'needs_human',
   'action_required',
 ] as const;
-export type GoldenField = (typeof GOLDEN_FIELDS)[number];
+type GoldenField = (typeof GOLDEN_FIELDS)[number];
 
 /**
  * What `classify()` reads about the sender, and nothing else. The eval runs the production `classify()` on it, so
  * a message with a known sender role is decided by code, as in production, and the model is asked only for what
  * is left. The address is pseudonymised like the body's. See `FACT_SOURCES` and test/unit/inbox-golden-drift.
  */
-export const GoldenSenderSchema = z
+const GoldenSenderSchema = z
   .object({
     /** Pseudonymised, consistently with the body. */
     address: z.string().min(1),
@@ -75,7 +75,7 @@ export const GoldenSenderSchema = z
     onRelayList: z.boolean(),
   })
   .strict();
-export type GoldenSender = z.infer<typeof GoldenSenderSchema>;
+type GoldenSender = z.infer<typeof GoldenSenderSchema>;
 /** A sender block as a file may hold it: one written before the relay list has no `onRelayList` yet. */
 const StoredSenderSchema = GoldenSenderSchema.extend({ onRelayList: z.boolean().optional() });
 type StoredSender = z.infer<typeof StoredSenderSchema>;
@@ -150,7 +150,7 @@ export function classifyGolden(g: GoldenFile): Classification {
 
 // ---- check ---------------------------------------------------------------------------------------
 
-export interface GoldenCheck {
+interface GoldenCheck {
   files: number;
   /** Fields (across all files) still marked "unverified". */
   unverified: number;
@@ -291,7 +291,7 @@ export function assertEvaluable(check: GoldenCheck): void {
 
 // ---- sender facts: then and now ------------------------------------------------------------------
 
-export interface SenderSources {
+interface SenderSources {
   speakers: SpeakersRepository;
   contacts: ContactsRepository;
   documentShareSenders?: readonly string[];
@@ -299,7 +299,7 @@ export interface SenderSources {
 }
 
 /** The sender block as production would see this message's sender today. */
-export async function senderToday(
+async function senderToday(
   sources: SenderSources,
   m: InboundMessage,
   address: string,
@@ -329,7 +329,7 @@ const SENDER_FACTS = [
 ] as const;
 
 /** The facts that differ, as `name: old -> new`. `role` is always shown, changed or not. */
-export function senderChanges(before: StoredSender, after: GoldenSender): string[] {
+function senderChanges(before: StoredSender, after: GoldenSender): string[] {
   return SENDER_FACTS.filter((f) => before[f] !== after[f]).map(
     (f) => `${f}: ${String(before[f] ?? 'none')} -> ${String(after[f] ?? 'none')}`,
   );
@@ -341,7 +341,7 @@ export function formatSenderRefresh(r: ExportReport['senderRefreshed'][number]):
   return `SENDER REFRESHED ${r.id}: ${[role, ...others].join('; ')}`;
 }
 
-export interface SenderStaleness {
+interface SenderStaleness {
   /** Real files compared with today's contacts. */
   checked: number;
   stale: { name: string; changes: string[] }[];
@@ -403,10 +403,10 @@ export function formatSenderStaleness(dir: string, s: SenderStaleness): string[]
  * from --out (a file carrying its `sourceGmailId`), never from here. `exported` is the record older versions kept
  * there; it is read once, to tag the files it names, and is not written back.
  */
-export const ExportMapSchema = PseudonymMapSchema.extend({
+const ExportMapSchema = PseudonymMapSchema.extend({
   exported: z.record(z.string(), z.string()).optional(),
 });
-export type ExportMap = z.infer<typeof ExportMapSchema>;
+type ExportMap = z.infer<typeof ExportMapSchema>;
 
 export interface ExportDeps {
   inbound: InboundMessagesRepository;
@@ -422,7 +422,7 @@ export interface ExportDeps {
   relaySenders?: readonly string[];
 }
 
-export interface ExportOptions {
+interface ExportOptions {
   outDir: string;
   /** The pseudonym mapping, kept out of git. Default: `<outDir>/.pseudonyms.json`. */
   mappingPath?: string;
@@ -452,7 +452,7 @@ export interface ExportOptions {
   allowUnignored?: boolean;
 }
 
-export interface ExportReport {
+interface ExportReport {
   written: string[];
   skippedExisting: number;
   /** Messages that already have a file in --out, already current: nothing to add. */
@@ -504,7 +504,7 @@ export interface ExportReport {
 }
 
 /** Why a stored message has no real redacted body (and so cannot be exported), or null when it has one. */
-export function redactionProblem(m: { bodyRedacted?: unknown }, raw: string | null): string | null {
+function redactionProblem(m: { bodyRedacted?: unknown }, raw: string | null): string | null {
   const red = m.bodyRedacted;
   if (typeof red !== 'string') return 'bodyRedacted is missing';
   if (isStringifiedNothing(red))
@@ -891,7 +891,7 @@ function tagLegacyFiles(dir: string, legacy: Record<string, string>): string[] {
   return tagged;
 }
 
-export interface MigrateReport {
+interface MigrateReport {
   migrated: string[];
   alreadyCurrent: string[];
   unreadable: string[];

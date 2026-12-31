@@ -19,7 +19,7 @@ import { day, queueForReview, seed } from '../../test/support/speakers-workflow-
  * Human actions (approve, sent, status) happen between runs and are not steps.
  */
 
-export interface ScenarioResult {
+interface ScenarioResult {
   name: string;
   expected: string[];
   actual: string[];
@@ -96,7 +96,7 @@ const result = (
 });
 
 /** Event day Saturday 12 December 2026 (seed). T-6w 31 Oct, T-4w 14 Nov. */
-export async function speakerNeverReplies(): Promise<ScenarioResult> {
+async function speakerNeverReplies(): Promise<ScenarioResult> {
   // Starts from `invited`: you wrote to her on 31 Oct and recorded it. The agent never writes that message.
   const ctx = await setup([{ name: 'Wendeline Gooseberry', status: 'idea' }]);
   await writtenTo(ctx, 'Wendeline Gooseberry', '2026-10-31');
@@ -115,7 +115,7 @@ export async function speakerNeverReplies(): Promise<ScenarioResult> {
   );
 }
 
-export async function speakerConfirmsLate(): Promise<ScenarioResult> {
+async function speakerConfirmsLate(): Promise<ScenarioResult> {
   const ctx = await setup([{ name: 'Wendeline Gooseberry', status: 'idea' }]);
   const sp = ctx.speakers['Wendeline Gooseberry'] ?? '';
   await writtenTo(ctx, 'Wendeline Gooseberry', '2026-10-31');
@@ -131,7 +131,7 @@ export async function speakerConfirmsLate(): Promise<ScenarioResult> {
   );
 }
 
-export async function speakerDeclines(): Promise<ScenarioResult> {
+async function speakerDeclines(): Promise<ScenarioResult> {
   const ctx = await setup([{ name: 'Wendeline Gooseberry', status: 'idea' }]);
   const sp = ctx.speakers['Wendeline Gooseberry'] ?? '';
   await writtenTo(ctx, 'Wendeline Gooseberry', '2026-10-31');
@@ -149,7 +149,7 @@ export async function speakerDeclines(): Promise<ScenarioResult> {
 }
 
 /** An `idea` speaker is a TASK for you at T-6w, never a draft; and only one, however often it runs. */
-export async function ideaBecomesATask(): Promise<ScenarioResult> {
+async function ideaBecomesATask(): Promise<ScenarioResult> {
   const ctx = await setup([{ name: 'Wendeline Gooseberry', status: 'idea' }]);
   await step(ctx, '2026-10-30');
   await step(ctx, '2026-10-31');
@@ -166,7 +166,7 @@ export async function ideaBecomesATask(): Promise<ScenarioResult> {
   );
 }
 
-export async function eventMovesCloser(): Promise<ScenarioResult> {
+async function eventMovesCloser(): Promise<ScenarioResult> {
   const ctx = await setup([{ name: 'Wendeline Gooseberry', status: 'confirmed', contacted: true }]);
   // Push the event a week later first: T-4w is then 21 Nov.
   await ctx.h.repos.events.updateWithRetry(ctx.eventId, () => ({
@@ -187,7 +187,7 @@ export async function eventMovesCloser(): Promise<ScenarioResult> {
   );
 }
 
-export async function clockJumpsAMonth(): Promise<ScenarioResult> {
+async function clockJumpsAMonth(): Promise<ScenarioResult> {
   const people = Array.from({ length: 13 }, (_, i) => ({
     name: `Speaker ${String.fromCharCode(65 + i)}`,
     status: 'confirmed' as const,
@@ -213,7 +213,7 @@ export async function clockJumpsAMonth(): Promise<ScenarioResult> {
   );
 }
 
-export async function resumeMidApproval(): Promise<ScenarioResult> {
+async function resumeMidApproval(): Promise<ScenarioResult> {
   const saver = new MemorySaver();
   const ctx = await setup(
     [{ name: 'Wendeline Gooseberry', status: 'confirmed', contacted: true }],
@@ -243,7 +243,7 @@ export async function resumeMidApproval(): Promise<ScenarioResult> {
 }
 
 /** Review: the eval only ever took chase_reply to its limit. Slides start T-1w, so the window is short. */
-export async function slidesNeverArrive(): Promise<ScenarioResult> {
+async function slidesNeverArrive(): Promise<ScenarioResult> {
   const ctx = await setup([
     { name: 'Wendeline Gooseberry', status: 'abstract_received', contacted: true },
   ]);
@@ -264,7 +264,7 @@ export async function slidesNeverArrive(): Promise<ScenarioResult> {
 }
 
 /** Several speakers at different stages through the whole timeline, every message kind once. */
-export async function fullPipeline(): Promise<ScenarioResult> {
+async function fullPipeline(): Promise<ScenarioResult> {
   const ctx = await setup([
     { name: 'Ada One', status: 'idea', contacted: true },
     { name: 'Bea Two', status: 'confirmed', contacted: true },
@@ -306,7 +306,7 @@ export async function fullPipeline(): Promise<ScenarioResult> {
  * closing window (nobody ran the agent between T-4w and T-4d). Event day 12 Dec; the last day a message
  * can still give 3 days' notice is 8 Dec.
  */
-export async function abstractChaseInClosingWindow(): Promise<ScenarioResult> {
+async function abstractChaseInClosingWindow(): Promise<ScenarioResult> {
   const ctx = await setup([{ name: 'Wendeline Gooseberry', status: 'confirmed', contacted: true }]);
   await step(ctx, '2026-12-08', { sendAll: true });
   await step(ctx, '2026-12-09');
@@ -407,9 +407,9 @@ async function replyMidChase(name: string, classifiable: boolean): Promise<Scena
   ]);
 }
 
-export const replyArrivesMidChase = (): Promise<ScenarioResult> =>
+const replyArrivesMidChase = (): Promise<ScenarioResult> =>
   replyMidChase('A reply arrives mid-chase', true);
-export const unclassifiableReplyArrives = (): Promise<ScenarioResult> =>
+const unclassifiableReplyArrives = (): Promise<ScenarioResult> =>
   replyMidChase('An unclassifiable reply arrives', false);
 
 export const SCENARIOS = [

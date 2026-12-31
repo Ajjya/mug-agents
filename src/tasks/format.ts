@@ -3,7 +3,7 @@ import { TASK_KINDS } from '../domain/task.schema.js';
 import type { AskingMessage } from './task-mail.js';
 import type { ApplyEventsReport, ExtractReport } from './tasks.service.js';
 
-export function formatDay(iso: string, timeZone: string): string {
+function formatDay(iso: string, timeZone: string): string {
   return new Intl.DateTimeFormat('en-GB', {
     timeZone,
     day: 'numeric',

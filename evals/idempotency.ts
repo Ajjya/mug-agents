@@ -8,7 +8,7 @@ export const PERSIST_IDEMPOTENT = 'persist-is-idempotent-for-the-same-draft';
 export const ENSURE_PLANNED_IDEMPOTENT = 'ensure-planned-is-idempotent-for-the-same-brief';
 
 /** What happened across two calls; evaluated by pure functions so the checks can be tested to fail. */
-export interface PersistObservation {
+interface PersistObservation {
   firstCreated: number;
   secondCreated: number;
   totalAfterFirst: number;
@@ -31,7 +31,7 @@ export function evaluatePersist(o: PersistObservation): AssertionResult {
   };
 }
 
-export interface EnsurePlannedObservation {
+interface EnsurePlannedObservation {
   /** The first call must pause for approval; after approving, the second must say already_planned. */
   firstStatus: PlanStartResult['status'];
   secondStatus: PlanStartResult['status'];

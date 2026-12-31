@@ -22,7 +22,7 @@ import {
  * constant details at the top of the sheet are config, not per event.
  */
 
-export interface FormRow {
+interface FormRow {
   /** The spreadsheet row number. */
   row: number;
   /** ISO day, from the cell as stored. */
@@ -37,14 +37,14 @@ export interface FormRow {
 }
 
 /** A single cell the check reads beside its label: as written, and as a date or an amount when it is one. */
-export interface FormCell {
+interface FormCell {
   /** The cell's reference ("F7"), or the label's when the value cell is empty. */
   ref: string;
   /** As stored; "" when empty. */
   cell: string;
 }
 
-export interface FormReading {
+interface FormReading {
   rows: FormRow[];
   /** The template's sample rows: reported, never imported. */
   placeholders: FormRow[];
@@ -58,14 +58,12 @@ export interface FormReading {
 }
 
 /** The rows the blank template ships with. Matched on merchant, description and amount, not on the date alone. */
-export const TEMPLATE_PLACEHOLDERS = [
+const TEMPLATE_PLACEHOLDERS = [
   { merchant: 'TELEPIZZA', description: 'PIZZAS', amountCents: 30000 },
   { merchant: 'BOLT', description: 'TAXI TO THE VENUE', amountCents: 2000 },
 ] as const;
 
-export function isPlaceholder(
-  r: Pick<FormRow, 'merchant' | 'description' | 'amountCents'>,
-): boolean {
+function isPlaceholder(r: Pick<FormRow, 'merchant' | 'description' | 'amountCents'>): boolean {
   return TEMPLATE_PLACEHOLDERS.some(
     (p) =>
       p.merchant === r.merchant.trim().toUpperCase() &&
@@ -147,14 +145,14 @@ function aboveLabel(cells: Cells, label: RegExp): FormCell | undefined {
 }
 
 /** A form date cell -> ISO: a day number as stored, else read in the form's declared order, MM/DD/YY. */
-export function formCellDate(cell: string): string | undefined {
+function formCellDate(cell: string): string | undefined {
   if (cell === '') return undefined;
   if (/^\d+(?:\.0+)?$/.test(cell)) return serialToIso(Number(cell));
   return parsePrintedDate(cell, 'mdy');
 }
 
 /** A form amount cell -> cents. A number as stored ("14.1"), or a printed amount. */
-export function formCellCents(cell: string): number | undefined {
+function formCellCents(cell: string): number | undefined {
   if (cell === '') return undefined;
   const n = Number(cell);
   return Number.isFinite(n) ? Math.round(n * 100) : printedToCents(cell);
@@ -212,7 +210,7 @@ export function readExpenseForm(buf: Buffer): FormReading {
 
 // ---- the check: the record against a filled form --------------------------------------------------------
 
-export interface FormCheck {
+interface FormCheck {
   /** Each finding, one line, for the organiser. */
   findings: string[];
   /** Form rows matched to receipt lines (by amount). */
@@ -240,7 +238,7 @@ const MONTHS = [
   'December',
 ];
 /** ISO day -> "4 November 2026": no order to misread. */
-export function longDate(iso: string): string {
+function longDate(iso: string): string {
   const [y, m, d] = iso.split('-').map(Number);
   return `${String(d)} ${MONTHS[(m ?? 1) - 1] ?? '?'} ${String(y)}`;
 }

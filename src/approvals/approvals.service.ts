@@ -28,7 +28,7 @@ export const PLANNER_RUNTIME = Symbol('PLANNER_RUNTIME');
 export const GRAPH_RUNTIMES = Symbol('GRAPH_RUNTIMES');
 
 /** What the approvals workflow needs from a graph runtime (any purpose). */
-export type ApprovalRuntime = Pick<
+type ApprovalRuntime = Pick<
   GraphRuntime,
   'purpose' | 'approvalNode' | 'owns' | 'inspect' | 'resume' | 'continue' | 'inFlight'
 >;
@@ -103,13 +103,13 @@ export interface Listing {
   running: ThreadView[];
 }
 
-export interface DecideResult {
+interface DecideResult {
   request: ApprovalRequest;
   decision: ApprovalDecision;
   thread: ThreadView;
 }
 
-export type ResumeResult =
+type ResumeResult =
   | { status: 'resumed'; thread: ThreadView }
   | { status: 'awaiting_decision'; thread: ThreadView; requestId?: string }
   | { status: 'already_completed'; thread: ThreadView }

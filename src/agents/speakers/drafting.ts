@@ -25,14 +25,14 @@ import { MIN_NOTICE_DAYS } from './decide.js';
 const DAY_MS = 86_400_000;
 
 /** Days before the event a chased item is due (a commitment: set here, never by the model). */
-export const DUE_OFFSET_DAYS: Partial<Record<DraftKind, number>> = {
+const DUE_OFFSET_DAYS: Partial<Record<DraftKind, number>> = {
   chase_abstract: -21,
   chase_bio: -14,
   chase_photo: -14,
   chase_slides: -2,
 };
 
-export const SLOT_DESCRIPTIONS: Record<FactSlot, string> = {
+const SLOT_DESCRIPTIONS: Record<FactSlot, string> = {
   speaker_name: 'the name to greet the speaker by (it may be a nickname: use it exactly as given)',
   event_title: 'the name of the event',
   event_date: 'the day of the event',
@@ -42,7 +42,7 @@ export const SLOT_DESCRIPTIONS: Record<FactSlot, string> = {
   due_date: 'the date we need the answer or the material by',
 };
 
-export const KIND_PURPOSE: Record<DraftKind, string> = {
+const KIND_PURPOSE: Record<DraftKind, string> = {
   chase_reply:
     'A short, friendly reminder about the invitation already sent to them: ask whether they can speak, yes or no, by the due date. No pressure.',
   chase_abstract:
@@ -64,7 +64,7 @@ const REQUIRED: Record<DraftKind, readonly FactSlot[]> = {
   thank_you: ['speaker_name', 'event_title'],
 };
 
-export interface FactInput {
+interface FactInput {
   event: Pick<Event, '_id' | 'title' | 'date' | 'agenda'>;
   speaker: Pick<Speaker, '_id' | 'name' | 'preferredName'>;
   venue: Pick<Organisation, 'name' | 'address'> | null;
@@ -103,7 +103,7 @@ const utcDayMs = (d: Date): number => Date.UTC(d.getUTCFullYear(), d.getUTCMonth
  * Every due date, reply-by dates included: at least MIN_NOTICE_DAYS from today, and never on or after
  * the event day. decideActions only drafts while both can hold (up to T-(MIN_NOTICE_DAYS+1)).
  */
-export function dueDay(targetMs: number, now: Date, eventDayMs: number): number {
+function dueDay(targetMs: number, now: Date, eventDayMs: number): number {
   return Math.min(
     Math.max(targetMs, utcDayMs(now) + MIN_NOTICE_DAYS * DAY_MS),
     eventDayMs - DAY_MS,
@@ -193,7 +193,7 @@ export const FORBIDDEN: readonly { name: string; re: RegExp }[] = [
 
 const PLACEHOLDER = /\{\{\s*([a-z_]+)\s*\}\}/g;
 
-export function placeholdersIn(text: string): string[] {
+function placeholdersIn(text: string): string[] {
   return [...text.matchAll(PLACEHOLDER)].map((m) => m[1] ?? '');
 }
 
@@ -279,7 +279,7 @@ export function draftSchema(required: readonly FactSlot[], facts: MessageFacts) 
     });
 }
 
-export type DraftOutput = z.infer<ReturnType<typeof draftSchema>>;
+type DraftOutput = z.infer<ReturnType<typeof draftSchema>>;
 
 export class MissingPlaceholderError extends Error {
   constructor(public readonly slots: readonly string[]) {

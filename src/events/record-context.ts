@@ -9,7 +9,7 @@ import { segmentSpeakers } from './talk-order.js';
 import type { ContactLite } from './people.js';
 import type { RecordContext } from './record-view.js';
 
-export interface ContextDeps {
+interface ContextDeps {
   organisations: OrganisationsRepository;
   speakers: SpeakersRepository;
   /** Every contact (no addresses). */

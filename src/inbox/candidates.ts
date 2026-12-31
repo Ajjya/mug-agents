@@ -1,4 +1,3 @@
-import type { CandidateThread } from '../domain/inbox.schema.js';
 import type { GmailMetadata, GmailMetadataClient, MessageRef } from './gmail.transport.js';
 import { UNKNOWN_SENDER, parseAddress } from './address.js';
 import type { CandidateThreadsRepository } from './repositories.js';
@@ -11,7 +10,7 @@ import type { CandidateThreadsRepository } from './repositories.js';
  * that could hold anything more.
  */
 
-export interface CandidateContext {
+interface CandidateContext {
   /** The id of the candidate label: a listing that names a message is only a claim. */
   candidateLabelId: string;
   candidates: CandidateThreadsRepository;
@@ -20,7 +19,7 @@ export interface CandidateContext {
 }
 
 /** A thread we already know about (recorded, dismissed, or admitted) is not read again. */
-export async function isKnownThread(
+async function isKnownThread(
   candidates: CandidateThreadsRepository,
   threadId: string,
 ): Promise<boolean> {
@@ -81,5 +80,3 @@ export async function observeCandidateRefs(
   }
   return { recorded, skipped, rejected };
 }
-
-export type { CandidateThread };

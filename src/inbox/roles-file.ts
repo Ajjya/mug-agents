@@ -20,7 +20,7 @@ export interface RoleImportPlan {
   unchanged: string[];
 }
 
-export const normaliseAddress = (a: string): string => a.trim().toLowerCase();
+const normaliseAddress = (a: string): string => a.trim().toLowerCase();
 
 /** The diff between a file and the stored roles. Pure: nothing is read or written here. */
 export function planRoleImport(

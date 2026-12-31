@@ -39,7 +39,7 @@ export class StaleProposalError extends Error {
   }
 }
 
-export interface ApplyDeps {
+interface ApplyDeps {
   admin: EventAdmin;
   organisations: Pick<OrganisationsRepository, 'insert' | 'findById' | 'updateWithRetry'>;
   speakers: SpeakersRepository;
@@ -95,7 +95,7 @@ const ABOUT_SPEAKER: ReadonlySet<ProposedField['key']> = new Set([
 const talkPath = (speakerId: string): string => `speakers.${speakerId.toLowerCase()}`;
 
 /** The record paths one confirmed field writes, for the ledger. */
-export function pathsOf(
+function pathsOf(
   f: ProposedField,
   talkId: string | undefined,
   speakerId: string | undefined,

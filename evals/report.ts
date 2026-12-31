@@ -14,7 +14,7 @@ export interface CaseOutcome {
   calls: LlmCallRecord[];
 }
 
-export interface ModelInfo {
+interface ModelInfo {
   model: string;
   /** Whether the provider enforces the schema during decoding (spec 3a). */
   constrained: boolean;
@@ -23,7 +23,7 @@ export interface ModelInfo {
 const esc = (s: string): string => s.replaceAll('|', '\\|').replaceAll('\n', ' ');
 const seconds = (ms: number): string => `${(ms / 1000).toFixed(1)}s`;
 
-export interface ModelSummary {
+interface ModelSummary {
   model: string;
   pass: number;
   fail: number;

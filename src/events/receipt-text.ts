@@ -10,9 +10,9 @@ import { sniffImage } from './material.js';
  * `read` says which it was. OCR misreads ("Pizaria" for "Pizzaria", "13,17" for "13,77"), so a receipt read by OCR is
  * shown with a warning, and every value from it is checked by the organiser against the file itself.
  */
-export type ReceiptRead = 'text_layer' | 'ocr';
+type ReceiptRead = 'text_layer' | 'ocr';
 
-export interface ReceiptText {
+interface ReceiptText {
   text: string;
   read: ReceiptRead;
 }
@@ -114,7 +114,7 @@ export function ocrLines(boxes: readonly OcrBox[]): string[] {
   );
 }
 
-export type ScriptRunner = (script: string, path: string, mode?: 'image') => string;
+type ScriptRunner = (script: string, path: string, mode?: 'image') => string;
 
 const osascript: ScriptRunner = (script, path, mode) => {
   const r = spawnSync('osascript', ['-l', 'JavaScript', '-', path, ...(mode ? [mode] : [])], {

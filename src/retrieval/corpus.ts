@@ -9,7 +9,7 @@ export type CorpusKind = (typeof CORPUS_KINDS)[number];
 export const CLASSIFICATIONS = ['public', 'personal'] as const;
 export type Classification = (typeof CLASSIFICATIONS)[number];
 
-export const ManifestEntrySchema = z
+const ManifestEntrySchema = z
   .object({
     path: z.string().regex(/^[\w./-]+\.md$/, 'must be a relative path to a .md file'),
     kind: z.enum(CORPUS_KINDS),
@@ -23,9 +23,9 @@ export const ManifestEntrySchema = z
     speaker: z.string().regex(SPEAKER_HANDLE_RE).optional(),
   })
   .strict();
-export type ManifestEntry = z.infer<typeof ManifestEntrySchema>;
+type ManifestEntry = z.infer<typeof ManifestEntrySchema>;
 
-export const ManifestSchema = z
+const ManifestSchema = z
   .object({ documents: z.array(ManifestEntrySchema) })
   .strict()
   .superRefine((m, ctx) => {
@@ -41,7 +41,7 @@ export const ManifestSchema = z
       seen.add(d.path);
     });
   });
-export type Manifest = z.infer<typeof ManifestSchema>;
+type Manifest = z.infer<typeof ManifestSchema>;
 
 export interface CorpusDocument extends ManifestEntry {
   /** Stable id: the path without `.md`, e.g. `abstracts/sharding-without-tears`. */
@@ -56,7 +56,7 @@ export class CorpusError extends Error {
   }
 }
 
-export const documentIdOf = (path: string): string => path.replace(/\.md$/, '');
+const documentIdOf = (path: string): string => path.replace(/\.md$/, '');
 
 async function markdownFiles(root: string, dir = root): Promise<string[]> {
   const out: string[] = [];

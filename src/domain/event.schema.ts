@@ -26,7 +26,7 @@ export const EVENT_PHASES = [
 ] as const;
 
 /** Shorter than this, an identifier matches too much mail to identify one event. */
-export const MIN_EVENT_IDENTIFIER_LENGTH = 8;
+const MIN_EVENT_IDENTIFIER_LENGTH = 8;
 /** An alias or external id: of an event, and (M6) an alias of an organisation. One rule for both. */
 export const EventIdentifierSchema = z
   .string()
@@ -37,7 +37,7 @@ export const EventIdentifierSchema = z
   )
   .refine(noBankDetail, BANK_DETAIL_MESSAGE);
 
-export const AgendaItemSchema = z
+const AgendaItemSchema = z
   .object({
     speakerId: entityId.optional(),
     title: text,
@@ -93,7 +93,7 @@ export const RunnerRefSchema = z
   );
 export type RunnerRef = z.infer<typeof RunnerRefSchema>;
 
-export const EventVenueSchema = z
+const EventVenueSchema = z
   .object({
     /**
      * A. The venue's NAME and ADDRESS are not here: they live on the venue organisation (`venueOrganisationId`), the
@@ -136,7 +136,7 @@ export const ListingSchema = z
  * Where a proposed value came from. A value without one is shown as "no source" by `show` and `missing`: it is
  * visible, never silently authoritative.
  */
-export const FIELD_SOURCE_KINDS = [
+const FIELD_SOURCE_KINDS = [
   'mail',
   'paste',
   'organiser',
@@ -192,9 +192,9 @@ export const SpeakerPhotoSchema = z
   .strict();
 export type SpeakerPhoto = z.infer<typeof SpeakerPhotoSchema>;
 /** A photo of the event itself (§5.5): same shape, no speaker. */
-export const EventPhotoSchema = SpeakerPhotoSchema;
+const EventPhotoSchema = SpeakerPhotoSchema;
 
-export const SpeakerDeckSchema = z.object({ path: text, addedAt: isoDate }).strict();
+const SpeakerDeckSchema = z.object({ path: text, addedAt: isoDate }).strict();
 
 /**
  * B: one talk at this event. The PERSON is the `speakers` document (`speakerId`): their name and LinkedIn are read
@@ -319,7 +319,7 @@ export const ExpenseLineSchema = z
 export type ExpenseLine = z.infer<typeof ExpenseLineSchema>;
 
 /** Filled after the event. Absent before it: that is a normal state, not an incomplete record. */
-export const OutcomeSchema = z
+const OutcomeSchema = z
   .object({
     attendance: z.number().int().min(0),
     wentWell: anyText,
@@ -333,7 +333,7 @@ export type Outcome = z.infer<typeof OutcomeSchema>;
  * source. Found in CODE before any model sees the note (the model gets the masked text), so masking never loses one.
  * Not a contact: contacts are the outbound allow-list, and adding to it stays a separate, deliberate step.
  */
-export const CONTACT_DETAIL_KINDS = ['email', 'phone'] as const;
+const CONTACT_DETAIL_KINDS = ['email', 'phone'] as const;
 export const ContactDetailSchema = z
   .object({
     kind: z.enum(CONTACT_DETAIL_KINDS),

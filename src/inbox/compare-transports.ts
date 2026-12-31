@@ -63,7 +63,7 @@ const ACCEPTED: Partial<Record<string, Accepted>> = {
   },
 };
 
-export interface FieldDifference {
+interface FieldDifference {
   field: string;
   note: string;
   /** The field's explanation (ACCEPTED) holds for this message. */
@@ -105,7 +105,7 @@ function fieldsOf(m: GmailFullMessage, maxChars: number): Map<string, unknown> {
   return out;
 }
 
-export function compareMessages(
+function compareMessages(
   a: GmailFullMessage,
   b: GmailFullMessage,
   maxChars: number,
@@ -134,7 +134,7 @@ interface Difference {
   note: string;
 }
 
-export interface ComparisonReport {
+interface ComparisonReport {
   listed: { a: number; b: number; both: number; onlyA: string[]; onlyB: string[] };
   compared: number;
   skippedSent: number;

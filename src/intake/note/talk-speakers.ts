@@ -6,7 +6,7 @@ import { foldName } from '../../events/import-document.js';
  * and the names are the note's own characters. Talks are given by number, never matched by title.
  */
 
-export interface TalkAssignment {
+interface TalkAssignment {
   talk: number;
   names: string[];
   /** Words after the names that look like more names: said, not guessed at. */

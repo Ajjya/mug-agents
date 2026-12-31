@@ -27,13 +27,13 @@ import { segmentSpeakers } from '../../events/talk-order.js';
  */
 
 /** What a retraction of each kind replaces among the plain fields, when the model also put its name there. */
-export const PLAIN_KEY: Record<RetractableField, ProposedField['key']> = {
+const PLAIN_KEY: Record<RetractableField, ProposedField['key']> = {
   co_host: 'coHost',
   venue_name: 'venue',
   speaker_name: 'speaker',
 };
 
-export interface RetractContext {
+interface RetractContext {
   /** The event the note is for; a new event holds nothing to retract. */
   event?: Event;
   venue: Organisation | null;
@@ -44,7 +44,7 @@ export interface RetractContext {
   waitingDrafts?: ReadonlyMap<string, readonly string[]>;
 }
 
-export interface Retracted {
+interface Retracted {
   fields: ProposedField[];
   notes: string[];
   questions?: Question[];
@@ -130,7 +130,7 @@ function eventSpeakers(e: Event, speakers: readonly Speaker[]): Speaker[] {
 }
 
 /** Full name, or a first name only one of them has; several with that first name are all returned (and asked). */
-export function speakersNamed(on: readonly Speaker[], written: string): Speaker[] {
+function speakersNamed(on: readonly Speaker[], written: string): Speaker[] {
   const k = fold(written);
   if (k === '') return [];
   const full = on.filter(
@@ -321,7 +321,7 @@ export function retract(
 }
 
 /** The decline of one speaker, with what follows from it. Their talk, documents and files stay. */
-export function declineField(
+function declineField(
   e: Event,
   s: Speaker,
   item: NoLonger,

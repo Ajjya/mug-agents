@@ -10,7 +10,7 @@ export const EMBEDDING_CONTEXT_TOKENS = 2048;
 /** Chunks stay well below the context so the embedder never truncates (and it is called with truncate=false). */
 export const MAX_CHUNK_TOKENS = 1000;
 /** Overlap when an oversized section has to be windowed. */
-export const OVERLAP_TOKENS = 120;
+const OVERLAP_TOKENS = 120;
 
 /**
  * Conservative token estimate (over-counts English): characters / 3. Exact counts come back from the
@@ -18,7 +18,7 @@ export const OVERLAP_TOKENS = 120;
  */
 export const estimateTokens = (text: string): number => Math.ceil(text.length / 3);
 
-export interface TextChunk {
+interface TextChunk {
   /** `${documentId}#${index}`: the citation id. */
   id: string;
   documentId: string;

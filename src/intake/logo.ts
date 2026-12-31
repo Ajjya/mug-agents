@@ -158,7 +158,7 @@ export const squareWarning = (ratio: number, purpose: LogoPurpose): string =>
 
 // ---- which organisation ----------------------------------------------------------------------------------
 
-export type WhichOrganisation =
+type WhichOrganisation =
   { organisationId: string; organisation: string } | { near: { id: string; name: string }[] };
 
 /** Named exactly (a name or an alias), or the closest ones to ask about, closest first. */

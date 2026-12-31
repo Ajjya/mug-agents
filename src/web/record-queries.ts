@@ -36,7 +36,7 @@ import { coHostPath, perCoHost } from '../record/provenance.js';
  * marks it.
  */
 
-export interface SourceView {
+interface SourceView {
   /** `config`: no record holds it; it is the setting for every event. */
   kind: WriteSource['kind'] | FieldSource['kind'] | 'config';
   /** A short tag beside the value: "note 3 Dec", "mail · Ana Silva · 12 Nov", "receipt", "typed". */
@@ -55,7 +55,7 @@ export interface SourceView {
   version?: number;
 }
 
-export interface ValueRow {
+interface ValueRow {
   path: string;
   label: string;
   /** The value as shown; null when the field is empty. */
@@ -68,12 +68,12 @@ export interface ValueRow {
   removed?: string[];
 }
 
-export interface Group {
+interface Group {
   title: string;
   rows: ValueRow[];
 }
 
-export interface RecordDeps {
+interface RecordDeps {
   events: { findById(id: string): Promise<Event | null>; list(): Promise<Event[]> };
   /** The record context the views need (venue, co-hosts, speakers, contacts), as the CLI loads it. */
   context: (e: Event) => Promise<RecordContext>;
@@ -730,13 +730,13 @@ export class RecordQueries {
   }
 }
 
-export interface ChangeView {
+interface ChangeView {
   via: string;
   versionAfter: number;
   changes: { path: string; before?: unknown; after?: unknown; source: string }[];
 }
 
-export type FeedEntry =
+type FeedEntry =
   | ({ kind: 'change'; at: string } & ChangeView)
   | {
       kind: 'proposal';

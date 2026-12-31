@@ -90,12 +90,12 @@ export function triagePrompt(
 }
 
 /** Set by code when the sender is known: the model is then not asked for `intent`. */
-export interface FixedIntent {
+interface FixedIntent {
   intent: TriageSummary['intent'];
   decidedBy: DecidedBy;
 }
 
-export type TriageOutcome =
+type TriageOutcome =
   | { ok: true; summary: TriageSummary; calls: LlmCallRecord[] }
   | {
       ok: false;
@@ -105,7 +105,7 @@ export type TriageOutcome =
       reason: 'validation' | 'deadline';
     };
 
-export interface TriagerOptions {
+interface TriagerOptions {
   call: StructuredCall;
   /** Reported with the summary; the ladder rung it starts on is `startAt`. */
   maxChars: number;

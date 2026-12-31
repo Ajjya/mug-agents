@@ -128,7 +128,7 @@ export interface View {
   input?: 'title';
 }
 
-export interface ActOutcome {
+interface ActOutcome {
   proposal: Proposal | null;
   /** A short line for the surface (Telegram's answerCallbackQuery, the page's toast). */
   notice?: string;
@@ -159,7 +159,7 @@ export interface MailOutcome {
   why?: string;
 }
 
-export interface IntakeDeps {
+interface IntakeDeps {
   proposals: ProposalsRepository;
   world: IntakeWorld;
   admin: EventAdmin;
@@ -196,7 +196,7 @@ export interface IntakeDeps {
   root: string;
 }
 
-export const TITLE_PROMPT =
+const TITLE_PROMPT =
   "Reply with the new event's title. It is published: it is the Luma event name and the brief's heading.";
 
 /** A note's photo before its file is written. */
@@ -206,7 +206,7 @@ const BANK_REFUSAL =
   'This note has a bank detail in it (an IBAN or account number). It is not stored and not read. Send it again without.';
 
 /** Said outright when a photo read back too little: it was a photo, and a file is what to send. */
-export const shortPhotoMessage = (lines: number): string =>
+const shortPhotoMessage = (lines: number): string =>
   `This was sent as a photo, and Telegram shrinks photos: only ${String(lines)} line(s) of it could be read, too few to propose an expense line from. Send the same receipt again as a file (📎 → File), which keeps it full size. ${CAPTION_HINT}`;
 
 export class ProposalService {
@@ -2081,7 +2081,7 @@ function nothingToWrite(n: Pick<NotePayload, 'fields' | 'notes'>): string {
   return 'Nothing in this note to write.';
 }
 
-export function noteKeyboard(n: NotePayload): ViewAction[][] {
+function noteKeyboard(n: NotePayload): ViewAction[][] {
   const toggles: ViewAction[] = n.fields.flatMap((f, i) =>
     f.dropped
       ? []
@@ -2103,7 +2103,7 @@ export function noteKeyboard(n: NotePayload): ViewAction[][] {
 }
 
 /** The one line a receipt proposes, as the expense list shows a line. */
-export function renderReceipt(r: ReceiptPayload): string {
+function renderReceipt(r: ReceiptPayload): string {
   const row = r.row;
   const out: string[] = [];
   if (!row) return 'Nothing was read from it.';
@@ -2120,7 +2120,7 @@ export function renderReceipt(r: ReceiptPayload): string {
   return out.join('\n');
 }
 
-export function receiptKeyboard(r: ReceiptPayload): ViewAction[][] {
+function receiptKeyboard(r: ReceiptPayload): ViewAction[][] {
   return [
     [{ label: `${r.confirmed ? '✓' : '☐'} 1`, action: { t: 'confirm', to: !r.confirmed } }],
     [

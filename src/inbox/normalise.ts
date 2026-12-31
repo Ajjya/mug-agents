@@ -85,13 +85,13 @@ function cleanCharacters(text: string): string {
   return out;
 }
 
-export interface NormalisedBody {
+interface NormalisedBody {
   text: string;
   /** The body was longer than the cap and was cut. */
   truncated: boolean;
 }
 
-export interface PreparedBody extends NormalisedBody {
+interface PreparedBody extends NormalisedBody {
   /** The original text, uncut, when quoted history was split off; absent when nothing was split. */
   full?: string;
   /** Characters the split moved out of the body (quoted history), before normalisation; with `full` only. */

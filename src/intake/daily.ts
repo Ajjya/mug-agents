@@ -63,7 +63,7 @@ export interface RelinkStep {
   linked: number;
 }
 
-export interface DailyResult {
+interface DailyResult {
   lines: string[];
   failed: string[];
   stale: boolean;
@@ -203,7 +203,7 @@ function progressLine(
 
 // ---- the digest ------------------------------------------------------------------------------------------------
 
-export interface DigestFacts {
+interface DigestFacts {
   /** The local day, YYYY-MM-DD. */
   day: string;
   /** Absent when the poll failed. */

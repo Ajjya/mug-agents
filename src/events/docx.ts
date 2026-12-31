@@ -76,7 +76,7 @@ export function decodeXml(s: string): string {
 }
 
 /** The paragraphs of `word/document.xml`, empty ones included (they keep positions honest), in order. */
-export function paragraphsFromDocumentXml(xml: string, rels: Map<string, string>): DocParagraph[] {
+function paragraphsFromDocumentXml(xml: string, rels: Map<string, string>): DocParagraph[] {
   const out: DocParagraph[] = [];
   const paraRe = /<w:p(?:\s[^>]*)?>([\s\S]*?)<\/w:p>|<w:p(?:\s[^>]*)?\/>/g;
   let m: RegExpExecArray | null;
@@ -106,7 +106,7 @@ export function paragraphsFromDocumentXml(xml: string, rels: Map<string, string>
 }
 
 /** The relationship targets of the main document (hyperlinks among them), by id. */
-export function relationships(xml: string): Map<string, string> {
+function relationships(xml: string): Map<string, string> {
   const map = new Map<string, string>();
   for (const r of xml.matchAll(/<Relationship\b([^>]*)\/?>/g)) {
     const attrs = r[1] ?? '';

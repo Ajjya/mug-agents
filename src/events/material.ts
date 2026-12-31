@@ -31,7 +31,7 @@ export class MaterialError extends Error {
   }
 }
 
-export type ImageKind = 'jpeg' | 'png' | 'gif' | 'webp' | 'heic';
+type ImageKind = 'jpeg' | 'png' | 'gif' | 'webp' | 'heic';
 
 /** What the file IS, from its first bytes. The extension is not trusted. */
 export function sniffImage(head: Buffer): ImageKind | undefined {
@@ -61,8 +61,8 @@ export function sniffImage(head: Buffer): ImageKind | undefined {
  * organiser shoots; the listing, the posts and the deck need a JPEG. Throws MaterialError when it cannot be done, so a
  * HEIC is READ, never stored as an unusable file and merely reported.
  */
-export type HeicConverter = (src: string, dest: string) => void;
-export const sipsConverter: HeicConverter = (src, dest) => {
+type HeicConverter = (src: string, dest: string) => void;
+const sipsConverter: HeicConverter = (src, dest) => {
   const r = spawnSync('sips', ['-s', 'format', 'jpeg', src, '--out', dest], { encoding: 'utf8' });
   if (r.error || r.status !== 0)
     throw new MaterialError(
@@ -98,17 +98,17 @@ function mustBeLocalFile(file: string, root = process.cwd()): string {
   return abs;
 }
 
-export interface StoredFile {
+interface StoredFile {
   /** Repository-relative. */
   path: string;
 }
 
 /** A file on its way to the record: a staged one was moved, and goes back when the record is then not written. */
-export interface TakenFile extends StoredFile {
+interface TakenFile extends StoredFile {
   putBack: () => void;
 }
 
-export interface StoreOptions {
+interface StoreOptions {
   /** The repository root (default: cwd). */
   root?: string;
   now?: Date;
@@ -220,14 +220,14 @@ export function imageSize(b: Buffer): { width: number; height: number } | undefi
   return undefined;
 }
 
-export interface StoredPhoto extends TakenFile {
+interface StoredPhoto extends TakenFile {
   /** What `path` is: never HEIC, which is converted. */
   kind: Exclude<ImageKind, 'heic'>;
   /** The file as shot, kept beside the conversion, when the photo was HEIC. */
   original?: string;
 }
 
-export interface PhotoOptions extends StoreOptions {
+interface PhotoOptions extends StoreOptions {
   /** HEIC -> JPEG (default: macOS sips). */
   convertHeic?: HeicConverter;
 }

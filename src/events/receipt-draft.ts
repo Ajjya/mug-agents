@@ -36,7 +36,7 @@ import { currencyCode } from './receipt-read.js';
  * determines, a date the order cannot resolve. No model here.
  */
 
-export const DraftRowSchema = z
+const DraftRowSchema = z
   .object({
     date: IsoDaySchema.optional(),
     /** What the form shows: the fiscal name as printed, or a ride's platform. */
@@ -56,7 +56,7 @@ export const DraftRowSchema = z
     flags: z.array(z.string()),
   })
   .strict();
-export type DraftRow = z.infer<typeof DraftRowSchema>;
+type DraftRow = z.infer<typeof DraftRowSchema>;
 
 export const ReceiptDraftSchema = z
   .object({
@@ -82,7 +82,7 @@ export const DraftFileSchema = z
   .strict();
 export type DraftFile = z.infer<typeof DraftFileSchema>;
 
-export interface PlannedReceipt {
+interface PlannedReceipt {
   date?: string;
   merchant?: string;
   printedMerchant?: string;

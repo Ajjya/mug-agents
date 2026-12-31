@@ -25,8 +25,8 @@ export function inboxTaskTitle(
 }
 
 /** The title an earlier version raised from `needs_human`; such a task is cancelled with its own reason. */
-export const NEEDS_HUMAN_TITLE_SUFFIX = ': triage asked for a human';
-export const NEEDS_HUMAN_CANCEL_REASON =
+const NEEDS_HUMAN_TITLE_SUFFIX = ': triage asked for a human';
+const NEEDS_HUMAN_CANCEL_REASON =
   'the needs_human flag was unmeasured and is being redefined: it no longer raises a task';
 
 /** The idempotency key of the task a message raises: one message, at most one live task. */
@@ -38,7 +38,7 @@ export function triageLabel(summary: InboundMessage['triage']): string {
   return `${summary.intent}/${summary.sentiment_decision}${summary.needs_human ? ', needs_human' : ''}`;
 }
 
-export interface TaskReconciliation {
+interface TaskReconciliation {
   /** Live tasks the current triage no longer calls for, with the reason they are cancelled. */
   cancel: { id: string; reason: string }[];
   /** Raise a task with this title (the current triage calls for one, and none stands or was done). */

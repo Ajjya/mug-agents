@@ -1,5 +1,3 @@
-import type { ModelRef } from '../config/env.schema.js';
-
 /** A JSON Schema document (what `z.toJSONSchema` produces). */
 export type JsonSchema = Record<string, unknown>;
 
@@ -80,5 +78,3 @@ export interface LlmCallRecord {
 }
 
 export type RungChangeReason = 'validation' | 'truncated' | 'timeout' | 'transport' | 'rejected';
-
-export type { ModelRef };

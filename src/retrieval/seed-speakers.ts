@@ -18,7 +18,7 @@ import { CorpusError, loadCorpus } from './corpus.js';
  * One speaker in a seed file. Strict. Written by a human, by hand, never extracted from the corpus or produced by a
  * model (see specs/M3-retrieval.md 3.3, and SpeakerInputSchema.emails: nothing a model produces becomes an address).
  */
-export const SeedSpeakerSchema = z
+const SeedSpeakerSchema = z
   .object({
     handle: z.string().regex(SPEAKER_HANDLE_RE),
     name: SpeakerInputSchema.shape.name,
@@ -45,7 +45,7 @@ export const SeedSpeakerSchema = z
   })
   .strict();
 
-export const SeedFileSchema = z
+const SeedFileSchema = z
   .object({ speakers: z.array(SeedSpeakerSchema).min(1) })
   .strict()
   .superRefine((f, ctx) => {
@@ -107,7 +107,7 @@ export interface SeedResult {
   unchanged: string[];
 }
 
-export interface SpeakerSeedResult extends SeedResult {
+interface SpeakerSeedResult extends SeedResult {
   /** `handle address`, per seeded address newly on a speaker. */
   addressesSeeded: string[];
   /** `handle address`, per seeded address the file no longer lists and that was removed (or kept as adopted). */
@@ -116,7 +116,7 @@ export interface SpeakerSeedResult extends SeedResult {
   conflicts: string[];
 }
 
-export interface SeedOptions {
+interface SeedOptions {
   /** The git-ignored check on a seed file that holds addresses (cwd, --allow-unignored). */
   guard?: GitIgnoredOptions;
   now?: Date;

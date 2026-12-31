@@ -21,7 +21,7 @@ import { coHostPath } from '../record/provenance.js';
  * each a proposal of their own, confirmed separately. Fields that depend on a rejected speaker are dropped and said so.
  * No model, ever: the effects are data produced by code from the document.
  */
-export interface ApplyDeps {
+interface ApplyDeps {
   admin: EventAdmin;
   speakers: SpeakersRepository;
   organisations: OrganisationsRepository;
@@ -34,14 +34,14 @@ export interface ApplyDeps {
   provenance: { file: string; sourceOf?: (e: Effect) => Source | undefined };
 }
 
-export interface ApplyTarget {
+interface ApplyTarget {
   /** Create a new event with this title and phase... */
   create?: { title: string; phase?: EventPhase; notes?: string };
   /** ...or fill the EMPTY fields of an existing one. A field the event already has is never overwritten. */
   existing?: Event;
 }
 
-export interface ApplyResult {
+interface ApplyResult {
   event: Event;
   created: { speakers: string[]; organisations: string[] };
   /** What was accepted and still could not be written, with why. */

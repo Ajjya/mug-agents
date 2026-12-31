@@ -34,7 +34,7 @@ export interface LinkResult {
   threadDisagrees?: boolean;
 }
 
-export interface LinkDeps {
+interface LinkDeps {
   speakers: SpeakersRepository;
   contacts: ContactsRepository;
   inbound: InboundMessagesRepository;
@@ -61,7 +61,7 @@ export function storedSenderLink(
 }
 
 /** Events a speaker is still in play for (anything but thanked). */
-export function activeEventIds(speaker: Pick<Speaker, 'perEvent'>): string[] {
+function activeEventIds(speaker: Pick<Speaker, 'perEvent'>): string[] {
   return speaker.perEvent.filter((p) => p.status !== 'thanked').map((p) => p.eventId);
 }
 

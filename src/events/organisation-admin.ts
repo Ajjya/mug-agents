@@ -64,7 +64,7 @@ function refusal(conflicts: IdentifierConflict[], orgs: readonly Organisation[])
  * receipt files are reported: listed, never removed. A speaker in an event's pipeline (perEvent) but on none of its
  * fields is listed too, with that status, so the report shows why it is there.
  */
-export interface Unreferenced {
+interface Unreferenced {
   organisations: Organisation[];
   speakers: { speaker: Speaker; pipeline: string[] }[];
 }

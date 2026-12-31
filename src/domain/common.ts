@@ -29,7 +29,7 @@ export const isoDate = z.codec(z.date(), z.iso.datetime({ offset: true }), {
 });
 
 /** Fields every persisted document carries. Set by the repository, never by the caller. */
-export const timestampsShape = {
+const timestampsShape = {
   createdAt: isoDate,
   updatedAt: isoDate,
 } as const;

@@ -5,7 +5,7 @@ import {
 import type { ChecklistOutput, TimelineOutput } from './llm-schemas.js';
 import type { Milestone } from './timeline.js';
 
-export interface ReviewInputs {
+interface ReviewInputs {
   eventId: string;
   theme: string;
   milestones: readonly Milestone[];

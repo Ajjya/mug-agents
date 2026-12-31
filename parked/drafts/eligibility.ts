@@ -16,7 +16,7 @@ import { isReservedAddress } from '../../src/domain/speaker-address.js';
  * A `manual:*` or `no_contact` message is NOT an error: it is reported as not eligible, with why.
  */
 
-export type Eligibility =
+type Eligibility =
   { eligible: true; to: { name: string; address: string } } | { eligible: false; why: string };
 
 /** RFC 2606 / 6761 names: mail to them goes nowhere, so a draft to one is seed data, not a message. */

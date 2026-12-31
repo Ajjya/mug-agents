@@ -41,14 +41,14 @@ export interface PlanDraft {
   calls: LlmCallRecord[];
 }
 
-export interface PlanRunOptions {
+interface PlanRunOptions {
   /** Ladder index to start at (evals pin a rung). */
   startAt?: number;
   now?: Date;
 }
 
 /** What the service depends on; tests stub it with a canned draft. */
-export interface PlannerGraph {
+interface PlannerGraph {
   run(brief: EventBrief, options?: PlanRunOptions): Promise<PlanDraft>;
 }
 
@@ -158,7 +158,7 @@ export interface ApprovalGate {
   ensureRequest(input: EnsureRequestInput): Promise<{ id: string }>;
 }
 
-export interface PlanPersistencePort {
+interface PlanPersistencePort {
   insertTasks(
     eventId: string,
     checklist: ChecklistOutput,
@@ -167,7 +167,7 @@ export interface PlanPersistencePort {
   recordRejection(eventId: string, reason: string): Promise<void>;
 }
 
-export interface ApprovalGraphDeps {
+interface ApprovalGraphDeps {
   call: StructuredCall;
   gate: ApprovalGate;
   persistence: PlanPersistencePort;
@@ -179,7 +179,7 @@ export const NODE_REQUEST_APPROVAL = 'requestPlanApproval';
  * First node of a run: validates, computes milestones, and starts a fresh run identity. Run-scoped
  * fields are reset so a re-plan on a reused thread never sees the previous run's answers.
  */
-export function beginRun(state: PlannerState): Partial<PlannerState> {
+function beginRun(state: PlannerState): Partial<PlannerState> {
   return {
     ...normaliseBrief(state),
     runId: newEntityId(),
@@ -197,7 +197,7 @@ export function beginRun(state: PlannerState): Partial<PlannerState> {
  * On resume this function runs again from the top: building the payload is pure, ensureRequest finds
  * the request it already wrote, and interrupt() returns the human's decision instead of suspending.
  */
-export async function requestPlanApproval(
+async function requestPlanApproval(
   deps: ApprovalGraphDeps,
   state: PlannerState,
   config: LangGraphRunnableConfig,
@@ -241,7 +241,7 @@ export async function requestPlanApproval(
 }
 
 /** Persists the approved (or edited) checklist. Due dates come from the code-computed milestones. */
-export async function persistPlan(
+async function persistPlan(
   deps: ApprovalGraphDeps,
   state: PlannerState,
 ): Promise<Partial<PlannerState>> {
@@ -275,7 +275,7 @@ export async function persistPlan(
 }
 
 /** Terminates a rejected run: records the reason on the event; persists nothing from the proposal. */
-export async function recordRejection(
+async function recordRejection(
   deps: ApprovalGraphDeps,
   state: PlannerState,
 ): Promise<Partial<PlannerState>> {

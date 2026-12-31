@@ -8,7 +8,7 @@ import { findBankDetails } from '../privacy/bank-details.js';
  * across every mail subject, an organisation alias only inside one sentence the organiser wrote (a Telegram note, an
  * imported document), whole words, so "Glofox" (6) is safe there. 5 still keeps out "JUG", "GDG" and "MUG".
  */
-export const MIN_ORGANISATION_ALIAS_LENGTH = 5;
+const MIN_ORGANISATION_ALIAS_LENGTH = 5;
 export const OrganisationAliasSchema = z
   .string()
   .trim()
@@ -19,7 +19,7 @@ export const OrganisationAliasSchema = z
   .refine((v) => findBankDetails(v).length === 0, 'an alias is never a bank detail');
 
 export const ORGANISATION_KINDS = ['venue', 'sponsor', 'user_group', 'company'] as const;
-export const ORGANISATION_EVENT_ROLES = ['venue', 'co_host', 'sponsor'] as const;
+const ORGANISATION_EVENT_ROLES = ['venue', 'co_host', 'sponsor'] as const;
 
 /** M12: an organisation's logo for one purpose, a file the organiser supplied. Paths are repository-relative. */
 export const LogoFileSchema = z
@@ -35,7 +35,7 @@ export const LogoFileSchema = z
   .strict();
 export type LogoFile = z.infer<typeof LogoFileSchema>;
 
-export const ContactSchema = z
+const ContactSchema = z
   .object({
     name: nonEmpty,
     email: z.email().optional(),
@@ -43,7 +43,7 @@ export const ContactSchema = z
   })
   .strict();
 
-export const OrganisationHistoryItemSchema = z
+const OrganisationHistoryItemSchema = z
   .object({
     eventId: entityId,
     role: z.enum(ORGANISATION_EVENT_ROLES),

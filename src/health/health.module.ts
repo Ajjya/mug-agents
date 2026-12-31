@@ -4,7 +4,7 @@ import { MongoModule } from '../mongo/mongo.module.js';
 import { MongoHealthIndicator } from '../mongo/mongo.health.js';
 
 @Controller('health')
-export class HealthController {
+class HealthController {
   constructor(
     private readonly health: HealthCheckService,
     private readonly mongo: MongoHealthIndicator,

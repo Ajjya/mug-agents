@@ -21,14 +21,13 @@ export interface Residual {
 export const refuses = (r: Residual): boolean => r.kind !== 'domain';
 
 /** The fictional values the anonymiser itself produces: they are meant to be there. */
-export const FICTIONAL_DOMAIN =
-  /(?:^|\.)(?:invalid|example|test|localhost)$|^example\.(?:com|org|net)$/i;
+const FICTIONAL_DOMAIN = /(?:^|\.)(?:invalid|example|test|localhost)$|^example\.(?:com|org|net)$/i;
 
 /**
  * Public hosts that identify nobody (a message that links to the product, the platform or the social network is
  * not a leak). Extend per run with `allowDomains`; a host not listed here is reported as a warning.
  */
-export const PUBLIC_DOMAINS: readonly string[] = [
+const PUBLIC_DOMAINS: readonly string[] = [
   'mongodb.com',
   'meetup.com',
   'linkedin.com',

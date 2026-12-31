@@ -15,7 +15,7 @@ import { ORGANISATION_KINDS } from './organisation.schema.js';
 const noBankDetail = (v: string): boolean => findBankDetails(v).length === 0;
 const noteText = nonEmpty.refine(noBankDetail, 'a note with a bank detail is never stored');
 
-export const NOTE_STATES = [
+const NOTE_STATES = [
   /** Proposed, waiting for the organiser's buttons. */
   'pending',
   /** No event matched and the organiser chose "New event": waiting for the title, as a reply. */
@@ -25,7 +25,7 @@ export const NOTE_STATES = [
 ] as const;
 
 /** What a proposed field writes. Each kind has one writer (src/telegram/apply.ts). */
-export const NOTE_FIELD_KEYS = [
+const NOTE_FIELD_KEYS = [
   'date',
   'startTime',
   'endTime',
@@ -127,7 +127,7 @@ export type ProposedField = z.infer<typeof ProposedFieldSchema>;
  * One question to the organiser, about one field, asked only when the note does not hold the answer. Each is a
  * proposal answered with one tap; they are asked one at a time, in order.
  */
-export const QUESTION_KINDS = [
+const QUESTION_KINDS = [
   'polarity',
   /** M8: a first name that two speakers on the event share: which one is meant. */
   'which',

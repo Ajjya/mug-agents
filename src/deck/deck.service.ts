@@ -41,7 +41,7 @@ export interface SlideStatus {
   speakerIds: string[];
 }
 
-export interface DeckResult {
+interface DeckResult {
   folder: string;
   deck: string;
   images: string[];
@@ -124,7 +124,7 @@ export function folderName(ctx: RecordContext, prefix: string): string {
 }
 
 /** The one folder whose name starts with the day. None: undefined. Two: stop and ask. */
-export function findFolder(assets: string, prefix: string): string | undefined {
+function findFolder(assets: string, prefix: string): string | undefined {
   const found = readdirSync(assets)
     .filter((n) => n.startsWith(prefix) && !/^\d/.test(n.slice(prefix.length)))
     .filter((n) => statSync(join(assets, n), { throwIfNoEntry: false })?.isDirectory())
@@ -134,11 +134,7 @@ export function findFolder(assets: string, prefix: string): string | undefined {
 }
 
 /** What each slide lacks: what the record says, then what the tool measured. */
-export function slideStatuses(
-  eventId: string,
-  plan: DeckPlan,
-  report: SlideReport[],
-): SlideStatus[] {
+function slideStatuses(eventId: string, plan: DeckPlan, report: SlideReport[]): SlideStatus[] {
   const line = (p: { what: string; how?: string }): string =>
     `${p.what}${p.how ? `\n      ${p.how}` : ''}`;
   return plan.slides.map((s) => {

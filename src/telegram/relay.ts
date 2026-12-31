@@ -13,7 +13,7 @@ import type { TgUpdate, WebhookInfo } from './telegram-api.js';
  * the intake makes one proposal per update id.
  */
 
-export const HeldUpdateSchema = z.object({
+const HeldUpdateSchema = z.object({
   update_id: z.number().int(),
   received_at: z.string(),
   body: z.string(),
@@ -38,7 +38,7 @@ const DrainSchema = z.object({
 });
 export type DrainResult = z.infer<typeof DrainSchema>;
 
-export class RelayError extends Error {
+class RelayError extends Error {
   constructor(detail: string) {
     super(`relay: ${detail}`);
     this.name = 'RelayError';
@@ -55,10 +55,10 @@ export interface SocketLike {
   onerror: (() => void) | null;
 }
 
-export type OpenSocket = (url: string, token: string) => SocketLike;
+type OpenSocket = (url: string, token: string) => SocketLike;
 
 /** Node's WebSocket (undici) takes headers: the token goes in Authorization, never in the URL. */
-export const openNodeSocket: OpenSocket = (url, token) =>
+const openNodeSocket: OpenSocket = (url, token) =>
   new WebSocket(url, {
     headers: { authorization: `Bearer ${token}` },
   }) as unknown as SocketLike;
@@ -98,7 +98,7 @@ export class RelayClient {
   }
 }
 
-export interface ReceiverDeps {
+interface ReceiverDeps {
   client: Pick<RelayClient, 'drain' | 'socket'>;
   /** The bot: handles one update and moves its cursor (TelegramBot.receive). */
   receive: (u: TgUpdate) => Promise<void>;
@@ -122,9 +122,9 @@ export function evictedNotice(e: Evicted, cap: number): string {
 }
 
 /** How often the fallback looks: it drains only while the socket is down or silent. */
-export const FALLBACK_DRAIN_MS = 60_000;
+const FALLBACK_DRAIN_MS = 60_000;
 /** With a healthy socket: a drain at least this often anyway, should a doorbell ever be lost. */
-export const SAFETY_DRAIN_MS = 15 * 60_000;
+const SAFETY_DRAIN_MS = 15 * 60_000;
 const PING_MS = 30_000;
 const PONG_DEADLINE_MS = 75_000;
 const RECONNECT_MIN_MS = 5_000;

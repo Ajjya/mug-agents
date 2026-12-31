@@ -18,7 +18,7 @@ export class EventAdminError extends Error {
   }
 }
 
-export interface IdentifierEdit {
+interface IdentifierEdit {
   addAliases?: readonly string[];
   removeAliases?: readonly string[];
   addExternalIds?: readonly string[];
