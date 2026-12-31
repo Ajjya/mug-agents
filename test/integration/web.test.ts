@@ -14,7 +14,7 @@ import { networkInterfaces } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { Collection, ObjectId } from 'mongodb';
+import { Collection } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { AppModule } from '../../src/app.module.js';
@@ -29,11 +29,9 @@ import { MongoProposalsRepository } from '../../src/intake/proposals.repository.
 import { STRUCTURED_CALL } from '../../src/llm/llm.module.js';
 import type { StructuredCall } from '../../src/llm/structured.js';
 import { AppLogger } from '../../src/logging/logger.module.js';
-import { ledgerM6Writes, migrateTelegramNotes } from '../../src/mongo/migrate-telegram-notes.js';
 import { MongoLedger } from '../../src/record/ledger.js';
 import { declareWrite, UndeclaredWriteError } from '../../src/record/provenance.js';
 import { MongoEventsRepository } from '../../src/repositories/events.repository.js';
-import { MongoOrganisationsRepository } from '../../src/repositories/organisations.repository.js';
 import { MongoSpeakersRepository } from '../../src/repositories/speakers.repository.js';
 import {
   MongoTelegramCursorRepository,
@@ -940,7 +938,7 @@ describe('M7: the record refuses an undeclared write (MongoDB)', () => {
   });
 });
 
-describe('M7: M6 notes become proposals', () => {
+describe('M7: the notes of M6, kept where they are', () => {
   let mongo: TestMongo;
   beforeAll(async () => {
     mongo = await openTestMongo();
@@ -949,36 +947,12 @@ describe('M7: M6 notes become proposals', () => {
     await mongo.close();
   });
 
-  it('pending and written notes are copied once; a pending one is redrawn on Telegram with the new buttons', async () => {
-    const e = await seedEvent(mongo);
-    const notes = new MongoTelegramNotesRepository(mongo.db);
-    await notes.insert({
-      updateId: 10,
+  it('a value whose source is an M6 note shows the note itself, read from telegram_notes', async () => {
+    const note = await new MongoTelegramNotesRepository(mongo.db).insert({
+      updateId: 101,
       chatId: OWNER,
-      messageId: 10,
-      text: 'NORVELA fits 60 people',
-      receivedAt: new Date().toISOString(),
-      state: 'pending',
-      eventId: e._id,
-      baseVersion: e.version,
-      candidates: [],
-      fields: [
-        {
-          key: 'capacity',
-          span: 'fits 60 people',
-          value: '60',
-          display: 'capacity: 60',
-          confirmed: false,
-        },
-      ],
-      notes: [],
-      replyMessageId: 77,
-    });
-    await notes.insert({
-      updateId: 11,
-      chatId: OWNER,
-      messageId: 11,
-      text: 'Old note',
+      messageId: 101,
+      text: 'The February meetup is in Lisbon this time',
       receivedAt: new Date().toISOString(),
       state: 'written',
       candidates: [],
@@ -986,141 +960,23 @@ describe('M7: M6 notes become proposals', () => {
       notes: [],
       writtenAt: new Date().toISOString(),
     });
-    const dry = await migrateTelegramNotes(mongo.db, { write: false });
-    expect(dry.migrated).toHaveLength(2);
-    expect(await new MongoProposalsRepository(mongo.db).list()).toEqual([]);
-    const done = await migrateTelegramNotes(mongo.db, { write: true });
-    expect(done.migrated.map((m) => m.state).sort()).toEqual(['pending', 'written']);
-    expect((await migrateTelegramNotes(mongo.db, { write: true })).skipped).toBe(2);
-    expect(await notes.count()).toBe(2);
-    const root = dirname(ignoredTmpDir('migrated-'));
-    const app = await boot(mongo, root);
-    const api = new FakeApi();
-    const bot = new TelegramBot({
-      api,
-      cursor: new MongoTelegramCursorRepository(mongo.db),
-      messages: new MongoTelegramMessagesRepository(mongo.db),
-      intake: app.intake,
-      publications: NO_PUBLICATIONS,
-      ownerChatId: OWNER,
-      now: () => new Date(),
-      log: () => undefined,
-    });
-    await bot.syncOnce(new Date(Date.now() - 60_000).toISOString());
-    expect(api.edits.map((x) => x.id)).toEqual([77]);
-    expect(api.edits[0]?.text).toContain('☐ capacity: 60');
-    await app.app.close();
-  });
-
-  it('a written M6 note goes in the ledger only from what it recorded, and only if the event has not changed since', async () => {
-    const orgs = new MongoOrganisationsRepository(mongo.db);
-    const org = await declareWrite(SEED, () =>
-      orgs.insert({
-        name: 'Lisbon Python User Group',
-        kind: 'user_group',
-        contacts: [],
-        history: [],
-      }),
-    );
-    const e = await seedEvent(mongo, { title: 'Unchanged since the note' });
-    // M6 wrote before the ledger existed: straight to the collection, as the record holds it today.
-    const m6Write = async (id: string, set: Record<string, unknown>) => {
-      const at = new Date();
-      await mongo.db
-        .collection('events')
-        .updateOne(
-          { _id: new ObjectId(id) },
-          { $set: { ...set, updatedAt: at }, $inc: { version: 1 } },
-        );
-      return at.toISOString();
-    };
-    const writtenAt = await m6Write(e._id, { coHostOrganisationIds: [new ObjectId(org._id)] });
-    const moved = await seedEvent(mongo, { title: 'Changed since the note' });
-    const notes = new MongoTelegramNotesRepository(mongo.db);
-    const note = (eventId: string, baseVersion: number, writtenAt: string, n: number) =>
-      notes.insert({
-        updateId: 100 + n,
-        chatId: OWNER,
-        messageId: 100 + n,
-        text: 'Lisbon Python User Group is co-hosting the February meetup',
-        receivedAt: writtenAt,
-        state: 'written',
-        eventId,
-        baseVersion,
-        candidates: [],
-        fields: [
-          {
-            key: 'coHost',
-            span: 'Lisbon Python User Group',
-            value: 'Lisbon Python User Group',
-            display: 'co-host: Lisbon Python User Group',
-            confirmed: true,
-          },
-          {
-            key: 'capacity',
-            span: 'room for 80',
-            value: '80',
-            display: 'capacity: 80',
-            confirmed: false,
-          },
-        ],
-        notes: [],
-        writtenAt,
-      });
-    const good = await note(e._id, e.version, writtenAt, 1);
-    // Written at version 1 -> 2, but the event has had another write since: nothing can be read back.
-    await m6Write(moved._id, { coHostOrganisationIds: [new ObjectId(org._id)] });
-    await m6Write(moved._id, { notes: 'later' });
-    const stale = await note(moved._id, moved.version, new Date().toISOString(), 2);
-    const ledger = new MongoLedger(mongo.db);
-
-    const dry = await ledgerM6Writes(mongo.db, { write: false });
-    expect(dry.recorded).toEqual([
+    const e = await seedEvent(mongo);
+    await declareWrite(
       {
-        noteId: good._id,
-        eventId: e._id,
-        versionAfter: 2,
-        paths: [`coHostOrganisationIds.${org._id}`],
+        via: 'migration',
+        byPath: { city: { kind: 'telegram', noteId: note._id, quote: 'in Lisbon' } },
       },
-    ]);
-    expect(dry.skipped.find((x) => x.noteId === stale._id)?.why).toContain('changed after');
-    const m6Entries = async (id: string) =>
-      (await ledger.forEntity('event', id)).filter((x) => x.versionAfter > 1);
-    expect(await m6Entries(e._id)).toEqual([]);
-
-    await ledgerM6Writes(mongo.db, { write: true });
-    const [entry, ...rest] = await m6Entries(e._id);
-    expect(rest).toEqual([]);
-    expect(entry).toMatchObject({
-      via: 'migration',
-      versionBefore: 1,
-      versionAfter: 2,
-      at: writtenAt,
-      changes: [
-        {
-          path: `coHostOrganisationIds.${org._id}`,
-          after: org._id,
-          source: { kind: 'telegram', noteId: good._id, quote: 'Lisbon Python User Group' },
-        },
-      ],
-    });
-    // Not the unconfirmed capacity; nothing before is claimed; nothing for the changed event.
-    expect(entry?.changes[0]).not.toHaveProperty('before');
-    expect(await m6Entries(moved._id)).toEqual([]);
-    expect(
-      (await ledgerM6Writes(mongo.db, { write: true })).skipped.find((x) => x.noteId === good._id)
-        ?.why,
-    ).toContain('already in the ledger');
-
-    const root = dirname(ignoredTmpDir('m6-ledger-'));
-    const app = await boot(mongo, root);
+      () => new MongoEventsRepository(mongo.db).updateById(e._id, { city: 'Lisbon' }, e.version),
+    );
+    const app = await boot(mongo, dirname(ignoredTmpDir('m6-note-')));
     const view = await getJson<{
-      groups: { rows: { path: string; source: { kind: string; quote?: string } | null }[] }[];
+      groups: {
+        rows: { path: string; source: { kind: string; quote?: string; detail: string } | null }[];
+      }[];
     }>(app, `/api/events/${e._id}`);
-    const row = view.groups
-      .flatMap((g) => g.rows)
-      .find((r) => r.path === `coHostOrganisationIds.${org._id}`);
-    expect(row?.source).toMatchObject({ kind: 'telegram', quote: 'Lisbon Python User Group' });
+    const row = view.groups.flatMap((g) => g.rows).find((r) => r.path === 'city');
+    expect(row?.source).toMatchObject({ kind: 'telegram', quote: 'in Lisbon' });
+    expect(row?.source?.detail).toContain('The February meetup is in Lisbon this time');
     await app.app.close();
   });
 });

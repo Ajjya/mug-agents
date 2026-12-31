@@ -212,13 +212,6 @@ description is one of the template's sample PHRASES, word for word ("TAXI TO THE
 "PIZZAS" is anyone's wording and is not flagged. The old
 expense template, with its wire-transfer block, is not used.
 
-### Migrating stored speakers and events
-
-`npm run migrate-speaker-m5` (a dry run; `-- --write` to apply) renames `bio` to `searchSummary` and removes
-`photoUrl`, reporting each. Run it before anything reads speakers. A seed file must use the key `searchSummary`.
-`npm run migrate-event-m5` wraps a bare-number `capacity` as `{ value }`, with no source: nothing says where an old
-number came from, and inventing a source would make it look authoritative.
-
 ## The provenance ledger (M7)
 
 - **Every write declares its source, or is refused.** The events, organisations and (M8) speakers repositories record each changed

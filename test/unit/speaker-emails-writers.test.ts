@@ -15,8 +15,6 @@ const ALLOWED: Record<string, string> = {
   'src/retrieval/seed-speakers.ts': 'SEEDED: addresses the organiser typed in the seed file',
   'src/inbox/inbox.service.ts':
     'ADOPTED: `inbox link --adopt-address`, the parsed From of a linked message',
-  'src/mongo/migrate-speaker-contacts.ts':
-    'moves the legacy `email` field into `emails`: adds no address',
   'src/mongo/indexes.ts': 'the unique index on emails: an index definition, not a write',
   'src/repositories/speakers.repository.ts': 'findByEmail: a query filter, not a write',
   'src/agents/speakers/speakers.service.ts': '`show`: a read-only view of the stored record',

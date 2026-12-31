@@ -121,7 +121,7 @@ export const SpeakerInputSchema = z
      * speaker wrote it for that talk. (M5 renamed this from `bio` so the two cannot be confused.)
      *
      * There is no photo here: a speaker's photo is on the event (`speakers[].photo`), a file the organiser supplied,
-     * with where it came from. The URL field `photoUrl` was removed in M5 (scripts/migrate-speaker-m5.ts).
+     * with where it came from. The URL field `photoUrl` was removed in M5.
      */
     searchSummary: z.string().optional(),
     links: SpeakerLinksSchema,

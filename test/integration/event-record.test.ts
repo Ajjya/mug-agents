@@ -2,11 +2,6 @@ import { withUnset } from '../../src/repositories/base.repository.js';
 import { ObjectId } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { EventInput } from '../../src/domain/event.schema.js';
-import { SpeakerSchema } from '../../src/domain/speaker.schema.js';
-import { fromStorage } from '../../src/domain/common.js';
-import { migrateSpeakersM5 } from '../../src/mongo/migrate-speaker-m5.js';
-import { migrateEventsM5 } from '../../src/mongo/migrate-event-m5.js';
-import { EventSchema } from '../../src/domain/event.schema.js';
 import { MongoEventsRepository } from '../../src/repositories/events.repository.js';
 import { openTestMongo, type TestMongo } from '../support/mongo-test.js';
 import { asFixture } from '../support/fixture-writes.js';
@@ -171,70 +166,5 @@ describe('the event record round-trips through the repository unchanged', () => 
     ];
     await repo.updateWithRetry(e._id, () => ({ expenses }));
     expect((await repo.findById(e._id))?.expenses).toEqual(expenses);
-  });
-});
-
-describe('speaker migration M5: bio -> searchSummary, photoUrl removed', () => {
-  it('dry run writes nothing; --write renames, removes, and reports a conflict without touching it', async () => {
-    const col = mongo.db.collection('speakers_m5');
-    const base = {
-      emails: [],
-      handles: {},
-      topics: [],
-      links: {},
-      perEvent: [],
-      version: 1,
-      createdAt: new Date('2026-01-01T00:00:00Z'),
-      updatedAt: new Date('2026-01-01T00:00:00Z'),
-    };
-    await col.insertMany([
-      { ...base, name: 'Has Bio', bio: 'Search summary text.' },
-      { ...base, name: 'Has Photo', photoUrl: 'https://photos.invalid/x.jpg' },
-      { ...base, name: 'Both Differ', bio: 'old', searchSummary: 'new' },
-    ]);
-    const dry = await migrateSpeakersM5(col, { write: false });
-    expect(dry.bioRenamed.map((b) => b.name)).toEqual(['Has Bio']);
-    expect(dry.photoUrlRemoved.map((p) => p.name)).toEqual(['Has Photo']);
-    expect(dry.conflicts.map((c) => c.name)).toEqual(['Both Differ']);
-    expect(await col.countDocuments({ bio: { $exists: true } })).toBe(2);
-
-    await migrateSpeakersM5(col, { write: true });
-    const docs = await col.find({}).sort({ name: 1 }).toArray();
-    const byName = Object.fromEntries(docs.map((d) => [d['name'] as string, d]));
-    expect(byName['Has Bio']?.['searchSummary']).toBe('Search summary text.');
-    expect(byName['Has Bio']).not.toHaveProperty('bio');
-    expect(byName['Has Bio']?.['version']).toBe(2);
-    expect(byName['Has Photo']).not.toHaveProperty('photoUrl');
-    expect(byName['Both Differ']?.['bio']).toBe('old'); // left untouched
-    // The migrated documents are valid speakers again.
-    expect(fromStorage(SpeakerSchema, byName['Has Bio']).success).toBe(true);
-    expect(fromStorage(SpeakerSchema, byName['Has Photo']).success).toBe(true);
-
-    const again = await migrateSpeakersM5(col, { write: true });
-    expect(again.bioRenamed.map((b) => b.name)).toEqual([]); // idempotent, apart from the reported conflict
-  });
-});
-
-describe('event migration M5: a bare-number capacity is wrapped, with no source', () => {
-  it('dry run writes nothing; --write wraps it and the record is valid again; idempotent', async () => {
-    const col = mongo.db.collection('events_m5');
-    await col.insertOne({
-      title: 'Old capacity',
-      phase: 'planning',
-      coHostOrganisationIds: [],
-      agenda: [],
-      capacity: 60,
-      version: 1,
-      createdAt: new Date('2026-01-01T00:00:00Z'),
-      updatedAt: new Date('2026-01-01T00:00:00Z'),
-    });
-    const dry = await migrateEventsM5(col, { write: false });
-    expect(dry.capacityWrapped.map((c) => c.value)).toEqual([60]);
-    expect((await col.findOne({}))?.['capacity']).toBe(60);
-    await migrateEventsM5(col, { write: true });
-    const doc = await col.findOne({});
-    expect(doc?.['capacity']).toEqual({ value: 60 }); // no source: nothing says where it came from
-    expect(fromStorage(EventSchema, doc).success).toBe(true);
-    expect((await migrateEventsM5(col, { write: true })).capacityWrapped).toEqual([]);
   });
 });

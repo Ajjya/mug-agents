@@ -95,7 +95,7 @@ export const SeedFileSchema = z
         ctx.addIssue({
           code: 'custom',
           path: ['speakers', i, 'handles', 'linkedin'],
-          message: `speaker ${s.handle}: links.linkedin (${a}) and handles.linkedin (${b}) differ. The seed file's one source is links.linkedin: keep that one and delete handles.linkedin (npm run clean-speaker-seed removes it only where the two are identical).`,
+          message: `speaker ${s.handle}: links.linkedin (${a}) and handles.linkedin (${b}) differ. The seed file's one source is links.linkedin: keep that one and delete handles.linkedin.`,
         });
       }
     });

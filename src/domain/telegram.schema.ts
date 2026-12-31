@@ -23,7 +23,6 @@ export const NOTE_STATES = [
   'written',
   'cancelled',
 ] as const;
-export type NoteState = (typeof NOTE_STATES)[number];
 
 /** What a proposed field writes. Each kind has one writer (src/telegram/apply.ts). */
 export const NOTE_FIELD_KEYS = [

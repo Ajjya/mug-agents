@@ -285,7 +285,6 @@ that another speaker already has is a **conflict**: `seed-speakers` prints it, c
 Taking an address out of the seed removes it, unless it was also adopted. **Nothing a model produces ever becomes an
 address**, by either path (`test/unit/speaker-emails-writers.test.ts` fails on any other writer). After seeding
 addresses, `npm run inbox -- relink --dry-run` shows what they would link.
-Existing databases: `npm run migrate-speaker-contacts` (once; moves `email` into `emails`).
 
 Runs the speaker pipeline for one event: knows who is at which stage, decides what is overdue, says who is due a
 message, and raises the tasks. **It sends nothing**, and there is no channel to send through: a message written before

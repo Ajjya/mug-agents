@@ -71,7 +71,6 @@ notes and proposals in time order, and a chat.
 - **Receipts** sent to the bot (a photo or a file) or dropped into the chat are read by the same receipt pipeline,
   matched to the event whose day is their date (otherwise asked, nearest event first), and written as an expense line
   once confirmed. Sending a receipt as a file keeps its quality.
-- Before the first M7 run: `npm run migrate-telegram-notes -- --write` copies M6's pending notes into the queue.
 
 ## Staged files: in transit, and retention
 

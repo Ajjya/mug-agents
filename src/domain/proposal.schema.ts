@@ -36,7 +36,6 @@ export const PROPOSAL_STATES = [
   /** It could not be read, or it stopped part-way: `error` says what happened, and what was written already. */
   'failed',
 ] as const;
-export type ProposalState = (typeof PROPOSAL_STATES)[number];
 
 export const SURFACES = ['telegram', 'web'] as const;
 export type Surface = (typeof SURFACES)[number];
