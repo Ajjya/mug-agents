@@ -56,13 +56,13 @@ describe('task kinds: every kind has an explicit identity, event or thread', () 
   it('submit_form is keyed by which form, read from the text in code; undetermined keeps the thread key', () => {
     const e = 'a'.repeat(24);
     const key = (text: string) => taskKey('submit_form', { threadId: 't1', eventId: e, text });
-    expect(key('Please fill out this event activation form prior to the event')).toBe(
+    expect(key('Kindly send us the event activation form while there is time')).toBe(
       `mail:submit_form:event:${e}:activation`,
     );
     expect(key('https://mdb.link/mug-activation-form?x=1')).toBe(
       `mail:submit_form:event:${e}:activation`,
     );
-    expect(key('Please submit your event Closing Form within 7 Days')).toBe(
+    expect(key('We are waiting for your event Closing Form')).toBe(
       `mail:submit_form:event:${e}:closing`,
     );
     // Portuguese, though none is in the stored mail today.
@@ -73,7 +73,7 @@ describe('task kinds: every kind has an explicit identity, event or thread', () 
     expect(key('Por favor, o formulário de fecho')).toBe(`mail:submit_form:event:${e}:closing`);
     // Neither, or both: not merged at event level.
     expect(key('Please fill in the Event Support Form')).toBe('mail:submit_form:thread:t1');
-    expect(key('two separate forms for your event activation and closing')).toBe(
+    expect(key('one form for the activation, another for the closing')).toBe(
       'mail:submit_form:thread:t1',
     );
     // Words that only contain the stems do not count.

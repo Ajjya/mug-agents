@@ -39,7 +39,7 @@ import { buildIntake, seed } from '../support/intake-harness.js';
 import { loadRecordContext } from '../../src/events/record-context.js';
 import { readiness, renderReadiness } from '../../src/events/readiness.js';
 
-// The tracked blank form, and fictional receipts and people throughout.
+// The tracked blank form.
 const TEMPLATE = readFileSync(TEMPLATE_PATH);
 const EVENT = 'eeeeeeeeeeeeeeeeeeeeeee1';
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0, 0, 0, 0, 0]);

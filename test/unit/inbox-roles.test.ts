@@ -9,7 +9,6 @@ import {
 import { FakeGmail } from '../support/fake-gmail.js';
 import { buildInboxHarness } from '../support/inbox-harness.js';
 
-// Fictional addresses only.
 const addr = (i: number) => `sender${String(i).padStart(2, '0')}@roles.invalid`;
 
 async function withStoredRoles(roles: Record<string, ContactRole>) {

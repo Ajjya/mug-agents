@@ -3,7 +3,7 @@ import type { Organisation } from '../../src/domain/organisation.schema.js';
 import type { Speaker, SpeakerStatus } from '../../src/domain/speaker.schema.js';
 import type { RecordContext } from '../../src/events/record-view.js';
 
-/** A fictional event whose deck lacks nothing: one talk, solo. */
+/** An event whose deck lacks nothing: one talk, solo. */
 export const DECK_EVENT = 'dddddddddddddddddddddd01';
 export const ANA = 'aaaaaaaaaaaaaaaaaaaaaaa1';
 export const BEA = 'aaaaaaaaaaaaaaaaaaaaaaa2';

@@ -24,7 +24,7 @@ import {
  * production did nothing to URLs.
  *
  * CALENDAR_STORED is a Calendar notification as the OLD redaction stored it, line for line in the shape of a real
- * stored one (names, ids and tokens are fictional): a Zoom link whose `[email]` placeholder sits inside the URL, a
+ * stored one, with ids and tokens built here: a Zoom link whose `[email]` placeholder sits inside the URL, a
  * google.com/url redirect wrapping another query, and the two calendar links carrying eid, tok and ctz. The text
  * the provider receives must hold no query parameter at all.
  */

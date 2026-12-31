@@ -9,8 +9,6 @@ import {
 } from '../../src/tasks/extract.js';
 import { StubProvider, silentLogger, type Scripted } from '../support/stub-provider.js';
 
-// Fictional shapes, after real messages (no real mail is ever committed).
-
 const ME = 'organiser@mug.invalid';
 const triage = (over: Partial<NonNullable<InboundMessage['triage']>> = {}) =>
   ({
@@ -121,11 +119,11 @@ describe('a deadline belongs to the sentence of its ask, or the one next to it',
 
   it('the same sentence, across a client line wrap', () => {
     const text =
-      'Hi,\n\nPlease submit your event Closing Form within 7 Days of your\nevent to: the link below.\n\nThanks';
+      'Hi,\n\nReturn the signed list of guests within 7 Days of your\nevent to: the link below.\n\nThanks';
     expect(
       deadlineBelongs(
         text,
-        'Please submit your event Closing Form within 7 Days of your event',
+        'Return the signed list of guests within 7 Days of your event',
         'within 7 Days of your event',
       ),
     ).toBe(true);
@@ -138,14 +136,14 @@ describe('a deadline belongs to the sentence of its ask, or the one next to it',
 
 describe('TaskExtractor', () => {
   const body =
-    'Hi,\n\nCould you please fill in this form by the end of this week?\n\nIn other news, the hall is being repainted. The caterer changed. Please send the speaker photo too.\n\nThanks';
+    'Hi,\n\nWould you complete the attached form by the end of this week?\n\nIn other news, the hall is being repainted. The caterer changed. Please send the speaker photo too.\n\nThanks';
 
   it('returns verbatim tasks; a deadline from another sentence is dropped and reported', async () => {
     const { extractor: x } = extractor([
       answer([
         {
           kind: 'submit_form',
-          span: 'Could you please fill in this form by the end of this week?',
+          span: 'Would you complete the attached form by the end of this week?',
           due_expression: 'by the end of this week',
         },
         {
@@ -170,11 +168,11 @@ describe('TaskExtractor', () => {
     const { extractor: x, provider } = extractor([
       answer([{ kind: 'submit_form', span: 'Submit the closing form', due_expression: null }]),
       answer([
-        { kind: 'submit_form', span: 'Could you please fill in this form', due_expression: null },
+        { kind: 'submit_form', span: 'Would you complete the attached form', due_expression: null },
       ]),
     ]);
     const r = await x.run(body);
-    expect(r.ok && r.tasks.map((t) => t.title)).toEqual(['Could you please fill in this form']);
+    expect(r.ok && r.tasks.map((t) => t.title)).toEqual(['Would you complete the attached form']);
     expect(provider.requests[1]?.prompt).toContain('is not a verbatim span of the email text');
   });
 
@@ -183,14 +181,14 @@ describe('TaskExtractor', () => {
       answer([
         {
           kind: 'submit_form',
-          span: 'Could you please fill in this form',
+          span: 'Would you complete the attached form',
           due_expression: '2026-12-11',
         },
       ]),
       answer([
         {
           kind: 'submit_form',
-          span: 'Could you please fill in this form',
+          span: 'Would you complete the attached form',
           due_expression: '2026-12-11',
         },
       ]),

@@ -30,7 +30,7 @@ export interface Seeded {
 }
 
 /**
- * One event at a fictional venue; speakers by name with their status for it. `contacted` speakers
+ * One event at a venue; speakers by name with their status for it. `contacted` speakers
  * have a message marked sent for another event (so nothing to them is first contact).
  */
 export async function seed(

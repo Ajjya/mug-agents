@@ -23,8 +23,6 @@ import { inboundInput } from '../support/inbox-fixtures.js';
 import { StubProvider, silentLogger, type Scripted } from '../support/stub-provider.js';
 import { taskInput } from '../support/fixtures.js';
 
-// Fictional shapes, after real messages (no real mail is ever committed).
-
 const ME = 'organiser@mug.invalid';
 const TZ = 'Europe/Lisbon';
 const triage = (over: Partial<NonNullable<InboundMessage['triage']>> = {}) =>

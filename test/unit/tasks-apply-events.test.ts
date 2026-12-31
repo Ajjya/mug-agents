@@ -156,13 +156,13 @@ describe('tasks apply-events: submit_form merges only the SAME form, read from t
     await mail('g2', 'thread-b', '05', nov._id);
     await mail('g3', 'thread-c', '06', nov._id);
     const activation = await task('submit_form', 'g1', 'thread-a', '01', {
-      title: 'Please make sure to fill out this event activation form prior to the event',
+      title: 'Kindly send us the event activation form while there is time',
     });
     const closing1 = await task('submit_form', 'g2', 'thread-b', '05', {
-      title: 'Please submit your event Closing Form via your unique link',
+      title: 'We are waiting for your event Closing Form at this address',
     });
     const closing2 = await task('submit_form', 'g3', 'thread-c', '06', {
-      title: "Here's your reminder to submit the closing form as soon as possible",
+      title: 'The closing form has not reached us yet',
     });
     const r = await service.applyEvents({ write: true });
     expect(r.merges).toEqual([

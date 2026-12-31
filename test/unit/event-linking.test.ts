@@ -15,7 +15,7 @@ import {
 } from '../../src/inbox/event-linking.js';
 import { FIXTURE_WRITES, InMemoryEventsRepository } from '../support/in-memory.repositories.js';
 
-// Fictional events and mail, after the real shapes (a Luma evt- id, a monday.com pulse id, a double-spaced subject).
+// The shapes that matter (a Luma evt- id, a monday.com pulse id, a double-spaced subject).
 const NOV: LinkableEvent = {
   _id: 'a'.repeat(24),
   title: 'November meetup',
@@ -340,11 +340,11 @@ describe('writing aliases and external ids', () => {
     const e = await repo.insert(event('Smoke test'));
     const { after } = await new EventAdmin(repo, 'Europe/Lisbon').cancel(
       e._id,
-      'duplicate smoke test',
+      'entered twice',
       new Date('2026-12-10T00:00:00Z'),
     );
     expect(after.phase).toBe('cancelled');
-    expect(after.notes).toBe('Cancelled 2026-12-10 (was planning): duplicate smoke test');
+    expect(after.notes).toBe('Cancelled 2026-12-10 (was planning): entered twice');
     expect(await repo.count()).toBe(1);
   });
 });

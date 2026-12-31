@@ -1,8 +1,7 @@
 import { crc32 } from 'node:zlib';
 
 /**
- * Builds a minimal .docx in memory (a ZIP of stored entries) from paragraphs, for tests. Fictional content only: the
- * organiser's real document is private and never in the repository.
+ * Builds a minimal .docx in memory (a ZIP of stored entries) from paragraphs, for tests.
  */
 export interface FakeParagraph {
   /** Lines of the paragraph; joined with <w:br/>. */
@@ -82,11 +81,11 @@ export function fakeDocx(paragraphs: readonly FakeParagraph[]): Buffer {
 const P = (...lines: string[]): FakeParagraph => ({ lines });
 const LI = (line: string): FakeParagraph => ({ lines: [line], listItem: true });
 
-/** The shape of the organiser's own document, with fictional people, places and links. */
+/** The shape of the organiser's own document: its headings, its lists, and a running order in another language. */
 export const SAMPLE_EVENT_DOC: FakeParagraph[] = [
   { lines: ['Details'], style: 'Heading2' },
   P(
-    '## Join us for a joint edition of MongoDB User Group Lisbon and Sample Guild, hosted at Cogwheel Works!',
+    '## Join us for a joint edition of Sample Data Group and Sample Guild, hosted at Cogwheel Works!',
   ),
   P('An evening of talks about documents, indexes and the people who care for them.'),
   P('🎤 Confirmed speakers:'),
@@ -100,15 +99,11 @@ export const SAMPLE_EVENT_DOC: FakeParagraph[] = [
   LI('Time: 18h30-21h'),
   LI('📍Location: Cogwheel Works, Rua das Flores 1, 1000-001 Lisboa'),
   P('🍕 Food & Drinks Provided'),
-  P(
-    'VERY IMPORTANT: For security reasons, only registered people in the event will be allowed to enter.',
-  ),
+  P('PLEASE NOTE: the doors are watched, and only registered people get in.'),
   P('💬 Come and meet the community.'),
   P('*** 👉 Register now — it’s FREE ***'),
   P('💼 LinkedIn: https://www.linkedin.com/company/sample-group'),
-  P(
-    'Are you interested in being a speaker? Fill the form and we will reach out https://forms.invalid/speak',
-  ),
+  P('Being a speaker is easier than it looks: https://forms.invalid/speak'),
   P('A stray sentence that belongs to no field: the parking code is 4417.'),
   P('------------------------', 'Speaker: Perpetua Quill, Indexes and Why They Matter'),
   P('Language: English', 'Title: Indexes and Why They Matter', 'Abstract: '),

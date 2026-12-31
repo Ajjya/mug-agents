@@ -10,7 +10,7 @@ import { inboundInput } from '../support/inbox-fixtures.js';
 
 /**
  * The speakers seed carries addresses the organiser KNOWS (seeded: a claim), beside the ones adopt-address reads
- * from a message (adopted: evidence). Both are recorded, per address. Fictional people on ordinary-looking domains:
+ * from a message (adopted: evidence). Both are recorded, per address. People on ordinary-looking domains:
  * a reserved domain is refused in a seed by design.
  */
 

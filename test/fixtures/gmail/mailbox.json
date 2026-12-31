@@ -1,5 +1,5 @@
 {
-  "note": "A fictional mailbox for tests. Every name, address and body is invented. The PRIVATE-MARKER and CANDIDATE-BODY-MARKER strings exist only so a test can prove they never reach a database or a provider.",
+  "note": "A mailbox for tests. The PRIVATE-MARKER and CANDIDATE-BODY-MARKER strings exist only so a test can prove they never reach a database or a provider.",
   "self": "organiser@mug.invalid",
   "labels": [
     {

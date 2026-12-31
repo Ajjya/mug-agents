@@ -9,7 +9,7 @@ import {
 } from '../../src/events/speaker-intake.js';
 import type { StructuredCall } from '../../src/llm/structured.js';
 
-/** A fictional speaker message, shaped like the ones that arrive on LinkedIn. */
+/** A speaker's message, shaped like the ones that arrive on LinkedIn. */
 const MESSAGE = `Hi! Happy to speak. Details below.
 
 Title: Indexes and Why They Matter

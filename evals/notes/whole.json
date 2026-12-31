@@ -1,31 +1,31 @@
 [
   {
     "why": "The note that found the gap: a title in prose, wrapped, with the role and company after the name",
-    "note": "talk 1 is Running vector search in production without surprises, by\nAna Two, Staff Engineer at Cogwheel. He confirmed.",
+    "note": "talk 1 is Keeping slow queries out of production without heroics, by\nAna Two, Staff Engineer at Cogwheel. He confirmed.",
     "given": {
       "speaker_name": "Ana Two",
-      "talk_title": "Running vector search in production without surprises",
+      "talk_title": "Keeping slow queries out of production without heroics",
       "speaker_affiliation": "Staff Engineer at Cogwheel",
       "speaker_confirmed": "He confirmed"
     },
     "reads": [
       "talkSpeaker 1 = Ana Two",
       "speakerConfirmed = confirmed",
-      "talkTitle = Running vector search in production without surprises",
+      "talkTitle = Keeping slow queries out of production without heroics",
       "speakerAffiliation = Staff Engineer at Cogwheel"
     ]
   },
   {
     "why": "The compact form; the deck splits on \"at\", so that is how it is kept",
-    "note": "talk 2: Running vector search in production without surprises, Ana Two (Staff Engineer, Cogwheel)",
+    "note": "talk 2: Keeping slow queries out of production without heroics, Ana Two (Staff Engineer, Cogwheel)",
     "given": {
       "speaker_name": "Ana Two",
-      "talk_title": "Running vector search in production without surprises",
+      "talk_title": "Keeping slow queries out of production without heroics",
       "speaker_affiliation": "Staff Engineer, Cogwheel"
     },
     "reads": [
       "talkSpeaker 2 = Ana Two",
-      "talkTitle = Running vector search in production without surprises",
+      "talkTitle = Keeping slow queries out of production without heroics",
       "speakerAffiliation = Staff Engineer at Cogwheel"
     ]
   },
@@ -363,24 +363,24 @@
   },
   {
     "why": "All in small letters, a new speaker: the talk number was lost",
-    "note": "talk 1 is running vector search at scale, by ana two",
+    "note": "talk 1 is keeping slow queries at bay, by ana two",
     "given": {
       "speaker_name": "ana two",
-      "talk_title": "running vector search at scale"
+      "talk_title": "keeping slow queries at bay"
     },
-    "reads": ["talkSpeaker 1 = ana two", "talkTitle = running vector search at scale"]
+    "reads": ["talkSpeaker 1 = ana two", "talkTitle = keeping slow queries at bay"]
   },
   {
     "why": "Small letters, with a role and a company",
-    "note": "talk 2: running vector search at scale, ana two (backend developer, cogwheel)",
+    "note": "talk 2: keeping slow queries at bay, ana two (backend developer, cogwheel)",
     "given": {
       "speaker_name": "ana two",
-      "talk_title": "running vector search at scale",
+      "talk_title": "keeping slow queries at bay",
       "speaker_affiliation": "backend developer, cogwheel"
     },
     "reads": [
       "talkSpeaker 2 = ana two",
-      "talkTitle = running vector search at scale",
+      "talkTitle = keeping slow queries at bay",
       "speakerAffiliation = backend developer at cogwheel"
     ]
   },
@@ -420,22 +420,22 @@
   },
   {
     "why": "The model misses a title in small letters",
-    "note": "talk 1 is running vector search at scale, by ana two",
+    "note": "talk 1 is keeping slow queries at bay, by ana two",
     "given": {
       "speaker_name": "ana two"
     },
     "reads": ["talkSpeaker 1 = ana two"],
-    "says": ["Not read: \"running vector search at scale\""],
+    "says": ["Not read: \"keeping slow queries at bay\""],
     "missed": true
   },
   {
     "why": "The model misses a title after the name; this one was lost in silence",
-    "note": "talk 1, speaker Ana Two, running vector search at scale",
+    "note": "talk 1, speaker Ana Two, keeping slow queries at bay",
     "given": {
       "speaker_name": "Ana Two"
     },
     "reads": ["talkSpeaker 1 = Ana Two"],
-    "says": ["Not read: \"running vector search at scale\""],
+    "says": ["Not read: \"keeping slow queries at bay\""],
     "missed": true
   },
   {

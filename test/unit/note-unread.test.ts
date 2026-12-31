@@ -3,7 +3,7 @@ import { unreadRuns } from '../../src/intake/note/unread.js';
 
 describe('unread words: two or more in a row are content', () => {
   it.each([
-    ['talk 1 is running vector search, by ana two', ['ana two'], ['running vector search']],
+    ['talk 1 is keeping slow queries, by ana two', ['ana two'], ['keeping slow queries']],
     ['ana two. slides next week', ['ana two'], ['slides next week']],
     ['ana two, all agreed', ['ana two'], []],
     ['ana two. thanks a lot, see you there', ['ana two'], []],

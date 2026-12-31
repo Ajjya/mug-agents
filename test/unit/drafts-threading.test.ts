@@ -14,7 +14,7 @@ import {
 /**
  * Spec 6. The reply case is checked against REAL stored headers: `npm run drafts -- export-reply-sources`
  * writes the headers (never a body) of a few stored inbound messages to a git-ignored file, and the suite
- * below runs over them. Where that file does not exist (a fresh clone, CI) it is skipped, and the fictional
+ * below runs over them. Where that file does not exist (a fresh clone, CI) it is skipped, and the written-out
  * twin underneath, built to the same shapes, still runs.
  */
 
@@ -23,8 +23,8 @@ const real: ReplySource[] = existsSync(REAL)
   ? (JSON.parse(readFileSync(REAL, 'utf8')) as ReplySource[])
   : [];
 
-/** Fictional, but shaped like the real ones: a Reply-To, a References chain, a `Re:` subject. */
-const fictional: [ReplySource, ReplySource] = [
+/** The shapes that matter: a Reply-To, a References chain, a `Re:` subject. */
+const written: [ReplySource, ReplySource] = [
   {
     _id: 'a'.repeat(24),
     rfcMessageId: '<CAF1abc.def@mail.invalid>',
@@ -93,7 +93,7 @@ describe('threading, reply case (spec 6)', () => {
     });
   });
 
-  it.each(fictional.map((s) => [s.subject, s] as const))('fictional twin: %s', (_s, source) => {
+  it.each(written.map((s) => [s.subject, s] as const))('written twin: %s', (_s, source) => {
     checkReply(source);
   });
 
@@ -109,20 +109,20 @@ describe('threading, reply case (spec 6)', () => {
   });
 
   it("drops a malformed entry of the original's References, but refuses a malformed Message-ID to reply to", () => {
-    const h = replyHeaders({ ...fictional[0], references: ['<first@mug.invalid>', 'junk', '<>'] });
+    const h = replyHeaders({ ...written[0], references: ['<first@mug.invalid>', 'junk', '<>'] });
     expect(h.references).toEqual(['<first@mug.invalid>', '<CAF1abc.def@mail.invalid>']);
-    expect(() => replyHeaders({ ...fictional[0], rfcMessageId: 'no-brackets@x' })).toThrow(
+    expect(() => replyHeaders({ ...written[0], rfcMessageId: 'no-brackets@x' })).toThrow(
       /malformed Message-ID/,
     );
   });
 
   it('does not repeat a Message-ID already in References', () => {
-    const h = replyHeaders({ ...fictional[1], references: ['<plain@speakers.invalid>'] });
+    const h = replyHeaders({ ...written[1], references: ['<plain@speakers.invalid>'] });
     expect(h.references).toEqual(['<plain@speakers.invalid>']);
   });
 
   it('refuses to reply to a message with no Message-ID', () => {
-    const { rfcMessageId: _omit, ...noId } = fictional[1];
+    const { rfcMessageId: _omit, ...noId } = written[1];
     expect(() => replyHeaders(noId)).toThrow(/no Message-ID/);
   });
 });
@@ -150,7 +150,7 @@ describe('pickReplySource: which inbound message a draft answers', () => {
   const S = 'd'.repeat(24);
   const E = 'e'.repeat(24);
   const linked = (over: Partial<ReplySource>): ReplySource => ({
-    ...fictional[1],
+    ...written[1],
     linkedSpeakerId: S,
     linkedEventId: E,
     ...over,

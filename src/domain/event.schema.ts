@@ -120,7 +120,7 @@ export const ListingSchema = z
     free: z.boolean().optional(),
     /** B: "Food & Drinks Provided". */
     foodProvided: z.boolean().optional(),
-    /** B: "only registered people in the event will be allowed to enter". */
+    /** B: "only registered people get in". */
     registrationRestricted: z.boolean().optional(),
     /** B: the restriction as the listing words it, verbatim. */
     registrationNotice: text.optional(),

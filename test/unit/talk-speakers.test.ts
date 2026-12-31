@@ -138,12 +138,12 @@ describe('M12: "talk 2, speakers ..." to the bot', () => {
   });
 
   const PROSE =
-    'talk 1 is Running vector search without surprises, by\nAna Ferreira, Staff Engineer at Cogwheel. She confirmed.';
+    'talk 1 is keeping slow queries without surprises, by\nAna Ferreira, Staff Engineer at Cogwheel. She confirmed.';
   const READ = {
     ...NULLS,
     speaker_name: 'Ana Ferreira',
     speaker_confirmed: 'She confirmed',
-    talk_title: 'Running vector search without surprises',
+    talk_title: 'keeping slow queries without surprises',
     speaker_affiliation: 'Staff Engineer at Cogwheel',
   };
   const about = (s: Harness) => s.admin.find(s.feb._id).then((e) => e.speakers ?? []);

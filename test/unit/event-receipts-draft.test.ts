@@ -631,7 +631,7 @@ describe("the description's eight-word limit is enforced, not reported", () => {
     }) as unknown as StructuredCall;
 
   it('nine words fail validation: no description, never a long one', async () => {
-    const nine = 'fries, soft drinks, juices, beer, iced tea and cups';
+    const nine = 'nuts, sparkling water, lemonade, cider, herbal tea and cups';
     expect(nine.split(/\s+/)).toHaveLength(9);
     expect((await describeParts(strict([nine]), [['X']])).descriptions).toEqual([undefined]);
   });
