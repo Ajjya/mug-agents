@@ -105,9 +105,9 @@ argument, environment variable or config value.
 | `plan_review`              | approve                                                                      |
 | `send_external_message`    | approve (nothing sends yet: the entry exists so M4/M5 inherit it)            |
 | `delete_anything`          | never                                                                        |
-| `draft_speaker_message`    | never: writing messages is switched off (it was auto)                        |
-| `chase_in_existing_thread` | never: the same switch                                                       |
-| `thank_you_message`        | never: the same switch                                                       |
+| `draft_speaker_message`    | never: writing messages is off (it was auto)                                 |
+| `chase_in_existing_thread` | never: the same                                                              |
+| `thank_you_message`        | never: the same                                                              |
 | `draft_external_message`   | never: **no implementation** (M4b is off; it was auto). Asking for it throws |
 
 ### Checkpoints: operational data, and retention
@@ -246,9 +246,14 @@ npm run speakers -- sent --speaker <id> --event <id> --kind chase_abstract --on 
 ```
 
 A due message is printed by `run` and `list`; it does not become a task. Messages written before the switch stay in the
-database (`show`, `sent <messageId>`, `approvals`). `--redraft` is refused. The switch is `draft_speaker_message` in
-`src/approvals/autonomy.ts` (with the two rows under it); the writing code is kept and still tested. Everything below about
-drafts, rounds, facts, greetings and approval describes that code, and applies when it is on.
+database (`show`, `sent <messageId>`, `approvals`). `--redraft` is refused. The writing code is kept and still tested.
+Everything below about drafts, rounds, facts, greetings and approval describes that code, not what runs today.
+
+**The code is kept, the route is closed.** This is off for now, not for good, but it is not a switch that can simply go
+back on. `draft_speaker_message` in `src/approvals/autonomy.ts` (with the two rows under it) is what stops the writing; put
+back to `auto`, it would only store text in this database again. Nothing would reach Gmail: the token is read-only, and
+[a route to the mailbox](mail.md#gmail-drafts-m4b-off) takes a new authorisation. Reopening it is a deliberate act with
+that cost.
 
 **The agent never writes the first message to a speaker. You do, by hand, usually on LinkedIn.** Its job starts once a
 conversation exists: it replies, chases and thanks. An `idea` speaker at T-6w becomes a task for you ("Reach out to

@@ -3,10 +3,13 @@
 **Off since 30 December 2026.** The mailbox is read-only: `npm run drafts` refuses, and nothing in `src/` or `scripts/`
 imports this folder. The code is type-checked, linted and tested as before (`test/unit/drafts-*.test.ts`).
 
-Turning it on again is a decision, not a setting:
+**30 December 2026: the code is kept, the route is closed.** It is off for now, not for good, but it is not a switch. The
+Gmail token's scope is `gmail.readonly`; writing through the API again takes a new authorisation with a wider scope, a new
+consent screen and a new token. Reopening it is a deliberate act with that cost:
 
-1. a credential that can write: `IMAP_USER` and an `IMAP_APP_PASSWORD` (this code appends over IMAP; the Gmail API token
-   cannot do it);
+1. a credential that can write. This code appends over IMAP, so as it stands it needs `IMAP_USER` and an
+   `IMAP_APP_PASSWORD`, which can write to the whole mailbox. Over the Gmail API it needs the new authorisation above, and
+   a new writer in place of `drafts-imap.ts`;
 2. `draft_external_message` back to `auto` in `src/approvals/autonomy.ts`, and the three speaker message rows above it,
    since the Speakers agent writes no messages for this to push while they say `never`;
 3. this folder back to `src/drafts/`, `cli.ts` back to `scripts/drafts.ts`, and their imports;

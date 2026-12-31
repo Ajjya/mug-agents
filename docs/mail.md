@@ -220,7 +220,17 @@ subcommand: the Gmail token is read-only, and no credential here can write to th
 
 The code is kept, not deleted, in [`parked/drafts/`](../parked/drafts/README.md), with its tests, which still run. It is
 outside `src/` because it holds an `APPEND`, and the test above allows none there. Nothing in `src/` or `scripts/` can
-import it (tested) and no build includes it. Its README says how it worked and what turning it on again takes.
+import it (tested) and no build includes it. Its README says how it worked.
+
+**The code is kept, the route is closed.** It is off for now, not for good, but no setting brings it back. The Gmail
+sign-in grants `gmail.readonly` and nothing else, so reopening the route is a deliberate act with a cost:
+
+- **through the Gmail API:** a new authorisation with a wider scope, a new consent screen and a new token, and a new
+  writer, because the parked code does not use the API;
+- **with the parked code as it is:** it appends over IMAP, so it takes an app password instead. That is a wider grant than
+  any scope: an app password can write to the whole mailbox.
+
+Either way the autonomy rows, the folder and the tests that refuse a mailbox write change too (the list is in its README).
 
 ## Tasks from mail (M4c)
 
