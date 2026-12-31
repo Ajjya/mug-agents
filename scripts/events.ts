@@ -28,7 +28,7 @@ import { MongoProposalsRepository } from '../src/intake/proposals.repository.js'
 import { readFileSync } from 'node:fs';
 import {
   aspectRatio,
-  isRoughlySquare,
+  isTooNarrow,
   onSlide,
   squareWarning,
   storeLogo,
@@ -54,7 +54,7 @@ const USAGE = `Usage: npm run events -- <command> [options]
                                 Lisbon"). At least 5 characters (an event alias needs 8), and never another
                                 organisation's name or alias; one refused value refuses the whole write. Matched as a
                                 whole name, accents and case ignored, by import, intake and the Telegram intake
-  organisation-logo <orgId> --file <svg|pdf|png|jpg> [--for "main slide"]
+  organisation-logo <orgId> --file <svg|pdf|png|jpg> [--for "main slide"|venue]
                                 its logo for one purpose. An SVG or a one-page PDF is drawn to a transparent PNG, and
                                 kept. Without --for, or with a purpose that is not one, nothing is stored and the
                                 purposes are listed. Again: replaces the one for that purpose (the earlier file stays)
@@ -150,7 +150,7 @@ runCli(
           return 1;
         }
         console.log(
-          isRoughlySquare(ratio) ? squareWarning(ratio, purpose) : onSlide(ratio, purpose),
+          isTooNarrow(ratio, purpose) ? squareWarning(ratio, purpose) : onSlide(ratio, purpose),
         );
         const root = process.cwd();
         const { logo, putBack } = storeLogo(

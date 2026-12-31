@@ -117,7 +117,8 @@ describe('a missing file blocks its output', () => {
       state: 'blocked',
       blockedBy: [{ short: 'the design kit' }],
     });
-    const deck: Pick<DeckService, 'build'> = {
+    const deck: Pick<DeckService, 'build' | 'readBack'> = {
+      readBack: () => [],
       build: () => Promise.reject(new Error('must not be called')),
     };
     const day = await deckDay([ctx], deck, { get: () => undefined, set: () => undefined }, BEFORE);

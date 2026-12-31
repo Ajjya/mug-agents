@@ -105,24 +105,26 @@ affiliation, talk title, abstract, about the author, language, duration, LinkedI
 ## The event deck (M12)
 
 `deck.pptx` and one image per slide, made from the MongoDB design kit and the record: the intro, the opening (solo, or
-joint with the co-host's logo), one slide per talk, the closing. No model is used, and the kit is filled, not redesigned,
-with one deliberate exception, below. Spec: `specs/M12-deck.md`.
+joint with the co-host's logo), one slide per talk, the closing. No model is used, and the kit is filled, not redesigned. Spec: `specs/M12-deck.md`.
 
-**Decision (2026-12-30, extended to the talk slides 2026-12-31): no slide of the deck has a registration link.** The kit has
-"Register at ..." on the openings and the talk slides; the generator takes that block off, and nothing replaces it. On the
-opening, the venue's full address is under the venue's name, where the kit has its place.
-The deck is what is on screen in the room, and everyone looking at it has already registered. A link burned into an image
-cannot be corrected later; the text of a post can. The opening is also the announcement post's image: there too the link
-belongs in the text, and the address is the first thing a reader wants. This is the first intentional
-departure from the kit. Until then it was only ever filled. `listing.registrationUrl` stays on the record, for the post's text
-and the Luma page, and blocks no slide.
+**No slide of the deck has a registration link** (decided 2026-12-30 and 31; the kit no longer has a place for one). The deck
+is what is on screen in the room, and everyone looking at it has already registered. `listing.registrationUrl` stays on the
+record, for the post's text and the Luma page; the deck does not read it, and it blocks no slide.
+
+**Which talk slide.** The kit has two sets: A has the title on the dark half and the speakers on the light one, B is its
+mirror, and each has a slide for one, two, three and four speakers. How many give the talk picks the slide; the talk's number
+picks the set, in turn, so that talks alternate. More than four is refused with the count.
+
+**An image with a light and a dark version is chosen by the tone of the half it lands on**, never by the slide's number or a
+setting of the event: the same speaker is on light as talk 1 and on dark as talk 2. The tones are `SETS` in
+`tools/deck/deck.py`. Nothing has two versions today: photos are opaque, and a talk slide has no place for a logo.
 
 ```bash
 npm run deck -- check <eventId>               # what each slide is blocked on; writes nothing
 npm run deck -- build <eventId>               # the event's folder under DECK_OUTPUT_DIR (a private local one by default)
 npm run deck -- build <eventId> --out <root>  # under another assets root, for this run
 npm run deck -- prove                         # does LibreOffice draw the kit's fonts at their measured width?
-npm run events -- organisation-logo <orgId> --file <svg|pdf|png|jpg> [--for light|dark]   # or send it to the bot, below
+npm run events -- organisation-logo <orgId> --file <svg|pdf|png|jpg> [--for "main slide"|venue]   # or send it to the bot, below
 npm run event -- set <eventId> --field speakers.<id>.displayTitle --value "..."   # when a title does not fit
 ```
 
@@ -143,10 +145,19 @@ An SVG, or a PDF of one page, is drawn to a transparent PNG 2400 pixels on its l
 macOS (AppKit, and the receipts' PDFKit) in a sandbox with no network and none of your files. An SVG with a script, XML
 entities or a reference out of the file is refused, and so is an EPS.
 
-An organisation has **one logo per purpose**: what it is for, in the caption's words. There is one purpose now, **the main
-slide** (the opening, also accepted as "opening slide"). With no purpose in the caption the bot asks which slide, one tap; one
+An organisation has **one logo per purpose**: what it is for, in the caption's words. There are two: **the main slide**, for a co-host
+("<organisation> logo for the main slide", also "opening slide"), and **the venue card**, for whoever hosts the event
+("<venue> venue logo"). The venue's is required: without it the opening slide is not made. It is on a dark card, so a
+transparent logo has to be in light letters. It is the venue's, and the next event there does not ask for it again. With no purpose in the caption the bot asks which slide, one tap; one
 it does not know is said back, with the list, and never guessed. A slide whose purpose has no logo is blocked, and another
 purpose's logo is never used for it. Purposes are one table, `LOGO_PURPOSES` in `src/domain/organisation-logo.ts`.
+
+**The folder is a cloud drive's.** A file that is there is written in place, the same file with other contents: a temporary
+file renamed over it, or a delete and a new one, can look like a deletion to the drive's app. Only an image whose name the
+deck no longer has is deleted, and the folder is renamed only when the record's names change. The daily run waits half a
+minute after writing and reads every file back: one that is not there is in the morning report, "the deck is blocked on a
+file that is not there", and the run counts as failed. One that went later is reported by the next run, which has made it
+again. `npm run deck -- build` reads back too, at once.
 
 **A missing file blocks its output, and nothing else** (`src/events/needed-files.ts`): with no kit, or no Python for the
 tool, the deck is `blocked` and says which file goes where, and the daily run is not a failed one. The expense report waits

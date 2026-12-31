@@ -20,3 +20,4 @@ dist-speakersproc
 .env.*
 !.env.example
 /private/
+*.pyc

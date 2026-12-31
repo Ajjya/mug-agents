@@ -22,6 +22,8 @@ export const HOST: Organisation = {
   ...stamps,
 };
 
+export const VENUE_LOGO = { path: 'private/venue.png', addedAt: '2026-12-01T00:00:00.000Z' };
+
 export const speakerOn = (
   id: string,
   name: string,
@@ -76,6 +78,7 @@ export function deckContext(
       name: 'Cogwheel Works',
       kind: 'venue',
       address: 'Rua 1',
+      logos: { venue: VENUE_LOGO },
     },
     coHosts: [],
     speakers: new Map(speakers.map((s) => [s._id, s])),

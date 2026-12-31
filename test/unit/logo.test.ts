@@ -107,7 +107,7 @@ describe('a logo sent to the bot', () => {
   it('named exactly, or by an alias, and wide: one tap, then it is on the organisation', async () => {
     const s = await setup();
     await send(s, 1, 'sprocket ug logo', png(800, 200), true);
-    expect(await labels(s)).toEqual(['The main slide', 'Cancel']);
+    expect(await labels(s)).toEqual(['The main slide', 'The venue card', 'Cancel']);
     expect((await org(s, SPROCKET))?.logos?.mainSlide).toBeUndefined();
     await s.tap(2, (await last(s)).id, { t: 'save', purpose: 'mainSlide' });
     const o = await org(s, SPROCKET);
@@ -234,14 +234,35 @@ describe('a logo sent to the bot', () => {
     }
   });
 
+  it('a venue: "<name> venue logo" is the whole caption, a square one too, and it is said the card is dark', async () => {
+    for (const caption of [
+      'Marmalade Works venue logo',
+      'Marmalade Works logo for the venue',
+      'Venue logo: Marmalade Works',
+    ]) {
+      const s = await setup();
+      await send(s, 1, caption, png(500, 500), true);
+      const { state, view } = await last(s);
+      expect(state).toBe('written');
+      expect(view.text).toContain('for the venue card');
+      expect(view.text).toContain('every event at their venue uses it');
+      expect(view.text).toContain('The card is dark');
+      const logos = (await org(s, 'Marmalade Works'))?.logos;
+      expect(logos?.venue?.path).toMatch(/logo-for-venue-/);
+      expect(logos?.mainSlide).toBeUndefined();
+    }
+  });
+
   it('no purpose: which slide, with the list, and one tap', async () => {
     const s = await setup(drawing(GREEN));
     await send(s, 1, `${SPROCKET} logo`, SVG, true);
     const { state, view, id } = await last(s);
     expect(state).toBe('pending');
-    expect(view.text).toContain('does not say what it is for. The ones there are: the main slide.');
-    expect(view.text).toContain('Which slide is it for?');
-    expect(await labels(s)).toEqual(['The main slide', 'Cancel']);
+    expect(view.text).toContain(
+      'does not say what it is for. The ones there are: the main slide, the venue card.',
+    );
+    expect(view.text).toContain('Which one is it for?');
+    expect(await labels(s)).toEqual(['The main slide', 'The venue card', 'Cancel']);
     // The old button, with no purpose, saves nothing.
     await s.tap(2, id, { t: 'write' });
     expect((await last(s)).state).toBe('pending');
@@ -260,7 +281,7 @@ describe('a logo sent to the bot', () => {
       const { state, view } = await last(s);
       expect(state).toBe('pending');
       expect(view.text).toContain(`is for "${words}", which is not a purpose I know`);
-      expect(view.text).toContain('The ones there are: the main slide.');
+      expect(view.text).toContain('The ones there are: the main slide, the venue card.');
       expect((await org(s, SPROCKET))?.logos).toBeUndefined();
     }
   });
@@ -302,7 +323,7 @@ describe('a logo sent to the bot', () => {
     const square = await setup(drawing(halfInk(300, 300, [0, 0, 0])));
     await send(square, 1, `${SPROCKET} logo for the main slide`, SVG, true);
     expect((await last(square)).state).toBe('pending');
-    expect((await last(square)).view.text).not.toContain('Which slide');
+    expect((await last(square)).view.text).not.toContain('Which one');
     expect(await labels(square)).toEqual([
       'Yes, I will send it',
       'Save this one, for the main slide',

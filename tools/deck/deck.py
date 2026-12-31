@@ -26,19 +26,36 @@ from pathlib import Path
 
 from fontTools.ttLib import TTFont
 from lxml import etree
-from PIL import Image, ImageOps
+from PIL import Image, ImageDraw, ImageOps
 from pptx import Presentation
 from pptx.enum.shapes import MSO_SHAPE_TYPE, PP_PLACEHOLDER
 from pptx.opc.constants import RELATIONSHIP_TYPE as RT
 from pptx.util import Emu
 
+import mtx
+
 NS_A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
 NS_P = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
 NS_R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
 EMU_PT = 12700
-KIT_SLIDES = 7
-INTRO, SOLO, JOINT, FIRST_TALK, CLOSING = 0, 1, 2, 3, 6
-TALK_VARIANTS = 3
+EOT_COMPRESSED, EOT_ENCRYPTED = 0x4, 0x10000000
+KIT_SLIDES = 12
+INTRO, SOLO, JOINT, CLOSING = 0, 1, 2, 11
+MAX_SPEAKERS = 4
+# The talk slides, twice: a set has one slide for each number of speakers, 1 to 4. Set A has the title on the dark half
+# and the speakers on the light one; set B is its mirror. Talks alternate, by their place in the running order.
+#
+# THE RULE FOR AN IMAGE THAT HAS A LIGHT AND A DARK VERSION: the tone of the half it LANDS ON decides, and that is
+# `speakers` here. Not the slide's number, not a setting of the event: the same speaker or company is on the light half
+# as talk 1 and on the dark half as talk 2. "light" asks for the version drawn for a light background, "dark" for the one
+# drawn for a dark background. Nothing on a talk slide has two versions today: a photo is opaque, a company is text.
+SETS = (
+    {"name": "A", "first": 3, "title": "dark", "speakers": "light"},
+    {"name": "B", "first": 7, "title": "light", "speakers": "dark"},
+)
+KIT_DARK = (0x00, 0x1E, 0x2B)
+# How much of the HOSTED AT card a logo may take, each way (LOGO_PURPOSES.venue in src/domain/organisation-logo.ts).
+CARD_SHARE = 0.8
 LOCATION = "Lisbon"
 TITLE_LINES = 3
 ADDRESS_LINES = 2
@@ -68,8 +85,9 @@ def open_kit(request):
     return data
 
 
-def embedded_fonts(kit):
-    """(family, bold) -> sfnt bytes. Each .fntdata is an uncompressed EOT: a header, then the font."""
+def embedded_parts(kit):
+    """(family, bold) -> (the part's name, the font in it, whether it is compressed). Each .fntdata is an EOT: a header,
+    then the font, plain as Google Slides embeds it or compressed as PowerPoint does (mtx.py)."""
     z = zipfile.ZipFile(io.BytesIO(kit))
     rels = {r.get("Id"): r.get("Target") for r in etree.fromstring(z.read("ppt/_rels/presentation.xml.rels"))}
     out = {}
@@ -79,12 +97,33 @@ def embedded_fonts(kit):
             node = entry.find(f"{NS_P}{style}")
             if node is None:
                 continue
-            eot = z.read("ppt/" + rels[node.get(f"{NS_R}id")])
-            at = eot.index(b"\x00\x01\x00\x00", 4)
-            if len(eot) - at != struct.unpack("<I", eot[4:8])[0]:
-                raise DeckError(f"The kit's {family} ({style}) is not the plain EOT expected: cannot measure with it.")
-            out[(family, bold)] = eot[at:]
+            part = "ppt/" + rels[node.get(f"{NS_R}id")]
+            eot = z.read(part)
+            whole, size, _, flags = struct.unpack("<IIII", eot[:16])
+            font, compressed = eot[-size:], bool(flags & EOT_COMPRESSED)
+            if whole != len(eot) or flags & EOT_ENCRYPTED or not compressed and font[:4] != b"\0\1\0\0":
+                raise DeckError(f"The kit's {family} ({style}) is not an EOT this can read: cannot measure with it.")
+            out[(family, bold)] = (part, font, compressed)
     return out
+
+
+def embedded_fonts(kit):
+    """(family, bold) -> the font, as TrueType."""
+    return EmbeddedFonts({k: (font, compressed) for k, (_, font, compressed) in embedded_parts(kit).items()})
+
+
+class EmbeddedFonts(dict):
+    """Decompressed when one is asked for: most of a kit's fonts never are."""
+
+    def __getitem__(self, key):
+        font, compressed = super().__getitem__(key)
+        if compressed:
+            font = mtx.decompress(font)
+            self[key] = (font, False)
+        return font
+
+    def items(self):
+        return [(key, self[key]) for key in self]
 
 
 class Metrics:
@@ -125,6 +164,10 @@ class Unfit(Exception):
 
 
 # ---- text ------------------------------------------------------------------------------------------------------
+
+
+def talk_set(number):
+    return SETS[(number - 1) % len(SETS)]
 
 
 def text_shapes(shapes):
@@ -172,6 +215,16 @@ def lines_of(text, width_of, box):
         else:
             out.append(word)
     return out
+
+
+def only_run(paragraph):
+    """The paragraph as one run, its first: the kit cuts one line into several where someone edited it."""
+    first, *rest = paragraph.runs
+    text = paragraph.text
+    for run in rest:
+        run.text = ""
+    first.text = text
+    return first
 
 
 def set_fitting(metrics, run, text, box, max_lines):
@@ -337,6 +390,48 @@ def put_logo(slide, path):
     drop(old)
 
 
+def hosted_at(slide):
+    """The HOSTED AT block, on the dark side of both openings: (its label, the card's picture, every shape of it)."""
+    found = anchored(slide, "HOSTED AT")
+    if not found:
+        raise DeckError("The kit's opening has no HOSTED AT block: the kit is not as measured.")
+    label, inch = found[0], 914400
+    block = [s for s in slide.shapes
+             if -0.1 * inch < s.left - label.left < 0.3 * inch and -0.1 * inch < s.top - label.top < 1.5 * inch]
+    cards = [s for s in block if s.shape_type == MSO_SHAPE_TYPE.PICTURE]
+    if len(cards) != 1:
+        raise DeckError(f"The kit's HOSTED AT block has {len(cards)} pictures, not one: the kit is not as measured.")
+    return label, cards[0], block
+
+
+def venue_card(path, width, height):
+    """The whole card as a picture: the logo, whole and centred, on the kit's dark, or on the logo's own background when
+    it has a plain one, so that no box shows around it. The corners follow the kit's frame."""
+    logo = Image.open(picture_bytes(path, png=True))
+    w = 1600
+    h = round(w * height / width)
+    edge = [logo.getpixel((x, y)) for x in (0, logo.width - 1) for y in (0, logo.height // 2, logo.height - 1)]
+    plain = all(p[3] == 255 and max(abs(a - b) for a, b in zip(p, edge[0])) < 12 for p in edge)
+    card = Image.new("RGBA", (w, h), (*(edge[0][:3] if plain else KIT_DARK), 255))
+    scale = min(w * CARD_SHARE / logo.width, h * CARD_SHARE / logo.height)
+    logo = logo.resize((max(1, round(logo.width * scale)), max(1, round(logo.height * scale))), Image.LANCZOS)
+    card.alpha_composite(logo, ((w - logo.width) // 2, (h - logo.height) // 2))
+    corners = Image.new("L", (w * 2, h * 2), 0)
+    ImageDraw.Draw(corners).rounded_rectangle((0, 0, w * 2 - 1, h * 2 - 1), round(h * 2 * 0.046), fill=255)
+    card.putalpha(corners.resize((w, h), Image.LANCZOS))
+    out = io.BytesIO()
+    card.save(out, "PNG")
+    out.seek(0)
+    return out
+
+
+def put_venue_logo(slide, path):
+    _, old, _ = hosted_at(slide)
+    pic = slide.shapes.add_picture(venue_card(path, old.width, old.height), old.left, old.top, old.width, old.height)
+    old._element.addprevious(pic._element)
+    drop(old)
+
+
 class Slide:
     """One slide being filled: what could not be set keeps the kit's own text, and is reported."""
 
@@ -352,18 +447,16 @@ class Slide:
     def common(self, fields):
         m, slide = self.metrics, self.slide
         logo = one(slide, "User Group,")
-        place = [r for p in logo.text_frame.paragraphs for r in p.runs if r.text.strip() == "Location"]
-        if len(place) != 1:
-            raise DeckError('The kit\'s logo has no single "Location": the kit is not as measured.')
-        place[0].text = LOCATION
+        place = [r for p in logo.text_frame.paragraphs for r in p.runs if r.text.strip()]
+        if len(place) != 2:  # "Location" on the talk slides, "Lisboa" and "Lisbon" on the openings
+            raise DeckError('The kit\'s logo is not "User Group," and a place: the kit is not as measured.')
+        place[1].text = LOCATION
 
         when = one(slide, "TUESDAY")
-        run = when.text_frame.paragraphs[0].runs[0]
-        day, time = (x.strip() for x in run.text.split("|"))
+        run = only_run(when.text_frame.paragraphs[0])
+        day, time = (" ".join(x.split()) for x in run.text.split("|"))
         line = f"{fields.get('day') or day} | {fields.get('time') or time}"
         self.attempt("the date line", lambda: set_fitting(m, run, line, inner_width(when), 1))
-        # A deliberate change to the kit (specs/M12-deck.md, 2a): no slide has a registration link. Its place stays empty.
-        drop(one(slide, "Register at"))
 
 
 def fill_opening(metrics, slide, o):
@@ -371,16 +464,19 @@ def fill_opening(metrics, slide, o):
     s.common(o)
     shape = one(slide, "Building Smarter Applications")
     paragraphs = shape.text_frame.paragraphs
+    _, card, block = hosted_at(slide)
+    # The title's own box runs under the HOSTED AT card on the solo opening: a line stops short of the card.
+    box = min(inner_width(shape), (card.left - shape.left) / EMU_PT - 18)
 
     def title():
-        set_fitting(metrics, paragraphs[0].runs[0], o["title"], inner_width(shape), TITLE_LINES)
+        set_lines(metrics, paragraphs[0].runs[0], o["title"], box, TITLE_LINES)
         for p in paragraphs[1:]:
             for r in p.runs:
                 r.text = ""
 
     s.attempt("the event title", title)
     venue = one(slide, "VENUE")
-    name, address = (p.runs[0] for p in venue.text_frame.paragraphs)
+    name, address = (only_run(p) for p in venue.text_frame.paragraphs)
     if o.get("venue"):
         s.attempt("the venue", lambda: set_fitting(metrics, name, o["venue"], inner_width(venue), 1))
     if o.get("address") == "":
@@ -390,6 +486,11 @@ def fill_opening(metrics, slide, o):
                   lambda: set_lines(metrics, address, o["address"], inner_width(venue), ADDRESS_LINES))
     if o.get("logo"):
         s.attempt("the co-host logo", lambda: put_logo(slide, o["logo"]))
+    if o.get("online"):  # nobody hosts it
+        for part in block:
+            drop(part)
+    elif o.get("venueLogo"):
+        s.attempt("the venue's logo", lambda: put_venue_logo(slide, o["venueLogo"]))
     return s.unfit
 
 
@@ -401,17 +502,11 @@ def fill_talk(metrics, slide, fields, talk):
     photos = by_position([
         p for p in slide.placeholders if p.placeholder_format.type == PP_PLACEHOLDER.PICTURE
     ])
-    if len(names) != 4 or len(photos) != 4:
-        raise DeckError("The kit's talk slide does not have four speaker places: the kit is not as measured.")
     speakers = talk["speakers"]
-    if not 1 <= len(speakers) <= 4:
-        raise Unfit(f"{len(speakers)} speakers, and the slide has room for one to four")
-    for i, (block, photo) in enumerate(zip(names, photos)):
-        if i >= len(speakers):
-            drop(block)
-            drop(photo)
-            continue
-        who = speakers[i]
+    if len(names) != len(speakers) or len(photos) != len(speakers):
+        raise DeckError(f"The kit's talk slide for {len(speakers)} has {len(names)} names and {len(photos)} photos: "
+                        "the kit is not as measured.")
+    for who, block, photo in zip(speakers, names, photos):
         box = inner_width(block)
         for p, key in zip(block.text_frame.paragraphs, ("name", "role", "company")):
             value = who.get(key)
@@ -436,24 +531,31 @@ def assemble(kit, plan):
         raise DeckError(f"The kit has {len(source)} slides, not {KIT_SLIDES}.")
     report = []
 
-    def add(key, kit_index, fill=None):
+    def add(key, kit_index, fill=None, held=False):
+        """`held`: something it cannot be made without is missing. It is still measured, and then taken out."""
         slide = duplicate(prs, source[kit_index])
         try:
-            unfit = fill(slide) if fill else []
+            built, problems = not held, fill(slide) if fill else []
         except Unfit as e:
+            built, problems = False, [str(e)]
+        if not built:
             last = prs.slides._sldIdLst[-1]
             prs.part.drop_rel(last.rId)
             prs.slides._sldIdLst.remove(last)
-            report.append({"key": key, "built": False, "problems": [str(e)]})
-            return
-        report.append({"key": key, "built": True, "problems": unfit})
+        report.append({"key": key, "built": built, "problems": problems})
 
     add("intro", INTRO)
     o = plan["opening"]
-    add("opening", JOINT if o["joint"] else SOLO, lambda s: fill_opening(metrics, s, o))
+    add("opening", JOINT if o["joint"] else SOLO, lambda s: fill_opening(metrics, s, o),
+        # The kit's card holds a real company's logo: without the venue's own, no opening is made.
+        held=not o.get("online") and not o.get("venueLogo"))
     for t in plan["talks"]:
-        variant = FIRST_TALK + (t["number"] - 1) % TALK_VARIANTS
-        add(f"talk-{t['number']}", variant, lambda s, t=t: fill_talk(metrics, s, o, t))
+        key, count = f"talk-{t['number']}", len(t["speakers"])
+        if not 1 <= count <= MAX_SPEAKERS:
+            problem = f"{count} speakers, and the kit has a talk slide for 1 to {MAX_SPEAKERS}"
+            report.append({"key": key, "built": False, "problems": [problem]})
+            continue
+        add(key, talk_set(t["number"])["first"] + count - 1, lambda s, t=t: fill_talk(metrics, s, o, t))
     add("closing", CLOSING)
 
     ids = prs.slides._sldIdLst
@@ -478,7 +580,52 @@ def save(prs, path):
 # ---- rendering -------------------------------------------------------------------------------------------------
 
 
+def named_as_used(font, family, bold):
+    """The font under the name and weight the deck asks for it by."""
+    f = TTFont(io.BytesIO(font))
+    f["name"].names = [n for n in f["name"].names if n.nameID not in (1, 2, 4, 6, 16, 17, 21, 22)]
+    look = "Bold" if bold else "Regular"
+    for i, text in ((1, family), (2, look), (4, f"{family} {look}"), (6, f"{family.replace(' ', '')}-{look}")):
+        f["name"].setName(text, i, 3, 1, 0x409)
+    f["OS/2"].usWeightClass = 700 if bold else 400
+    f["OS/2"].fsSelection = f["OS/2"].fsSelection & ~0x61 | (0x20 if bold else 0x40)
+    f["head"].macStyle = 1 if bold else 0
+    out = io.BytesIO()
+    f.save(out)
+    return out.getvalue()
+
+
+def for_drawing(deck, folder):
+    """A copy of the deck for LibreOffice alone. PowerPoint embeds a file under the name the slides use, whatever name is
+    inside it: this kit's "Special Gothic" is a file that calls itself "Special Gothic SemiBold". PowerPoint goes by the
+    first name, LibreOffice by the second, does not find it, and draws Bold. In the copy the two agree."""
+    data = Path(deck).read_bytes()
+    fonts = {}
+    for (family, bold), (part, _, _) in embedded_parts(data).items():
+        if family in {name for name, _, _ in PROOF_FONTS}:
+            fonts[part] = (family, bold)
+    raw = embedded_fonts(data)
+    out = Path(folder) / Path(deck).name.replace(".pptx", "-drawn.pptx")
+    src = zipfile.ZipFile(io.BytesIO(data))
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_STORED) as z:
+        for name in src.namelist():
+            body = src.read(name)
+            if name in fonts:
+                family, bold = fonts[name]
+                font = named_as_used(raw[(family, bold)], family, bold)
+                old = struct.unpack("<I", body[4:8])[0]
+                head = bytearray(body[:-old])
+                flags = struct.unpack("<I", head[12:16])[0] & ~EOT_COMPRESSED
+                struct.pack_into("<II", head, 0, len(head) + len(font), len(font))
+                struct.pack_into("<I", head, 12, flags)
+                struct.pack_into("<I", head, 28, 700 if bold else 400)
+                body = bytes(head) + font
+            z.writestr(name, body)
+    return out
+
+
 def to_pdf(soffice, deck, folder):
+    deck = for_drawing(deck, folder)
     profile = Path(folder) / "profile"
     r = subprocess.run(
         [soffice, f"-env:UserInstallation={profile.as_uri()}", "--headless", "--convert-to", "pdf",
@@ -542,7 +689,7 @@ def prove(kit, soffice, keep=None, fonts=PROOF_FONTS):
     """Renders known strings on a talk slide and compares each line's width with the metrics."""
     metrics = Metrics(kit)
     prs = Presentation(io.BytesIO(kit))
-    source = list(prs.slides)[FIRST_TALK]
+    source = list(prs.slides)[SETS[0]["first"]]
     for family, bold, size in fonts:
         slide = duplicate(prs, source)
         title = one(slide, "TALK")

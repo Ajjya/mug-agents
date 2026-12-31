@@ -91,7 +91,9 @@ runCli(
     for (const n of r.notes) console.log(n);
     console.log('');
     for (const l of renderSlides(r.slides)) console.log(l);
-    return 0;
+    const lost = deck.readBack(r);
+    for (const l of lost) console.error(l);
+    return lost.length > 0 ? 1 : 0;
   },
   (err) => {
     if (err instanceof DeckError || err instanceof EventAdminError) {

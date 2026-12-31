@@ -8,7 +8,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from PIL import Image
+from fontTools.ttLib import TTFont
+from PIL import Image, ImageStat
 from pptx import Presentation
 from pptx.enum.shapes import MSO_SHAPE_TYPE
 
@@ -35,12 +36,13 @@ class Deck(unittest.TestCase):
             Image.new("RGB", (300, 400), colour).save(p)
             cls.photos.append(str(p))
         opening = {"joint": False, "title": "Sample meetup", "day": "TUESDAY, MARCH 2, 2027",
-                   "time": "0630 PM - 0830 PM", "venue": "Works", "address": "Rua 1"}
+                   "time": "06:30 PM - 08:30 PM", "venue": "Works", "address": "Rua 1", "venueLogo": cls.photos[1]}
         four = [{"name": f"Name {i}", "role": "Role", "company": "Co", "photo": cls.photos[i]} for i in range(4)]
         cls.plan = {"opening": opening, "talks": [
             {"number": 1, "title": "Change streams at scale", "speakers": four[:1]},
             {"number": 2, "title": "Schema design", "speakers": four},
             {"number": 4, "title": "Sharding", "speakers": four[:2]},
+            {"number": 5, "title": "Indexes", "speakers": four[:3]},
         ]}
         cls.prs, cls.report = deck.assemble(cls.kit, cls.plan)
 
@@ -87,7 +89,7 @@ class Deck(unittest.TestCase):
         self.assertEqual(a.read_bytes(), b.read_bytes())
         # And it opens again with the slides it should have, none of the kit's own.
         again = list(Presentation(str(a)).slides)
-        self.assertEqual(len(again), 6)
+        self.assertEqual(len(again), 7)
         self.assertFalse([w for s in again for w in words(s) if "TALK" in w or "Speaker Name" in w])
 
     def test_a_logo_is_fitted_whole_in_its_place(self):
@@ -114,7 +116,7 @@ class Deck(unittest.TestCase):
         self.assertEqual(fonts(logo), fonts(source))
 
     def test_no_slide_has_a_registration_link_and_the_date_stays(self):
-        # Talks 1 to 3 are the kit's three talk slides; a link in the plan is not put anywhere either.
+        # A link in the plan is not put anywhere either.
         talks = [{"number": n, "title": "Schema design", "speakers": [{"name": "A"}]} for n in (1, 2, 3)]
         for joint in (False, True):
             opening = {**self.plan["opening"], "joint": joint, "link": "https://luma.com/sample"}
@@ -125,30 +127,96 @@ class Deck(unittest.TestCase):
                 for w in ("register", "luma", ".link/", "http"):
                     self.assertNotIn(w, text)
                 if 1 <= i <= 4:
-                    self.assertIn("tuesday, march 2, 2027 | 0630 pm - 0830 pm", text)
+                    self.assertIn("tuesday, march 2, 2027 | 06:30 pm - 08:30 pm", text)
 
-    def test_speakers_and_their_photos_go_top_first_then_left(self):
-        for index, count in ((2, 1), (3, 4), (4, 2)):
-            slide = self.prs.slides[index]
-            names = sorted(deck.anchored(slide, "Name"), key=lambda s: s.text_frame.text)
-            self.assertEqual(len(names), count)
-            at = [(round(s.top / 914400, 1), round(s.left / 914400, 1)) for s in names]
-            self.assertEqual(at, [(3.9, 10.8), (3.9, 15.2), (7.9, 10.8), (7.9, 15.2)][:count])
-            pics = [s for s in slide.shapes if s.shape_type == MSO_SHAPE_TYPE.PLACEHOLDER and hasattr(s, "image")]
-            self.assertEqual(len(pics), count)
-            for name in names:
-                i = int(name.text_frame.text.split()[1])
-                over = [p for p in pics if p.top < name.top < p.top + 3 * 914400
-                        and abs(p.left + p.width / 2 - name.left - name.width / 2) < 914400 / 10]
-                self.assertEqual(len(over), 1)
-                want = Image.open(self.photos[i]).convert("RGB").getpixel((5, 5))
-                got = Image.open(io.BytesIO(over[0].image.blob)).convert("RGB").getpixel((5, 5))
-                self.assertTrue(all(abs(a - b) < 6 for a, b in zip(want, got)), (want, got))
+    def test_every_speaker_has_the_photo_beside_their_name(self):
+        """On all eight talk slides: the names in reading order, each with its own photo under, over or left of it."""
+        four = self.plan["talks"][1]["speakers"]
+        for number in (1, 2):
+            for count in (1, 2, 3, 4):
+                talk = {"number": number, "title": "Sharding", "speakers": four[:count]}
+                prs, report = deck.assemble(self.kit, {**self.plan, "talks": [talk]})
+                self.assertEqual(report[2], {"key": f"talk-{number}", "built": True, "problems": []})
+                slide = prs.slides[2]
+                self.assertFalse([w for w in words(slide) if "Speaker Name" in w])
+                names = deck.by_position(deck.anchored(slide, "Name"))
+                self.assertEqual([n.text_frame.text.split("\n")[0] for n in names], [f"Name {i}" for i in range(count)])
+                pics = [s for s in slide.shapes if s.shape_type == MSO_SHAPE_TYPE.PLACEHOLDER and hasattr(s, "image")]
+                self.assertEqual(len(pics), count)
+                middle = lambda s: (s.left + s.width / 2, s.top + s.height / 2)
+                for i, name in enumerate(names):
+                    near = min(pics, key=lambda p: sum((a - b) ** 2 for a, b in zip(middle(p), middle(name))))
+                    want = Image.open(self.photos[i]).convert("RGB").getpixel((5, 5))
+                    got = Image.open(io.BytesIO(near.image.blob)).convert("RGB").getpixel((5, 5))
+                    self.assertTrue(all(abs(a - b) < 6 for a, b in zip(want, got)), (number, count, want, got))
 
-    def test_the_position_picks_the_colour(self):
-        layouts = [s.slide_layout.name for s in self.prs.slides]
-        kit = [s.slide_layout.name for s in Presentation(io.BytesIO(self.kit)).slides]
-        self.assertEqual(layouts[2:5], [kit[3], kit[4], kit[3]])  # talks 1, 2 and 4
+    def test_the_position_picks_the_set_and_the_speakers_the_slide(self):
+        kit = list(Presentation(io.BytesIO(self.kit)).slides)
+        same = lambda a, b: a.slide_layout.name == b.slide_layout.name and (
+            [(s.left, s.top) for s in a.placeholders] == [(s.left, s.top) for s in b.placeholders])
+        # Talks 1, 2, 4 and 5, given by 1, 4, 2 and 3: kit slides 4, 11, 9 and 6.
+        built = deck.assemble(self.kit, {**self.plan, "talks": [
+            {**t, "speakers": [{"name": s["name"]} for s in t["speakers"]]} for t in self.plan["talks"]]})[0]
+        for slide, index in zip(list(built.slides)[2:6], (3, 10, 8, 5)):
+            self.assertEqual([i for i in range(3, 11) if same(slide, kit[i])], [index])
+        self.assertEqual([deck.talk_set(n)["name"] for n in (1, 2, 3, 4)], ["A", "B", "A", "B"])
+
+    def test_the_tones_are_the_kits(self):
+        """SETS says which half is dark, and an image is chosen by it: measured on the kit as it is drawn."""
+        soffice = "/Applications/LibreOffice.app/Contents/MacOS/soffice"
+        if not Path(soffice).is_file():
+            self.skipTest("LibreOffice is not here")
+        images = list(deck.pages(deck.to_pdf(soffice, KIT, self.tmp.name)))
+        for talks in deck.SETS:
+            for im in images[talks["first"]:talks["first"] + deck.MAX_SPEAKERS]:
+                w, h = im.size
+                halves = [ImageStat.Stat(im.convert("L").crop(b)).mean[0] for b in ((0, 0, w // 2, h), (w // 2, 0, w, h))]
+                tones = ["dark" if v < 90 else "light" for v in halves]
+                self.assertEqual(tones, [talks["title"], talks["speakers"]], halves)
+
+    def test_more_than_four_speakers_is_refused_with_the_count(self):
+        talk = {"number": 1, "title": "Sharding", "speakers": [{"name": f"Name {i}"} for i in range(5)]}
+        prs, report = deck.assemble(self.kit, {**self.plan, "talks": [talk]})
+        self.assertEqual(len(prs.slides), 3)
+        self.assertFalse(report[2]["built"])
+        self.assertIn("5 speakers", report[2]["problems"][0])
+
+    def test_the_venues_logo_is_on_the_card_and_without_it_there_is_no_opening(self):
+        kit_card = deck.hosted_at(Presentation(io.BytesIO(self.kit)).slides[1])[1].image.sha1
+        clear, plain = Path(self.tmp.name) / "clear.png", Path(self.tmp.name) / "plain.png"
+        mark = Image.new("RGBA", (400, 100), (0, 0, 0, 0))
+        mark.paste((255, 255, 255, 255), (100, 20, 300, 80))
+        mark.save(clear)
+        Image.new("RGB", (400, 400), (200, 30, 30)).save(plain)
+        for joint in (False, True):
+            for logo, ground in ((clear, deck.KIT_DARK), (plain, (200, 30, 30))):
+                slide, problems = self.opening(joint=joint, venueLogo=str(logo))
+                self.assertEqual(problems, [])
+                card = deck.hosted_at(slide)[1].image
+                self.assertNotEqual(card.sha1, kit_card)
+                im = Image.open(io.BytesIO(card.blob))
+                self.assertEqual(im.getpixel((im.width // 2, 20))[:3], ground)
+            _, report = deck.assemble(self.kit, {**self.plan, "opening": {
+                **self.plan["opening"], "joint": joint, "venueLogo": None}})
+            self.assertEqual(report[1], {"key": "opening", "built": False, "problems": []})
+        slide, _ = self.opening(online=True, venueLogo=None)
+        self.assertEqual(deck.anchored(slide, "HOSTED AT"), [])
+
+    def test_a_long_event_title_stops_short_of_the_card(self):
+        slide, problems = self.opening(title="Vector search in production without any surprises at all")
+        self.assertEqual(problems, [])
+        shape = deck.one(slide, "Vector search")
+        lines = shape.text_frame.paragraphs[0].text.split("\v")
+        self.assertGreater(len(lines), 1)
+        room = (deck.hosted_at(slide)[1].left - shape.left) / deck.EMU_PT
+        for line in lines:
+            self.assertLess(self.metrics.width(line, "Special Gothic Condensed One", True, 72), room)
+
+    def test_the_fonts_are_read_out_of_the_kit(self):
+        for (family, bold), font in deck.embedded_fonts(self.kit).items():
+            f = TTFont(io.BytesIO(font))
+            self.assertEqual(len(f.getGlyphOrder()), f["maxp"].numGlyphs)
+            self.assertIn(ord("A"), f.getBestCmap(), family)
 
     def test_a_changed_kit_is_refused(self):
         with self.assertRaisesRegex(deck.DeckError, "CHANGED"):
@@ -177,7 +245,7 @@ class Deck(unittest.TestCase):
         slide, problems = self.opening(address="Rua " * 60)
         self.assertIn("the venue address", problems[0])
         self.assertIn("Works\nAddress", words(slide))
-        slide, problems = self.opening(venue="Online", address="")  # virtual
+        slide, problems = self.opening(venue="Online", address="", online=True)
         self.assertEqual(problems, [])
         self.assertIn("Online", words(slide))
 

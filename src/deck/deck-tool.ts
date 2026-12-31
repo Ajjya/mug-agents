@@ -75,7 +75,7 @@ export class DeckTool {
   /** The record's repository-relative files, absolute for the tool. */
   private request(plan: DeckPlan): object {
     const abs = (p: string): string => join(this.root, p);
-    const { logo, ...opening } = plan.opening;
+    const { logo, venueLogo, ...opening } = plan.opening;
     const talks = plan.slides
       .flatMap((s) => (s.talk ? [s.talk] : []))
       .map((t: PlannedTalk) => ({
@@ -85,7 +85,14 @@ export class DeckTool {
           ...(sp.photo ? { photo: abs(sp.photo) } : {}),
         })),
       }));
-    return { opening: { ...opening, ...(logo ? { logo: abs(logo) } : {}) }, talks };
+    return {
+      opening: {
+        ...opening,
+        ...(logo ? { logo: abs(logo) } : {}),
+        ...(venueLogo ? { venueLogo: abs(venueLogo) } : {}),
+      },
+      talks,
+    };
   }
 
   private async call<T>(command: string, request: object): Promise<T> {

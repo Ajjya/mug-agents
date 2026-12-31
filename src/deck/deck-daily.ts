@@ -51,14 +51,21 @@ export interface DeckDay {
  * M12, the daily run's deck step: every upcoming event's deck is rebuilt from the record, and the report says what is
  * still blocked. A confirmed speaker's missing photo is reported ONCE, then not again until something about that slide
  * changes: the photo comes when the organiser sends it. Every rebuild uses the stored one.
+ *
+ * Nobody is watching when this writes to a cloud drive. So once all are written, and the drive has had time to act on it,
+ * every file is read back: one that is not there blocks the deck, and fails the run. One that went later is found by the
+ * next run, which says so and has made it again.
  */
 export async function deckDay(
   contexts: RecordContext[],
-  deck: Pick<DeckService, 'build'>,
+  deck: Pick<DeckService, 'build' | 'readBack'>,
   memory: DeckMemory,
   now: Date,
+  /** Before the files are read back. */
+  settle: () => Promise<void> = () => Promise.resolve(),
 ): Promise<DeckDay> {
   const out: DeckDay = { lines: [], failed: [], asks: 0 };
+  const built: { title: string; head: string; r: Awaited<ReturnType<DeckService['build']>> }[] = [];
   for (const ctx of contexts) {
     const e = ctx.event;
     if (e.phase === 'cancelled' || isOver(ctx, now)) continue;
@@ -83,9 +90,14 @@ export async function deckDay(
         `${head}: ${r.changed ? 'rebuilt' : 'unchanged'}, ${r.folder}`,
         ...(r.noImages ? [`  ${r.noImages}`] : []),
         ...r.notes.map((n) => `  ${n}`),
+        ...r.gone.map(
+          (p) =>
+            `  - ${p}: it was not there any more; it has been made again. If you did not delete it, something else did`,
+        ),
         ...renderSlides(photosOnce(e._id, r.slides, memory)),
       );
       memory.set(asked, '');
+      built.push({ title: e.title, head, r });
     } catch (err) {
       if (!(err instanceof DeckError)) throw err;
       out.lines.push(`${head}: NOT rebuilt. ${err.message}`);
@@ -96,6 +108,14 @@ export async function deckDay(
         }
       } else out.failed.push(`${e.title}: ${err.message}`);
     }
+  }
+  if (built.length > 0) await settle();
+  for (const { title, head, r } of built) {
+    const lost = deck.readBack(r);
+    if (lost.length === 0) continue;
+    const what = `the deck is blocked on ${lost.length === 1 ? 'a file that is' : `${String(lost.length)} files that are`} not there after the run wrote ${lost.length === 1 ? 'it' : 'them'}`;
+    out.lines.push(`${head}: ${what}`, ...lost.map((l) => `  - ${l}`));
+    out.failed.push(`${title}: ${what}`);
   }
   if (out.lines.length === 0) out.lines.push('No upcoming event.');
   return out;

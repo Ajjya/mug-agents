@@ -1,9 +1,13 @@
 import { createHash } from 'node:crypto';
 import {
+  closeSync,
   copyFileSync,
   existsSync,
+  fsyncSync,
+  ftruncateSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readFileSync,
   readdirSync,
   realpathSync,
@@ -22,6 +26,10 @@ import { DeckError, DeckTool, type DeckConfig, type SlideReport } from './deck-t
 /**
  * M12: the event's folder under the assets root, rebuilt from the record. This owns deck.pptx and slides/ and nothing
  * else in it. Every run starts from the pristine kit, so two runs of one record give the same file.
+ *
+ * The folder is a cloud drive's, and a sync client is watching. A file that is there is written IN PLACE (writeInPlace):
+ * put aside and renamed over, or deleted and made again, it can look like a deletion. The only files taken away are images
+ * whose name the deck no longer has.
  *
  * It never writes over someone's work: the hash of every file it wrote is kept, and a file there that is not the one it
  * wrote (edited, or not its own) stops the run before anything is written. `overwrite` goes on, after keeping a copy.
@@ -53,6 +61,10 @@ interface DeckResult {
   /** Copies kept of what `overwrite` replaced. */
   kept: string[];
   notes: string[];
+  /** File (relative to the folder) -> SHA-256: everything that must be there now. For readBack. */
+  written: Record<string, string>;
+  /** Files an earlier run left there that were gone when this one started. They have been made again. */
+  gone: string[];
 }
 
 export class HandEditedError extends DeckError {
@@ -87,6 +99,8 @@ interface FolderState {
   named?: string;
   /** File (relative to the folder) -> SHA-256 as written. */
   files: Record<string, string>;
+  /** While a run writes: what it is writing. Still here at the next run, that one was stopped halfway. */
+  writing?: Record<string, string>;
 }
 interface State {
   /** `<assets root>/<YYYYMMDD>` -> what was written in the folder with that prefix. */
@@ -94,6 +108,19 @@ interface State {
 }
 
 const sha = (path: string): string => createHash('sha256').update(readFileSync(path)).digest('hex');
+
+/** The same file with other contents: never replaced by another one, renamed or deleted, whatever is watching it. */
+export function writeInPlace(from: string, to: string): void {
+  const data = readFileSync(from);
+  const fd = openSync(to, existsSync(to) ? 'r+' : 'wx');
+  try {
+    writeFileSync(fd, data);
+    ftruncateSync(fd, data.length);
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
 const slug = (s: string): string =>
   s
     .normalize('NFD')
@@ -153,7 +180,9 @@ function slideStatuses(eventId: string, plan: DeckPlan, report: SlideReport[]): 
       built: r?.built === true,
       blocked: [
         ...(r?.problems ?? []).map((p) =>
-          refused || p.startsWith('the event title:') ? `${p}\n      ${shortTitle(eventId, s)}` : p,
+          (refused && s.talk) || p.startsWith('the event title:')
+            ? `${p}\n      ${shortTitle(eventId, s)}`
+            : p,
         ),
         ...[...s.needs, ...s.standIns].map(line),
       ],
@@ -197,7 +226,10 @@ export class DeckService {
       this.config.DECK_KIT_SHA256,
       // The app's own version file changes with every update.
       ...[join(dirname(dirname(realpathSync(soffice))), 'Info.plist')].filter(existsSync).map(sha),
-      sha(join(this.root, 'tools', 'deck', 'deck.py')),
+      ...['deck.py', 'mtx.py']
+        .map((f) => join(this.root, 'tools', 'deck', f))
+        .filter(existsSync)
+        .map(sha),
     ].join(' ');
     const file = join(this.privateDir(), 'proof.json');
     if (!fresh && existsSync(file)) {
@@ -240,10 +272,21 @@ export class DeckService {
     const place = join(assets, prefix);
     const known = state.folders[place] ?? { files: {} };
     const wrote = known.files;
+    // A run stopped while it wrote: a file it was on is half written, not edited by hand. It is written again, and a copy
+    // of what is there is kept, in case it was edited since.
+    const halfway = known.writing ?? {};
+    const interrupted = Object.keys(halfway).filter((n) => {
+      const p = join(folder, n);
+      if (!existsSync(p)) return false;
+      const now = sha(p);
+      if (now === halfway[n]) wrote[n] = now;
+      return now !== wrote[n];
+    });
+    const gone = Object.keys(wrote).filter((n) => !existsSync(join(folder, n)));
     const edited = (names: string[]): string[] =>
       [...new Set([...names, ...Object.keys(wrote)])].filter((n) => {
         const p = join(folder, n);
-        return existsSync(p) && sha(p) !== wrote[n];
+        return existsSync(p) && !interrupted.includes(n) && sha(p) !== wrote[n];
       });
     const stop = (names: string[]): string[] => {
       const found = edited(names);
@@ -278,7 +321,9 @@ export class DeckService {
       }
 
       // Again, at the last moment, and now for the images too: an edit made while this ran counts.
-      const kept = stop(Object.keys(files)).map((n) => this.keepCopy(e._id, folder, n));
+      const kept = [...stop(Object.keys(files)), ...interrupted].map((n) =>
+        this.keepCopy(e._id, folder, n),
+      );
       const notes: string[] = [];
       // The record's names have landed or changed: the folder follows, if its name is still the one given here.
       const was = basename(folder).normalize('NFC');
@@ -298,15 +343,17 @@ export class DeckService {
       this.makeFolders(assets, folder);
       const changed =
         !existsSync(join(folder, 'deck.pptx')) || sha(join(folder, 'deck.pptx')) !== sha(built);
+      const written = Object.fromEntries(Object.entries(files).map(([n, from]) => [n, sha(from)]));
+      const saveState = (): void => {
+        state.folders[place] = known;
+        writeFileSync(stateFile, JSON.stringify(state, null, 2));
+      };
+      known.writing = { ...halfway, ...written };
+      saveState();
       for (const [name, from] of Object.entries(files)) {
         const to = join(folder, name);
-        const hash = sha(from);
-        if (!existsSync(to) || sha(to) !== hash) {
-          const next = join(dirname(to), `.${basename(to)}.new`);
-          copyFileSync(from, next);
-          renameSync(next, to);
-        }
-        wrote[name] = hash;
+        if (!existsSync(to) || sha(to) !== written[name]) writeInPlace(from, to);
+        wrote[name] = written[name] ?? '';
       }
       // An image of an earlier run that this deck no longer has: its own file, unchanged since (checked above).
       for (const name of Object.keys(wrote))
@@ -324,10 +371,12 @@ export class DeckService {
             `This event's date changed: an earlier deck is still in the folder that starts with ${basename(other)}.`,
           );
       }
-      state.folders[place] = known;
-      writeFileSync(stateFile, JSON.stringify(state, null, 2));
+      delete known.writing;
+      saveState();
       return {
         folder,
+        written,
+        gone: gone.map((n) => join(folder, n)),
         deck: join(folder, 'deck.pptx'),
         images: proof.ok ? names.map((n) => join(folder, 'slides', n)) : [],
         ...(proof.ok
@@ -343,6 +392,23 @@ export class DeckService {
     } finally {
       rmSync(work, { recursive: true, force: true });
     }
+  }
+
+  /** What a build wrote and is not there now, or not as it was written: read from the disk, never from the state. */
+  readBack(r: Pick<DeckResult, 'folder' | 'written'>): string[] {
+    return Object.entries(r.written).flatMap(([name, hash]) => {
+      const path = join(r.folder, name);
+      try {
+        return sha(path) === hash ? [] : [`${path}: it is not as it was written`];
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException).code;
+        return [
+          code === 'ENOENT'
+            ? `${path}: it was written, and is not there`
+            : `${path}: it was written, and cannot be read (${code ?? 'unknown error'})`,
+        ];
+      }
+    });
   }
 
   /** 02-opening.png, 03-talk-1-ana-ferreira.png; NOT-READY in the name while the kit's own text shows on it. */

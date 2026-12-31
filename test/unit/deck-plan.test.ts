@@ -12,6 +12,7 @@ import {
   segment,
   speakerOn,
   talkOf,
+  VENUE_LOGO,
 } from '../support/deck-fixtures.js';
 
 const NOW = new Date('2027-01-10T12:00:00Z');
@@ -26,10 +27,10 @@ describe('M12: the words of the kit', () => {
   it('writes a day and a time as the kit does', () => {
     expect(kitDay('2027-02-23')).toBe('TUESDAY, FEBRUARY 23, 2027');
     expect(['00:15', '09:05', '12:00', '18:30'].map(kitTime)).toEqual([
-      '1215 AM',
-      '0905 AM',
-      '1200 PM',
-      '0630 PM',
+      '12:15 AM',
+      '09:05 AM',
+      '12:00 PM',
+      '06:30 PM',
     ]);
   });
   it('splits an affiliation at its first "at", and leaves the company empty when there is none', () => {
@@ -173,13 +174,14 @@ describe('M12: what a slide lacks', () => {
     speakers: [],
     runOfShow: [],
   });
-  it("early on: a joint opening, made with the kit's text and blocked on everything it lacks", () => {
+  it('early on: a joint opening, blocked on everything it lacks', () => {
     const joint: RecordContext = { ...bare, coHosts: [HOST], venue: { ...HOST, name: 'Works' } };
     const plan = deckPlan(joint);
     expect(plan.opening).toMatchObject({ joint: true, venue: 'Works' });
-    for (const k of ['link', 'time', 'address', 'logo']) expect(plan.opening).not.toHaveProperty(k);
+    for (const k of ['link', 'time', 'address', 'logo', 'venueLogo'])
+      expect(plan.opening).not.toHaveProperty(k);
     const s = slide(joint, 'opening');
-    expect(s.needs).toEqual([]);
+    expect(short(s.needs)).toEqual(["the venue's logo"]);
     expect(short(s.standIns)).toEqual([
       'the venue address',
       "the co-host's logo for the main slide",
@@ -224,6 +226,43 @@ describe('M12: what a slide lacks', () => {
     const [ask] = slide(none, 'opening').standIns;
     expect(ask?.short).toBe("the co-host's logo for the main slide");
     expect(ask?.how).toContain(`"${HOST.name} logo for the main slide"`);
+  });
+  it("no venue's logo, no opening: whose, and the caption to send it with", () => {
+    const ctx = deckContext({});
+    expect(deckPlan(ctx).opening.venueLogo).toBe('private/venue.png');
+    const venue = { ...HOST, name: 'Cogwheel Works', address: 'Rua 1' };
+    // Another purpose's logo is not used for it, and the venue is asked for its own as a co-host too.
+    const bare = { ...ctx, venue: { ...venue, logos: { mainSlide: VENUE_LOGO } } };
+    expect(deckPlan(bare).opening).not.toHaveProperty('venueLogo');
+    const [ask] = slide(bare, 'opening').needs;
+    expect(ask?.what).toBe(
+      'the logo of Cogwheel Works for the venue card: the slide is not produced without it',
+    );
+    expect(ask?.how).toContain('"Cogwheel Works venue logo"');
+    expect(renderReadiness(readiness(bare, NOW))).toContain("blocked on the venue's logo");
+    // The talk slides do not wait for it.
+    expect(slide(bare, 'talk-1').needs).toEqual([]);
+    expect(short(slide({ ...ctx, venue: null }, 'opening').needs)).toEqual(['a venue']);
+  });
+  it('online, nobody hosts it: no logo is asked for', () => {
+    const plan = deckPlan({ ...deckContext({ venue: { mode: 'virtual' } }), venue: null });
+    expect(plan.opening).toMatchObject({ venue: 'Online', online: true });
+    expect(plan.slides[0]?.needs).toEqual([]);
+  });
+  it('five speakers on one talk: refused with the count, no slide', () => {
+    const ids = [1, 2, 3, 4, 5].map((n) => `aaaaaaaaaaaaaaaaaaaaaaa${String(n)}`);
+    const [first = '', ...rest] = ids;
+    const ctx = deckContext(
+      {
+        speakers: ids.map((id) => talkOf(id)),
+        runOfShow: [{ ...segment(first), coSpeakerIds: rest }],
+      },
+      ids.map((id, i) => speakerOn(id, `Name ${String(i)}`)),
+    );
+    expect(slide(ctx, 'talk-1').talk).toBeUndefined();
+    expect(slide(ctx, 'talk-1').needs.map((n) => n.what)).toEqual([
+      'at most 4 speakers: the kit has no room for 5',
+    ]);
   });
   it("readiness has a part per slide, blocked while the kit's text shows", () => {
     const complete = readiness(deckContext({}), NOW).find((r) => r.consumer === 'Event deck');

@@ -95,10 +95,13 @@ const venue = (address?: string): Organisation => ({
   updatedAt: '2026-12-01T00:00:00.000Z',
 });
 
-function ctx(e: Event, opts: { address?: string; sp?: Speaker } = {}): RecordContext {
+function ctx(
+  e: Event,
+  opts: { address?: string; sp?: Speaker; logos?: Organisation['logos'] } = {},
+): RecordContext {
   return {
     event: e,
-    venue: venue(opts.address),
+    venue: { ...venue(opts.address), ...(opts.logos ? { logos: opts.logos } : {}) },
     coHosts: [],
     speakers: new Map([[SP, opts.sp ?? speaker()]]),
     contacts: new Map([
@@ -194,7 +197,8 @@ describe('missing: each output by its preconditions, never by a date', () => {
         ...e,
         speakers: [{ ...talk, affiliation: 'Data Gardener at Sprocket & Co.' }],
       };
-      const list = readiness(ctx(full, { address: 'Rua 1' }), now);
+      const logo = { path: 'private/venue.png', addedAt: '2026-12-01T00:00:00.000Z' };
+      const list = readiness(ctx(full, { address: 'Rua 1', logos: { venue: logo } }), now);
       expect(post(list).state).toBe('ready');
       expect(of(list, 'Event deck').state).toBe('ready');
       expect(of(list, 'Event deck').parts?.map((p) => p.state)).toEqual(['ready', 'ready']);

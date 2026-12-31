@@ -1,5 +1,5 @@
 import type { EventSpeaker } from '../domain/event.schema.js';
-import { logoFor, purposeName } from '../domain/organisation-logo.js';
+import { logoCaption, logoFor, purposeName } from '../domain/organisation-logo.js';
 import { utcToLocal, weekdayName } from '../events/local-time.js';
 import { numberedTalks } from '../events/talk-order.js';
 import type { Precondition } from '../events/readiness.js';
@@ -20,7 +20,7 @@ import {
  * it must not be published like that. Whether a text FITS is measured with the kit's fonts, in tools/deck/deck.py.
  *
  * Talk order is the run of show's (events/talk-order.ts): the n-th `speaker` segment is talk n, with all who give it.
- * The position also picks the colour, so a speaker with no segment has no talk number and no slide: never guessed.
+ * The position also picks the set, A or B in turn (SETS in tools/deck/deck.py), so a speaker with no segment has no talk number and no slide: never guessed.
  */
 
 export interface PlannedSpeaker {
@@ -32,7 +32,7 @@ export interface PlannedSpeaker {
   photo?: string;
 }
 
-/** The talk slides take the day and time from here too. No slide has the registration link (specs/M12-deck.md, 2a). */
+/** The talk slides take the day and time from here too. The kit has no registration link (specs/M12-deck.md, 2a). */
 export interface PlannedOpening {
   joint: boolean;
   title: string;
@@ -40,8 +40,12 @@ export interface PlannedOpening {
   time?: string;
   venue?: string;
   address?: string;
-  /** Repository-relative. */
+  /** The co-host's. Repository-relative. */
   logo?: string;
+  /** The venue's, on the HOSTED AT card: no opening is made without it. Repository-relative. */
+  venueLogo?: string;
+  /** Nobody hosts it: the HOSTED AT block is taken off. */
+  online?: true;
 }
 
 export interface PlannedTalk {
@@ -69,7 +73,7 @@ export interface DeckPlan {
   slides: PlannedSlide[];
 }
 
-/** The places for a speaker on a talk slide of the kit. */
+/** The kit has a talk slide for one, two, three and four speakers: tools/deck/deck.py takes the one for their number. */
 const KIT_SPEAKERS = 4;
 
 const lc = (s: string): string => s.toLowerCase();
@@ -84,11 +88,11 @@ export function kitDay(day: string): string {
   return `${weekdayName(day)}, ${month} ${String(d)}, ${String(y)}`.toUpperCase();
 }
 
-/** 18:30 -> "0630 PM", as the kit writes a time. */
+/** 18:30 -> "06:30 PM", as the kit writes a time. */
 export function kitTime(time: string): string {
   const [h, m] = time.split(':') as [string, string];
   const hour = Number(h);
-  return `${String(hour % 12 === 0 ? 12 : hour % 12).padStart(2, '0')}${m} ${hour < 12 ? 'AM' : 'PM'}`;
+  return `${String(hour % 12 === 0 ? 12 : hour % 12).padStart(2, '0')}:${m} ${hour < 12 ? 'AM' : 'PM'}`;
 }
 
 /** "Data Gardener at Sprocket & Co." -> the kit's two lines. With no "at" it is all one line, the other left empty. */
@@ -110,7 +114,7 @@ export function deckPlan(ctx: RecordContext): DeckPlan {
     const lacking = [...(e.startTime ? [] : ['start']), ...(e.endTime ? [] : ['end'])];
     everywhere.push({
       short: `the ${lacking.join(' and ')} time`,
-      what: `the ${lacking.join(' and ')} time: the kit's "0600 PM - 0800 PM" shows until then`,
+      what: `the ${lacking.join(' and ')} time: the kit's own time shows until then`,
       owner: 'you',
       how: set(e.startTime ? 'endTime' : 'startTime', 'HH:MM'),
     });
@@ -129,12 +133,14 @@ export function deckPlan(ctx: RecordContext): DeckPlan {
       ];
   const joint = ctx.coHosts.length > 0;
   const own: Precondition[] = [];
+  const hosted: Precondition[] = [];
   const virtual = e.venue?.mode === 'virtual';
   const venue = virtual || e.venue?.mode === 'tbc' ? null : ctx.venue;
+  const venueLogo = venue && logoFor(venue, 'venue')?.path;
   if (!virtual && !venue)
-    own.push({
+    hosted.push({
       short: 'a venue',
-      what: 'a venue: the kit\'s "VENUE" shows until then',
+      what: 'a venue, whose name and logo are on the slide; the slide is not produced without them',
       owner: 'you',
       how: `npm run event -- venue ${id} --organisation <orgId> (or --name "..." to create one)`,
     });
@@ -144,6 +150,13 @@ export function deckPlan(ctx: RecordContext): DeckPlan {
       what: `the venue address, on the organisation ${venue.name}: the kit's "Address" shows until then`,
       owner: 'you',
       how: `npm run event -- venue ${id} --address "..."`,
+    });
+  if (venue && !venueLogo)
+    hosted.push({
+      short: "the venue's logo",
+      what: `the logo of ${venue.name} for ${purposeName('venue')}: the slide is not produced without it`,
+      owner: 'you',
+      how: `send it to the bot as a file, with the caption "${logoCaption(venue.name, 'venue')}"`,
     });
   const host = ctx.coHosts.length === 1 ? ctx.coHosts[0] : undefined;
   const logo = host && logoFor(host, 'mainSlide')?.path;
@@ -159,7 +172,7 @@ export function deckPlan(ctx: RecordContext): DeckPlan {
       short: `the co-host's logo for ${purpose}`,
       what: `the logo of ${host.name} for ${purpose}: the kit's stand-in, a second MongoDB logo, shows until then`,
       owner: 'you',
-      how: `send it to the bot as a file, with the caption "${host.name} logo for ${purpose}"`,
+      how: `send it to the bot as a file, with the caption "${logoCaption(host.name, 'mainSlide')}"`,
     });
 
   const opening: PlannedOpening = {
@@ -169,12 +182,18 @@ export function deckPlan(ctx: RecordContext): DeckPlan {
     ...(e.startTime && e.endTime
       ? { time: `${kitTime(e.startTime)} - ${kitTime(e.endTime)}` }
       : {}),
-    ...(virtual ? { venue: 'Online', address: '' } : {}),
+    ...(virtual ? { venue: 'Online', address: '', online: true } : {}),
     ...(venue ? { venue: venue.name, ...(venue.address ? { address: venue.address } : {}) } : {}),
     ...(logo ? { logo } : {}),
+    ...(venueLogo ? { venueLogo } : {}),
   };
   const slides: PlannedSlide[] = [
-    { key: 'opening', label: 'Opening slide', needs: date, standIns: [...own, ...everywhere] },
+    {
+      key: 'opening',
+      label: 'Opening slide',
+      needs: [...date, ...hosted],
+      standIns: [...own, ...everywhere],
+    },
   ];
 
   // ---- the talks ----

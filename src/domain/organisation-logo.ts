@@ -4,6 +4,10 @@ import type { LogoFile, Organisation } from './organisation.schema.js';
  * M12: an organisation has one logo per PURPOSE: what it is for, in the organiser's words. A slide takes the logo for its
  * own purpose. There is no fallback: another purpose's logo is never used in its place, and none is made from another.
  *
+ * A purpose is one place in the kit, and a place has one tone, so the file for a purpose is the one drawn for that tone.
+ * An image that had a light and a dark version, on a slide whose tone changes, would be chosen by the tone of the half it
+ * lands on: the rule, and the table of tones, are SETS in tools/deck/deck.py.
+ *
  * This is the one table. A new purpose is a new row; its name is what the bot lists and asks with.
  */
 export const LOGO_PURPOSES = {
@@ -14,10 +18,32 @@ export const LOGO_PURPOSES = {
     written: String.raw`(?:main|opening)[\s-]+slide|(?:главн|головн)\p{L}*\s+слайд\p{L}*`,
     /** Its place in the kit, in inches. */
     place: { width: 4.61, height: 1.18 },
+    /** The caption to send it with. */
+    caption: (organisation: string): string => `${organisation} logo for the main slide`,
+    used: 'every event they co-host uses it',
+  },
+  /** The HOSTED AT card, on the dark side of both openings. */
+  venue: {
+    name: 'the venue card',
+    written: String.raw`(?:the\s+)?venue(?:['’]s)?(?:\s+card)?|hosted\s+at|(?:площадк|майданчик)\p{L}*`,
+    /** What a logo may take of the card, which is 4.82 x 3.62 (CARD_SHARE in tools/deck/deck.py). */
+    place: { width: 3.86, height: 2.9 },
+    caption: (organisation: string): string => `${organisation} venue logo`,
+    used: 'every event at their venue uses it',
+    /** The card is dark, and nothing measures a logo: said to the organiser, who sees it. */
+    note: 'The card is dark: a logo in dark letters on a transparent background will not be readable there.',
   },
 } as const satisfies Record<
   string,
-  { name: string; written: string; place: { width: number; height: number } }
+  {
+    name: string;
+    written: string;
+    place: { width: number; height: number };
+    caption: (organisation: string) => string;
+    /** Where it shows from now on: it is the organisation's, not an event's. */
+    used: string;
+    note?: string;
+  }
 >;
 
 export type LogoPurpose = keyof typeof LOGO_PURPOSES;
@@ -26,7 +52,17 @@ export const PURPOSES = Object.keys(LOGO_PURPOSES) as [LogoPurpose, ...LogoPurpo
 export const isPurpose = (s: string | undefined): s is LogoPurpose =>
   s !== undefined && Object.hasOwn(LOGO_PURPOSES, s);
 export const purposeName = (p: LogoPurpose): string => LOGO_PURPOSES[p].name;
-/** "The ones there are: the main slide." */
+export const logoCaption = (organisation: string, p: LogoPurpose): string =>
+  LOGO_PURPOSES[p].caption(organisation);
+/** What the organiser has to know about the place, if anything. */
+export const purposeNote = (p: LogoPurpose): string | undefined => {
+  const row = LOGO_PURPOSES[p];
+  return 'note' in row ? row.note : undefined;
+};
+/** '"<organisation> logo for the main slide" or "<organisation> venue logo"' */
+export const captionExamples = (organisation = '<organisation>'): string =>
+  PURPOSES.map((p) => `"${logoCaption(organisation, p)}"`).join(' or ');
+/** "The ones there are: the main slide, the venue card." */
 export const purposeList = (): string =>
   `The ones there are: ${PURPOSES.map(purposeName).join(', ')}.`;
 

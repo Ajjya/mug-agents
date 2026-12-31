@@ -1,7 +1,11 @@
 import { resolve } from 'node:path';
 import type { Event } from '../domain/event.schema.js';
 import {
+  captionExamples,
   heldLogos,
+  LOGO_PURPOSES,
+  logoCaption,
+  purposeNote,
   purposeList,
   purposeName,
   PURPOSES,
@@ -73,7 +77,7 @@ import {
   CAPTION_HINT,
   captionWithoutPicture,
   isLogoCaption,
-  isRoughlySquare,
+  isTooNarrow,
   noneOfThem,
   onSlide,
   pictureMissing,
@@ -443,8 +447,7 @@ export class ProposalService {
     const { name, purpose, unknown } = readCaption(caption, organisations);
     if (!name)
       return {
-        refusal:
-          'Not saved: the caption does not say whose logo it is. Send the picture again with "<organisation> logo for the main slide" as its caption.',
+        refusal: `Not saved: the caption does not say whose logo it is. Send the picture again with ${captionExamples()} as its caption.`,
       };
     const which = whichOrganisation(name, organisations);
     if ('near' in which && which.near.length === 0) return { refusal: noneOfThem(name) };
@@ -499,7 +502,7 @@ export class ProposalService {
   private async saveUnasked(p: Proposal, surface: Surface): Promise<ActOutcome | undefined> {
     const l = p.payload;
     if (l.kind !== 'logo' || !l.organisationId || !l.purpose) return undefined;
-    if (isRoughlySquare(aspectRatio(l))) return undefined;
+    if (isTooNarrow(aspectRatio(l), l.purpose)) return undefined;
     return await this.saveLogo(p, l, l.purpose, surface);
   }
 
@@ -570,7 +573,7 @@ export class ProposalService {
               p,
               {
                 state: 'cancelled',
-                error: `Not saved. Send the horizontal one as a file (📎 → File), with "${name} logo${l.purpose ? ` for ${purposeName(l.purpose)}` : ''}" as its caption.`,
+                error: `Not saved. Send the horizontal one as a file (📎 → File), with "${l.purpose ? logoCaption(name, l.purpose) : `${name} logo`}" as its caption.`,
               },
               surface,
               'a horizontal version will be sent',
@@ -626,8 +629,9 @@ export class ProposalService {
       return text(
         [
           [
-            `Saved as the logo of ${whose} for ${purposeName(l.purpose)}${this.where(p, 'written')}. It is theirs, not one event's: every event they co-host uses it, from the next time its deck is built.`,
+            `Saved as the logo of ${whose} for ${purposeName(l.purpose)}${this.where(p, 'written')}. It is theirs, not one event's: ${LOGO_PURPOSES[l.purpose].used}, from the next time its deck is built.`,
             onSlide(ratio, l.purpose),
+            ...(purposeNote(l.purpose) ? [purposeNote(l.purpose)] : []),
             ...(replaced
               ? [`It replaces the one saved ${replaced.slice(0, 10)}; that file is kept.`]
               : []),
@@ -653,12 +657,13 @@ export class ProposalService {
       `Logo of ${whose}, ${String(l.width)} × ${String(l.height)} pixels (${ratio.toFixed(2)} : 1)${l.original ? `, drawn from the ${l.original.endsWith('.pdf') ? 'PDF' : 'SVG'}, which is kept too` : ''}.`,
       ...lettering,
     ];
-    const square = isRoughlySquare(ratio);
     const offered = l.purpose ? [l.purpose] : PURPOSES;
+    const narrow = offered.filter((x) => isTooNarrow(ratio, x));
+    const square = narrow.length > 0;
     const about = offered.flatMap((x) => {
       const at = l.held?.[x];
       return [
-        square ? squareWarning(ratio, x) : onSlide(ratio, x),
+        narrow.includes(x) ? squareWarning(ratio, x) : onSlide(ratio, x),
         ...(at
           ? [
               `Saving it for ${purposeName(x)} replaces the one saved ${at.slice(0, 10)}; that file is kept.`,
@@ -672,13 +677,13 @@ export class ProposalService {
           l.unknownPurpose
             ? `The caption says it is for "${l.unknownPurpose}", which is not a purpose I know. ${purposeList()}`
             : `The caption does not say what it is for. ${purposeList()}`,
-          'Which slide is it for?',
+          'Which one is it for?',
         ];
     const saves = offered.map((x): ViewAction[] => {
       const name = purposeName(x);
       return [
         {
-          label: square
+          label: narrow.includes(x)
             ? `Save this one, for ${name}`
             : `${name[0]?.toUpperCase() ?? ''}${name.slice(1)}`,
           action: { t: 'save', purpose: x },

@@ -327,6 +327,8 @@ async function runOnce(): Promise<{ failed: string[]; skipped?: string }> {
                 new DeckService(config),
                 new DeckMemoryFile(),
                 new Date(),
+                // A sync client acts some seconds after a write.
+                () => new Promise((r) => setTimeout(r, 30_000)),
               );
             },
             staging: async () =>

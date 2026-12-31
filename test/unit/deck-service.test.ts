@@ -5,6 +5,8 @@ import {
   mkdtempSync,
   readdirSync,
   renameSync,
+  rmSync,
+  statSync,
   readFileSync,
   realpathSync,
   symlinkSync,
@@ -273,6 +275,71 @@ describe('M12: an edit by hand is never written over', () => {
     const r = await service.build(complete, { overwrite: true });
     expect(r.kept.map((k) => readFileSync(k, 'utf8'))).toEqual(['edited']);
     expect((await service.build(complete)).changed).toBe(false);
+  });
+});
+
+describe('M12: a cloud drive is watching the folder', () => {
+  const memory = { get: () => undefined, set: () => undefined };
+  const now = new Date('2027-01-10T12:00:00Z');
+  const state = () => join(root, 'private', 'deck', 'state', `${complete.event._id}.json`);
+
+  it('a file that is there stays the same file with other contents, a shorter one too', async () => {
+    await service.build(noTime);
+    const paths = ['deck.pptx', 'slides/01-intro.png'].map((n) => at(n));
+    const inodes = paths.map((p) => statSync(p).ino);
+    const long = statSync(at('deck.pptx')).size;
+    const r = await service.build(complete);
+    expect(r.changed).toBe(true);
+    expect(statSync(at('deck.pptx')).size).toBeLessThan(long);
+    expect(paths.map((p) => statSync(p).ino)).toEqual(inodes);
+    expect(service.readBack(r)).toEqual([]);
+    expect(readdirSync(at()).sort()).toEqual(['deck.pptx', 'slides']); // nothing put aside
+  });
+
+  it('a run stopped halfway is taken up again: not a hand edit, and a copy is kept', async () => {
+    await service.build(complete);
+    const s = JSON.parse(readFileSync(state(), 'utf8')) as {
+      folders: Record<string, { files: Record<string, string>; writing?: object }>;
+    };
+    for (const f of Object.values(s.folders)) {
+      expect(f.writing).toBeUndefined();
+      f.writing = { ...f.files };
+    }
+    writeFileSync(state(), JSON.stringify(s));
+    writeFileSync(at('deck.pptx'), 'half');
+    const r = await service.build(complete);
+    expect(r.kept.map((k) => readFileSync(k, 'utf8'))).toEqual(['half']);
+    expect(service.readBack(r)).toEqual([]);
+    writeFileSync(at('deck.pptx'), 'edited');
+    await expect(service.build(complete)).rejects.toThrow(HandEditedError);
+  });
+
+  it('files that go right after the run wrote them: blocked in the report, and the run fails', async () => {
+    const d = await deckDay([complete], service, memory, now, () => {
+      rmSync(at('deck.pptx'));
+      rmSync(at('slides'), { recursive: true });
+      return Promise.resolve();
+    });
+    const text = d.lines.join('\n');
+    expect(text).toContain('the deck is blocked on 5 files that are not there after the run wrote');
+    expect(text).toContain(`  - ${at('deck.pptx')}: it was written, and is not there`);
+    expect(d.failed).toHaveLength(1);
+  });
+
+  it('files that go later: the next run says so, and has made them again', async () => {
+    expect((await deckDay([complete], service, memory, now)).lines.join()).not.toContain(
+      'any more',
+    );
+    rmSync(at('deck.pptx'));
+    const d = await deckDay([complete], service, memory, now);
+    expect(d.lines.join('\n')).toContain(`  - ${at('deck.pptx')}: it was not there any more`);
+    expect(d.failed).toEqual([]);
+    expect(existsSync(at('deck.pptx'))).toBe(true);
+    // An image whose name the deck no longer has is not one that went.
+    await deckDay([noTime], service, memory, now);
+    expect((await deckDay([complete], service, memory, now)).lines.join()).not.toContain(
+      'any more',
+    );
   });
 });
 

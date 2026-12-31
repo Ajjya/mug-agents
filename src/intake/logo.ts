@@ -1,10 +1,10 @@
 import { join } from 'node:path';
 import { organisationNamed } from '../domain/event-identity.js';
 import {
+  captionExamples,
   LOGO_PURPOSES,
   logoFor,
   purposeName,
-  PURPOSES,
   type LogoPurpose,
 } from '../domain/organisation-logo.js';
 import type { LogoFile, Organisation } from '../domain/organisation.schema.js';
@@ -107,15 +107,15 @@ export function captionWithoutPicture(
 }
 
 export const pictureMissing = (name: string): string =>
-  `No picture came with this, so nothing was saved. I cannot tell which picture a separate message is about. Send the picture again, with "${name} logo for ${purposeName(PURPOSES[0])}" as its caption, in one message.`;
+  `No picture came with this, so nothing was saved. I cannot tell which picture a separate message is about. Send the picture again, with ${captionExamples(name)} as its caption, in one message.`;
 
 /** What to say when a picture with no caption was not a receipt. */
-export const CAPTION_HINT = `If it was a logo or a speaker's photo, send it again with a caption in the same message: "<organisation> logo for ${purposeName(PURPOSES[0])}", or "photo of <speaker>".`;
+export const CAPTION_HINT = `If it was a logo or a speaker's photo, send it again with a caption in the same message: ${captionExamples()}, or "photo of <speaker>".`;
 
 // ---- the shape -------------------------------------------------------------------------------------------
 
-/** Narrower than this it is a square mark, not a lockup: it covers little more than a third of the place, or less. */
-const ROUGHLY_SQUARE = 1.5;
+/** A logo that covers less of its place's width than this is a mark too narrow for it: 1.5 : 1 on the main slide. */
+const NARROW = 0.384;
 
 export const aspectRatio = (s: { width: number; height: number }): number =>
   Math.round((s.width / s.height) * 1000) / 1000;
@@ -130,7 +130,9 @@ export function fitted(
   return { width, height: width / ratio, share: width / place.width };
 }
 
-export const isRoughlySquare = (ratio: number): boolean => ratio < ROUGHLY_SQUARE;
+/** Too narrow for that place. The venue card is nearly square itself, and a square logo is at home on it. */
+export const isTooNarrow = (ratio: number, purpose: LogoPurpose): boolean =>
+  fitted(ratio, purpose).share < NARROW;
 
 const inches = (n: number): string => n.toFixed(2);
 const size = (ratio: number, purpose: LogoPurpose): string => {

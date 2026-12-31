@@ -18,26 +18,26 @@ is a Drive that is not mounted. A place that resolves outside the root is refuse
 
 ## 2. The kit
 
-Slides: 1 intro, 2 opening, 3 joint opening, 4/5/6 the talk in three colours, 7 closing. The deck is 1, then 2 or 3, then
-one talk slide per talk, then 7. The kit is read from `DECK_KIT` and its SHA-256 must be `DECK_KIT_SHA256`: shapes and
+Slides: 1 intro, 2 opening, 3 joint opening, 4 to 7 the talk in set A for one, two, three and four speakers, 8 to 11 the
+same in set B, 12 closing. The deck is 1, then 2 or 3, then one talk slide per talk (section 5), then 12. The kit is read from `DECK_KIT` and its SHA-256 must be `DECK_KIT_SHA256`: shapes and
 fonts were measured on that file, so another one stops the run.
 
+- The kit's fonts may be plain (Google Slides) or compressed (PowerPoint): `tools/deck/mtx.py` reads the second.
 - Shapes are found by the kit's text, never by name. Only the run whose text changes is touched.
 - Speaker blocks and photo places are sorted separately, top first and then left: their document orders differ.
   Unused ones are taken off.
 - Every talk slide is a copy of the pristine kit slide.
 - The same record gives the same bytes.
 
-## 2a. The one change to the kit: no slide has a registration link
+## 2a. No slide has a registration link
 
-Decided 2026-12-30 for the openings, 2026-12-31 for the talk slides. The "Register at" block is taken off both openings and
-all three talk slides, and nothing takes its place. The date line is a shape of its own and stays. On the opening the venue's
-full address is under the venue's name, in the kit's own line for it. (Tried in the block's place first: the end of it ran onto
-the dark green panel, hard to read, and far from the venue's name.)
+Decided 2026-12-30 for the openings, 2026-12-31 for the talk slides, when the generator took the kit's "Register at" block
+off. The kit of 2026-12-31 has no such block, so nothing is taken off any more and nothing looks for one.
+`listing.registrationUrl` is not read by the deck and blocks no slide.
 
 Why: the deck is what is on screen in the room, and everyone looking at it has already registered. A link burned into an
 image cannot be corrected later; the text of a post can. The opening is also the image of the announcement post, where the
-link belongs in the text and the address is what a reader wants first. So `listing.registrationUrl` blocks no slide.
+link belongs in the text and the address is what a reader wants first: it is under the venue's name.
 
 - Two lines at most, broken only at spaces (a renderer would break a postcode at its hyphen).
 - No address yet, or one that does not fit: the kit's "Address" shows there and the slide is blocked.
@@ -55,16 +55,19 @@ font lacks is reported the same way.
 
 LibreOffice renders them, and only while it is proven to draw the kit's fonts: known strings in each family are rendered
 and their width compared with the metrics, within 1%, and a font that does not exist must fail the same test. No proof,
-no images. The kit's embedded fonts are used; none has to be installed. Two things the proof found:
+no images. The kit's embedded fonts are used; none has to be installed. Three things the proof found:
 
 - Condensed One is set bold and has no bold file, so the outline is thickened, by 1/25 of the size. Advances do not
   change; the proof allows for exactly that.
+- PowerPoint embeds a font under the name the slides use, whatever name is inside the file; LibreOffice goes by the one
+  inside, does not find it, and draws Bold. So it is given a temporary copy of the deck in which the two agree. The deck
+  itself is not changed.
 - Lexend Deca Light is drawn as Lexend Deca Regular. The kit sets only one space in it, so it is left out of the proof.
 
 ## 5. Talks and their order
 
-Talk n is the n-th `speaker` segment of `runOfShow`, a declined speaker's not counting. The number picks the colour: 1, 2,
-3 and again. No ordering field was added, and talks are never grouped by title.
+Talk n is the n-th `speaker` segment of `runOfShow`, a declined speaker's not counting. The number picks the
+set, and how many give the talk picks the slide in it: see 5b. No ordering field was added, and talks are never grouped by title.
 
 A segment holds everyone who gives the talk: `speakerId`, then `coSpeakerIds` in order, which is their order on the slide
 (up to four). One of them declining leaves the talk to the others; all declining takes its number away. A segment with no
@@ -78,7 +81,30 @@ has no `runBy` until one is assigned, which `missing` says.
 Giving a talk confirms nobody. The bot says so with the proposal and again when it is written: who on that talk is still
 unconfirmed, and that its slide will not be built until they are. A `host_talk` has no title on the record and gets no slide.
 
-## 5a. The co-host's logo
+## 5b. Which talk slide, and the tone an image lands on
+
+Two choices, independent of each other (`SETS` in `tools/deck/deck.py`):
+
+1. **How many speakers** picks the slide within a set: one to four. More than four is refused with the count.
+2. **The talk's number** picks the set: 1 is A, 2 is B, 3 is A. A talk that is still blocked keeps its number, so while talk
+   2 is not made, talks 1 and 3 follow each other in one tone.
+
+| Set | Left, the title | Right, the speakers |
+| --- | --------------- | ------------------- |
+| A   | dark            | light               |
+| B   | light           | dark                |
+
+**The rule for an image that has a light and a dark version: the tone of the half it LANDS ON decides.** Not the slide's
+number, and not a setting of the event: one speaker, or one company, is on the light half as talk 1 and on the dark half as
+talk 2. It is easy to get wrong by looking at one deck. The table is checked against the kit as it is drawn
+(`test_the_tones_are_the_kits`).
+
+Nothing uses the rule yet. A photo is opaque and has one version; a company is text, and the kit's talk slides have no place
+for its logo. The two logos there are, the co-host's and the venue's, are on the openings, whose tones do not alternate, and
+each has a purpose of its own (5a). A logo that lacks the file for its purpose blocks its slide; another purpose's is never
+used, and nothing measures whether the file given suits the tone.
+
+## 5a. The logos: the co-host's and the venue's
 
 It belongs to the organisation, which has one per **purpose**: `logos.<purpose>`, each
 `{path, addedAt, aspectRatio, original}`. A picture whose caption says "logo" is one
@@ -105,16 +131,22 @@ refused, not drawn wrong. Lettering that is still text is drawn with this machin
 
 **What it is for.** The caption says it: "Lisbon JUG logo for the main slide" (`src/intake/logo-purpose.ts`, read in code). The
 purposes are one table, `LOGO_PURPOSES` in `src/domain/organisation-logo.ts`: the organiser's name for it, how a caption writes
-it, and its place in the kit. A new one is a new row. There is one, because the kit has one place for such a logo:
+it, and its place in the kit. A new one is a new row. Each is one place in the kit:
 
-| Purpose     | In the organiser's words                                                | Where it goes                      |
-| ----------- | ----------------------------------------------------------------------- | ---------------------------------- |
-| `mainSlide` | the main slide; also "opening slide", "главный слайд", "головний слайд" | the co-host's place, joint opening |
+| Purpose     | In the organiser's words                                                | Where it goes                        |
+| ----------- | ----------------------------------------------------------------------- | ------------------------------------ |
+| `mainSlide` | the main slide; also "opening slide", "главный слайд", "головний слайд" | the co-host's place, joint opening   |
+| `venue`     | the venue card; "X venue logo", "hosted at"                             | the HOSTED AT card, on both openings |
 
 - Whose and what for both said: saved, with no question. A square one still waits for its own.
 - No purpose: "which slide is it for?", with the list. One tap.
 - A purpose that is not in the table, "not for ..." or two slides at once: said back with the list and asked. Never guessed,
   no default.
+- **The venue's logo is required.** The caption is "<venue> venue logo". Without it the opening is not made: the kit's card
+  holds a real company's logo, which must not go out on another venue's event. It is the organisation's, so the next event
+  there does not ask again. An online event has no card.
+- On the card (dark) the logo is whole and centred, at most 80% each way. One with a plain background of its own colours the
+  card; a transparent one is on the kit's dark, so it has to be in light letters, and the bot says so when it saves it.
 - A slide whose purpose has no logo is blocked, and says which purpose. **Another purpose's logo is never used for it.**
 
 Decided 2026-12-30, in place of a version for light and one for dark backgrounds: "dark" is both the dark version of a mark and
@@ -122,9 +154,10 @@ the version for a dark background, and that put a wrong logo on a slide. Nothing
 
 ## 6. Blocked
 
-A slide lacks two kinds of thing. Without a **need** it is not made: a date; for a talk a confirmed speaker, a place in the
+A slide lacks two kinds of thing. Without a **need** it is not made: a date; for the opening a venue and
+the venue's logo; for a talk a confirmed speaker, a place in the
 run of show, a title that fits. Without the rest it is made with the kit's own text there, is reported as blocked, and
-its image is named `-NOT-READY`: start and end time, venue, address, the co-host's logo, a
+its image is named `-NOT-READY`: start and end time, address, the co-host's logo, a
 speaker's affiliation and, once they are confirmed, photo. The kit has one logo place, so two co-hosts are blocked rather than one chosen.
 
 `missing` shows the Event deck in parts, one per slide, by the same rule as the speaker posts.
@@ -147,3 +180,6 @@ caption it is a receipt, as before. Until Write the file waits in `private/event
 The SHA-256 of every file written is kept in `private/deck/state/<eventId>.json`. If a file there is not the one written,
 the run stops before writing anything, and checks again at the last moment. `--overwrite` rebuilds and first copies what
 was there to `private/deck/replaced/`.
+
+Files are written in place, never renamed over or deleted and made again, because a sync client watches the folder. What is
+being written is in the state while it is: a run stopped halfway is not taken for an edit, and what it left is copied too.

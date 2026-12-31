@@ -48,7 +48,7 @@ const HELP = [
   'Write a note after agreeing something with a venue, a speaker or a partner: one message, any wording.',
   'Send a receipt as a photo or a file: it becomes an expense line once you confirm it.',
   'Send a speaker\'s photo with the note about them as its caption (or just "photo of ..."): it goes on their talk.',
-  'Send an organisation\'s logo with "<organisation> logo for the main slide" as its caption, in the same message, as a file (SVG, PDF, PNG or JPEG): it goes on that slide of the events they co-host. If the caption does not say which slide, I ask.',
+  'Send an organisation\'s logo with "<organisation> logo for the main slide" as its caption, in the same message, as a file (SVG, PDF, PNG or JPEG): it goes on that slide of the events they co-host. A venue\'s logo, "<organisation> venue logo", goes on the opening of every event held there. If the caption does not say what it is for, I ask.',
   'Say who gives which talk by its number: "talk 2, speakers Ana Ferreira and Bea Two".',
   'I find the event it is about, show each fact beside the words it came from, and write only what you confirm.',
   'The same notes, with the same buttons, are on the page (http://127.0.0.1:3000).',
