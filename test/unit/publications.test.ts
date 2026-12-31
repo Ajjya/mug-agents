@@ -7,7 +7,7 @@ import { readPublishedNote } from '../../src/events/publication-note.js';
 import { waitingLine } from '../../src/events/publications.js';
 import { readiness, renderReadiness, wants, type Readiness } from '../../src/events/readiness.js';
 import { loadRecordContext } from '../../src/events/record-context.js';
-import type { RecordContext } from '../../src/events/record-view.js';
+import { renderBrief, type RecordContext } from '../../src/events/record-view.js';
 import { renderDigest } from '../../src/intake/daily.js';
 import { speakerInput } from '../support/fixtures.js';
 import { buildIntake, msg, NOW, seed } from '../support/intake-harness.js';
@@ -394,6 +394,22 @@ describe('the same, typed to the bot', () => {
 
 const dayOf = (d: Date): string =>
   d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+
+describe('the registration link of the announcement', () => {
+  it('is the published Luma page, unless the record has another', async () => {
+    const w = await world();
+    const toFill = async () => {
+      const r = await w.state('Announcement post');
+      return r.state === 'ready' ? r.toFill : [];
+    };
+    expect(await toFill()).toContain('registration link');
+    await w.pubs.markPublished({ eventId: w.feb._id, output: 'listing', url: LUMA }, CHAT);
+    expect(await toFill()).not.toContain('registration link');
+    expect(renderBrief(await w.ctx())).toContain(`Register: ${LUMA}`);
+    await w.patch((e) => ({ listing: { ...e.listing, registrationUrl: URL } }));
+    expect(renderBrief(await w.ctx())).toContain(`Register: ${URL}`);
+  });
+});
 
 describe('the daily line: counts only, absent when nothing waits', () => {
   const post = { output: 'announcement', state: 'produced' } as const;

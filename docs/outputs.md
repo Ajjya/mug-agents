@@ -22,6 +22,8 @@ blocked -> ready -> produced -> live <-> outdated         the Luma page: created
   speaker post, `at` an ISO time, now by default). It needs `Content-Type: application/json` and
   `Origin: http://127.0.0.1:3000`, as every write does. The answer is `{ written, what, state, url, at, changed }`.
   Calling it again changes nothing; another URL replaces a wrong one.
+- **The announcement's registration link** is the published Luma page's URL, unless the record has a registration link
+  of its own. The brief says the same one.
 - **That route is the exception, and is not to be widened.** It has no proposal because the organiser has just said yes
   in the chat, and a wrong call can only put a bad URL on something already published. Dates, speakers, organisations
   and venues go through a proposal.

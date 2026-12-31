@@ -12,6 +12,7 @@ import {
   isDeclined,
   isFreeText,
   personName,
+  registrationLink,
   speakerName,
   statusFor,
   type RecordContext,
@@ -400,7 +401,7 @@ export function readiness(
   // ---- Announcement post: the event itself, so what the listing needs ----
   const announcementFill: string[] = [];
   if (!e.startTime) announcementFill.push('start time');
-  if (!l.registrationUrl) announcementFill.push('registration link');
+  if (!registrationLink(e)) announcementFill.push('registration link');
   decide('Announcement post', [date, venue, aConfirmedSpeaker], announcementFill);
 
   // ---- Speaker posts: one per speaker on the record, each needing confirmation, an abstract and a photo ----

@@ -43,6 +43,13 @@ export interface RecordContext {
 /** The city of the event: the record's own, or else the configured one. */
 export const cityOf = (ctx: RecordContext): string | undefined => ctx.event.city ?? ctx.defaultCity;
 
+/**
+ * Where people register: the link written on the record, or else the published Luma page. Publishing the page stores
+ * its address with what was produced, not in the listing, so whatever needs the link must read it through this.
+ */
+export const registrationLink = (e: Event): string | undefined =>
+  e.listing?.registrationUrl ?? e.produced?.find((p) => p.output === 'listing')?.url;
+
 const CONFIRMED: readonly SpeakerStatus[] = [
   'confirmed',
   'abstract_received',
@@ -324,10 +331,11 @@ export function renderBrief(ctx: RecordContext): string {
   else if (l.registrationRestricted === true)
     out.push('Only registered people will be allowed to enter.', '');
   if (l.outro) out.push(l.outro, '');
-  if (l.registrationUrl) out.push(`Register: ${l.registrationUrl}`);
+  const register = registrationLink(e);
+  if (register) out.push(`Register: ${register}`);
   if (l.communityPageUrl) out.push(`LinkedIn: ${l.communityPageUrl}`);
   if (l.speakerFormUrl) out.push(`Want to speak? ${l.speakerFormUrl}`);
-  if (l.registrationUrl || l.communityPageUrl || l.speakerFormUrl) out.push('');
+  if (register || l.communityPageUrl || l.speakerFormUrl) out.push('');
 
   for (const t of talks) {
     const sp = ctx.speakers.get(lc(t.speakerId));
