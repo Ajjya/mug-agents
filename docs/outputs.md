@@ -117,14 +117,14 @@ picks the set, in turn, so that talks alternate. More than four is refused with 
 
 **An image with a light and a dark version is chosen by the tone of the half it lands on**, never by the slide's number or a
 setting of the event: the same speaker is on light as talk 1 and on dark as talk 2. The tones are `SETS` in
-`tools/deck/deck.py`. Nothing has two versions today: photos are opaque, and a talk slide has no place for a logo.
+`tools/deck/deck.py`. The co-host's logo has both: it stands beside MongoDB's at the foot of a talk slide, on the title half.
 
 ```bash
 npm run deck -- check <eventId>               # what each slide is blocked on; writes nothing
 npm run deck -- build <eventId>               # the event's folder under DECK_OUTPUT_DIR (a private local one by default)
 npm run deck -- build <eventId> --out <root>  # under another assets root, for this run
 npm run deck -- prove                         # does LibreOffice draw the kit's fonts at their measured width?
-npm run events -- organisation-logo <orgId> --file <svg|pdf|png|jpg> [--for "main slide"|venue]   # or send it to the bot, below
+npm run events -- organisation-logo <orgId> --file <svg|pdf|png|jpg> [--for "main slide"|venue|"dark background"|"light background"]   # or send it to the bot, below
 npm run event -- set <eventId> --field speakers.<id>.displayTitle --value "..."   # when a title does not fit
 ```
 
@@ -145,10 +145,10 @@ An SVG, or a PDF of one page, is drawn to a transparent PNG 2400 pixels on its l
 macOS (AppKit, and the receipts' PDFKit) in a sandbox with no network and none of your files. An SVG with a script, XML
 entities or a reference out of the file is refused, and so is an EPS.
 
-An organisation has **one logo per purpose**: what it is for, in the caption's words. There are two: **the main slide**, for a co-host
+An organisation has **one logo per purpose**: what it is for, in the caption's words. There are four: **the main slide**, for a co-host
 ("<organisation> logo for the main slide", also "opening slide"), and **the venue card**, for whoever hosts the event
 ("<venue> venue logo"). The venue's is required: without it the opening slide is not made. It is on a dark card, so a
-transparent logo has to be in light letters. It is the venue's, and the next event there does not ask for it again. With no purpose in the caption the bot asks which slide, one tap; one
+transparent logo has to be in light letters. It is the venue's, and the next event there does not ask for it again. The co-host's logo on the **talk slides** is two: "<organisation> logo for a dark background" (light letters: talks 1, 3, ...) and "<organisation> logo for a light background" (dark letters: talks 2, 4, ...). A slide without its own is made and is NOT-READY. "Dark logo" alone may mean either, and is asked about. With no purpose in the caption the bot asks which slide, one tap; one
 it does not know is said back, with the list, and never guessed. A slide whose purpose has no logo is blocked, and another
 purpose's logo is never used for it. Purposes are one table, `LOGO_PURPOSES` in `src/domain/organisation-logo.ts`.
 

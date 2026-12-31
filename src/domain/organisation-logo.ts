@@ -4,9 +4,9 @@ import type { LogoFile, Organisation } from './organisation.schema.js';
  * M12: an organisation has one logo per PURPOSE: what it is for, in the organiser's words. A slide takes the logo for its
  * own purpose. There is no fallback: another purpose's logo is never used in its place, and none is made from another.
  *
- * A purpose is one place in the kit, and a place has one tone, so the file for a purpose is the one drawn for that tone.
- * An image that had a light and a dark version, on a slide whose tone changes, would be chosen by the tone of the half it
- * lands on: the rule, and the table of tones, are SETS in tools/deck/deck.py.
+ * A purpose is one place on one tone, so the file for a purpose is the one drawn for that tone. The talk slides alternate,
+ * so the co-host's place on them is two purposes: which one a slide takes is decided by the tone of the half the logo lands
+ * on. The rule, and the table of tones, are SETS in tools/deck/deck.py.
  *
  * This is the one table. A new purpose is a new row; its name is what the bot lists and asks with.
  */
@@ -32,6 +32,26 @@ export const LOGO_PURPOSES = {
     used: 'every event at their venue uses it',
     /** The card is dark, and nothing measures a logo: said to the organiser, who sees it. */
     note: 'The card is dark: a logo in dark letters on a transparent background will not be readable there.',
+  },
+  /** Beside the MongoDB logo at the foot of a talk slide whose title half is dark: talks 1, 3, ... "dark" is what it is
+   * put ON, so only "dark background" says it: a "dark logo" may be either, and is asked about. */
+  talkDark: {
+    name: 'talk slides, dark background',
+    written: String.raw`(?:talk\s+slides?,?\s+(?:(?:on|with)\s+)?(?:an?\s+)?)?(?:dark\s+background|т[её]мн\p{L}*\s+(?:фон|тл)\p{L}*)`,
+    /** PARTNER_PLACE in tools/deck/deck.py. */
+    place: { width: 3.2, height: 0.96 },
+    caption: (organisation: string): string => `${organisation} logo for a dark background`,
+    used: 'every event they co-host uses it, on talks 1, 3 and so on',
+    note: 'It goes on the dark side of the slide: its letters have to be light.',
+  },
+  /** The same place where the title half is light: talks 2, 4, ... */
+  talkLight: {
+    name: 'talk slides, light background',
+    written: String.raw`(?:talk\s+slides?,?\s+(?:(?:on|with)\s+)?(?:an?\s+)?)?(?:light\s+background|(?:светл|світл)\p{L}*\s+(?:фон|тл)\p{L}*)`,
+    place: { width: 3.2, height: 0.96 },
+    caption: (organisation: string): string => `${organisation} logo for a light background`,
+    used: 'every event they co-host uses it, on talks 2, 4 and so on',
+    note: 'It goes on the light side of the slide: its letters have to be dark.',
   },
 } as const satisfies Record<
   string,
@@ -62,9 +82,9 @@ export const purposeNote = (p: LogoPurpose): string | undefined => {
 /** '"<organisation> logo for the main slide" or "<organisation> venue logo"' */
 export const captionExamples = (organisation = '<organisation>'): string =>
   PURPOSES.map((p) => `"${logoCaption(organisation, p)}"`).join(' or ');
-/** "The ones there are: the main slide, the venue card." */
+/** "The ones there are: the main slide; the venue card; ..." */
 export const purposeList = (): string =>
-  `The ones there are: ${PURPOSES.map(purposeName).join(', ')}.`;
+  `The ones there are: ${PURPOSES.map(purposeName).join('; ')}.`;
 
 export const logoFor = (
   o: Pick<Organisation, 'logos'>,

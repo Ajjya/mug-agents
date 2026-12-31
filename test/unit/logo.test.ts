@@ -6,6 +6,7 @@ import { LOGO_PURPOSES } from '../../src/domain/organisation-logo.js';
 import { fitted, isLogoCaption, nameInCaption, readCaption } from '../../src/intake/logo.js';
 import { closestOrganisations } from '../../src/intake/note/guards.js';
 import { buildIntake, message, msg, seed, type IntakeOptions } from '../support/intake-harness.js';
+import { purposeInCaption } from '../../src/intake/logo-purpose.js';
 import { halfInk } from '../support/png.js';
 
 /** M12: an organisation's logo, through the bot, with its name as the caption. */
@@ -107,7 +108,13 @@ describe('a logo sent to the bot', () => {
   it('named exactly, or by an alias, and wide: one tap, then it is on the organisation', async () => {
     const s = await setup();
     await send(s, 1, 'sprocket ug logo', png(800, 200), true);
-    expect(await labels(s)).toEqual(['The main slide', 'The venue card', 'Cancel']);
+    expect(await labels(s)).toEqual([
+      'The main slide',
+      'The venue card',
+      'Talk slides, dark background',
+      'Talk slides, light background',
+      'Cancel',
+    ]);
     expect((await org(s, SPROCKET))?.logos?.mainSlide).toBeUndefined();
     await s.tap(2, (await last(s)).id, { t: 'save', purpose: 'mainSlide' });
     const o = await org(s, SPROCKET);
@@ -259,10 +266,16 @@ describe('a logo sent to the bot', () => {
     const { state, view, id } = await last(s);
     expect(state).toBe('pending');
     expect(view.text).toContain(
-      'does not say what it is for. The ones there are: the main slide, the venue card.',
+      'does not say what it is for. The ones there are: the main slide; the venue card; talk slides, dark background; talk slides, light background.',
     );
     expect(view.text).toContain('Which one is it for?');
-    expect(await labels(s)).toEqual(['The main slide', 'The venue card', 'Cancel']);
+    expect(await labels(s)).toEqual([
+      'The main slide',
+      'The venue card',
+      'Talk slides, dark background',
+      'Talk slides, light background',
+      'Cancel',
+    ]);
     // The old button, with no purpose, saves nothing.
     await s.tap(2, id, { t: 'write' });
     expect((await last(s)).state).toBe('pending');
@@ -270,10 +283,22 @@ describe('a logo sent to the bot', () => {
     expect((await last(s)).state).toBe('written');
   });
 
+  it.each([
+    ['logo for a dark background', 'talkDark'],
+    ['logo for the light background', 'talkLight'],
+    ['logo на тёмном фоне', 'talkDark'],
+    ['logo for talk slides, light background', 'talkLight'],
+    // What it is put on, or what it looks like? Asked.
+    ['dark logo', undefined],
+    ['logo for a dark background and a light background', undefined],
+  ])('the talk slides: "%s" is %s', (words, purpose) => {
+    expect(purposeInCaption(`${SPROCKET} ${words}`).purpose).toBe(purpose);
+  });
+
   it('a purpose that is not one: said, listed and asked, never taken for another', async () => {
     for (const [words, caption] of [
       ['closing slide', `${SPROCKET} logo for the closing slide`],
-      ['dark background', `${SPROCKET} logo for dark background`],
+      ['dark version', `${SPROCKET} logo for dark version`],
       ['stickers', `${SPROCKET} logo for stickers`],
     ] as const) {
       const s = await setup(drawing(GREEN));
@@ -281,7 +306,9 @@ describe('a logo sent to the bot', () => {
       const { state, view } = await last(s);
       expect(state).toBe('pending');
       expect(view.text).toContain(`is for "${words}", which is not a purpose I know`);
-      expect(view.text).toContain('The ones there are: the main slide, the venue card.');
+      expect(view.text).toContain(
+        'The ones there are: the main slide; the venue card; talk slides, dark background; talk slides, light background.',
+      );
       expect((await org(s, SPROCKET))?.logos).toBeUndefined();
     }
   });

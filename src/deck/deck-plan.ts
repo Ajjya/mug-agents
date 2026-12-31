@@ -52,6 +52,8 @@ export interface PlannedTalk {
   number: number;
   title: string;
   speakers: PlannedSpeaker[];
+  /** The co-host's, for the tone of this slide's title half, beside the MongoDB logo. Repository-relative. */
+  logo?: string;
 }
 
 export interface PlannedSlide {
@@ -75,6 +77,10 @@ export interface DeckPlan {
 
 /** The kit has a talk slide for one, two, three and four speakers: tools/deck/deck.py takes the one for their number. */
 const KIT_SPEAKERS = 4;
+
+/** The tone of the half the title and the logos are on: SETS in tools/deck/deck.py, talks alternate from the dark one. */
+export const talkLogoPurpose = (number: number): 'talkDark' | 'talkLight' =>
+  number % 2 === 1 ? 'talkDark' : 'talkLight';
 
 const lc = (s: string): string => s.toLowerCase();
 
@@ -161,13 +167,18 @@ export function deckPlan(ctx: RecordContext): DeckPlan {
   const host = ctx.coHosts.length === 1 ? ctx.coHosts[0] : undefined;
   const logo = host && logoFor(host, 'mainSlide')?.path;
   const purpose = purposeName('mainSlide');
-  if (ctx.coHosts.length > 1)
-    own.push({
-      short: 'one co-host logo',
-      what: `one co-host logo: the kit has a place for one, and the event has ${String(ctx.coHosts.length)} co-hosts (${ctx.coHosts.map((o) => o.name).join(', ')})`,
-      owner: 'you',
-    });
-  else if (host && !logo)
+  const tooMany: Precondition[] =
+    ctx.coHosts.length > 1
+      ? [
+          {
+            short: 'one co-host logo',
+            what: `one co-host logo: the kit has a place for one, and the event has ${String(ctx.coHosts.length)} co-hosts (${ctx.coHosts.map((o) => o.name).join(', ')})`,
+            owner: 'you',
+          },
+        ]
+      : [];
+  own.push(...tooMany);
+  if (host && !logo)
     own.push({
       short: `the co-host's logo for ${purpose}`,
       what: `the logo of ${host.name} for ${purpose}: the kit's stand-in, a second MongoDB logo, shows until then`,
@@ -259,6 +270,17 @@ export function deckPlan(ctx: RecordContext): DeckPlan {
         photos.push({ speakerId: t.speakerId, ask });
       }
     }
+    // The co-host's logo beside MongoDB's. Never the other tone's: it would not be readable.
+    const tone = number === undefined ? undefined : talkLogoPurpose(number);
+    const partner = host && tone && logoFor(host, tone)?.path;
+    if (tone) standIns.push(...tooMany);
+    if (host && tone && !partner)
+      standIns.push({
+        short: `the co-host's logo for ${purposeName(tone)}`,
+        what: `the logo of ${host.name} for ${purposeName(tone)}: only MongoDB's is on the slide until then`,
+        owner: 'you',
+        how: `send it to the bot as a file, with the caption "${logoCaption(host.name, tone)}"`,
+      });
     // One talk has one title, on whichever of its speakers it was put. Two different ones: neither is chosen.
     const short = members.find((t) => t.displayTitle)?.displayTitle;
     const titles = [
@@ -296,6 +318,7 @@ export function deckPlan(ctx: RecordContext): DeckPlan {
             talk: {
               number,
               title,
+              ...(partner ? { logo: partner } : {}),
               speakers: members.map((t) => ({
                 name: speakerName(ctx, t.speakerId),
                 ...(t.affiliation ? roleAndCompany(t.affiliation) : {}),

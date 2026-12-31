@@ -80,6 +80,7 @@ export class DeckTool {
       .flatMap((s) => (s.talk ? [s.talk] : []))
       .map((t: PlannedTalk) => ({
         ...t,
+        ...(t.logo ? { logo: abs(t.logo) } : {}),
         speakers: t.speakers.map((sp) => ({
           ...sp,
           ...(sp.photo ? { photo: abs(sp.photo) } : {}),

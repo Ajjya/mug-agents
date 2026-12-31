@@ -108,6 +108,32 @@ class Deck(unittest.TestCase):
             self.assertTrue(abs(pic.width - place.width) < 2 or abs(pic.height - place.height) < 2)
             self.assertEqual((pic.crop_left, pic.crop_right, pic.crop_top, pic.crop_bottom), (0, 0, 0, 0))
 
+    def test_the_co_hosts_logo_is_beside_the_mongodb_one_on_every_talk_slide(self):
+        inch = 914400
+        p = Path(self.tmp.name) / "partner.png"
+        for size in ((800, 250), (300, 300), (1600, 100)):
+            Image.new("RGBA", size, "navy").save(p)
+            for number in (1, 2):
+                for count in (1, 2, 3, 4):
+                    talk = {"number": number, "title": "Sharding", "speakers": [{"name": "A"}] * count, "logo": str(p)}
+                    slide = deck.assemble(self.kit, {**self.plan, "talks": [talk]})[0].slides[2]
+                    ours = deck.mongodb_logo(slide)
+                    mark = deck.one(slide, "X")
+                    pic = slide.shapes[-1]
+                    self.assertAlmostEqual(pic.width / pic.height, size[0] / size[1], 1)
+                    self.assertLess(ours.left + ours.width, mark.left)
+                    self.assertLess(mark.left + mark.width, pic.left)
+                    self.assertLess(pic.left + pic.width, 9.6 * inch)  # the halves meet at 10
+                    self.assertGreaterEqual(pic.top, ours.top)
+                    self.assertLess(pic.top + pic.height, ours.top + ours.height)
+                    fill = lambda s: deck.etree.tostring(
+                        s.text_frame.paragraphs[0].runs[0]._r.find(f".//{deck.NS_A}solidFill"))
+                    self.assertEqual(fill(mark), fill(deck.one(slide, "User Group,")))
+                    ids = slide.shapes._spTree.xpath("//p:cNvPr/@id")
+                    self.assertEqual(len(ids), len(set(ids)))
+        plain = deck.assemble(self.kit, self.plan)[0].slides[2]
+        self.assertEqual(deck.anchored(plain, "X"), [])
+
     def test_only_the_run_that_changes_is_touched(self):
         logo = deck.one(self.prs.slides[1], "User Group,")
         self.assertEqual([r.text for r in logo.text_frame.paragraphs[0].runs], ["User Group,", " ", "Lisbon"])

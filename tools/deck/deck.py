@@ -46,9 +46,10 @@ MAX_SPEAKERS = 4
 # and the speakers on the light one; set B is its mirror. Talks alternate, by their place in the running order.
 #
 # THE RULE FOR AN IMAGE THAT HAS A LIGHT AND A DARK VERSION: the tone of the half it LANDS ON decides, and that is
-# `speakers` here. Not the slide's number, not a setting of the event: the same speaker or company is on the light half
+# `title` or `speakers` here. Not the slide's number, not a setting of the event: the same speaker or company is on the light half
 # as talk 1 and on the dark half as talk 2. "light" asks for the version drawn for a light background, "dark" for the one
-# drawn for a dark background. Nothing on a talk slide has two versions today: a photo is opaque, a company is text.
+# drawn for a dark background. The co-host's logo has both, and stands beside MongoDB's on the TITLE half, so `title` is the
+# tone for it: talkLogoPurpose in src/deck/deck-plan.ts asks for the file by the same table. A photo is opaque.
 SETS = (
     {"name": "A", "first": 3, "title": "dark", "speakers": "light"},
     {"name": "B", "first": 7, "title": "light", "speakers": "dark"},
@@ -56,6 +57,10 @@ SETS = (
 KIT_DARK = (0x00, 0x1E, 0x2B)
 # How much of the HOSTED AT card a logo may take, each way (LOGO_PURPOSES.venue in src/domain/organisation-logo.ts).
 CARD_SHARE = 0.8
+# The co-host's logo at the foot of a talk slide, in inches: the kit has no place for one, so the joint opening's row (MongoDB,
+# X, the logo) is repeated at the size of the talk slide's MongoDB logo. (LOGO_PURPOSES.talkDark and talkLight.)
+PARTNER_PLACE = {"left": 6.3, "width": 3.2, "height": 0.96}
+PARTNER_X = 5.4
 LOCATION = "Lisbon"
 TITLE_LINES = 3
 ADDRESS_LINES = 2
@@ -390,6 +395,43 @@ def put_logo(slide, path):
     drop(old)
 
 
+def mongodb_logo(slide):
+    found = [s for s in slide.shapes if s.shape_type == MSO_SHAPE_TYPE.GROUP and anchored(s, "User Group,")]
+    if len(found) != 1:
+        raise DeckError(f"The kit's slide has {len(found)} MongoDB logos, not one: the kit is not as measured.")
+    return found[0]
+
+
+def put_partner(slide, joint, path):
+    """The joint opening's " X <logo>" beside the talk slide's MongoDB logo, scaled as that one is."""
+    here, there, x = mongodb_logo(slide), mongodb_logo(joint), one(joint, "X")
+    scale, inch = here.height / there.height, 914400
+    data = picture_bytes(path, png=True)  # unreadable: nothing is put, and it is said
+    w, h = Image.open(data).size
+    data.seek(0)
+    el = copy.deepcopy(x._element)
+    slide.shapes._spTree.append(el)
+    mark = slide.shapes[-1]
+    el.nvSpPr.cNvPr.set("id", str(max(int(i) for i in slide.shapes._spTree.xpath("//p:cNvPr/@id")) + 1))
+    mark.left, mark.width = int(PARTNER_X * inch), int(x.width * scale)
+    mark.top, mark.height = int(here.top + (x.top - there.top) * scale), int(x.height * scale)
+    body = el.txBody.find(f"{NS_A}bodyPr")
+    for side in ("tIns", "bIns", "rIns"):
+        body.set(side, str(int(int(body.get(side)) * scale)))
+    # In the colour of the MongoDB logo's own words: the kit's, for this tone.
+    ink = one(slide, "User Group,").text_frame.paragraphs[0].runs[0]._r.find(f"{NS_A}rPr/{NS_A}solidFill")
+    for r in el.iter(f"{NS_A}rPr", f"{NS_A}endParaRPr"):
+        r.set("sz", str(round(int(r.get("sz")) * scale / 100) * 100))
+        old = r.find(f"{NS_A}solidFill")
+        r.replace(old, copy.deepcopy(ink))
+    logo_there = [s for s in joint.shapes if s.shape_type == MSO_SHAPE_TYPE.PICTURE and s.left > x.left and s.top < 2 * inch][0]
+    box_w, box_h = PARTNER_PLACE["width"] * inch, PARTNER_PLACE["height"] * inch
+    fit = min(box_w / w, box_h / h)
+    width, height = int(w * fit), int(h * fit)
+    top = here.top + (logo_there.top - there.top) * scale
+    slide.shapes.add_picture(data, int(PARTNER_PLACE["left"] * inch), int(top + (box_h - height) / 2), width, height)
+
+
 def hosted_at(slide):
     """The HOSTED AT block, on the dark side of both openings: (its label, the card's picture, every shape of it)."""
     found = anchored(slide, "HOSTED AT")
@@ -494,10 +536,12 @@ def fill_opening(metrics, slide, o):
     return s.unfit
 
 
-def fill_talk(metrics, slide, fields, talk):
+def fill_talk(metrics, slide, fields, talk, joint):
     s = Slide(metrics, slide)
     fill_title(metrics, slide, talk["title"])  # does not fit: no slide at all
     s.common(fields)
+    if talk.get("logo"):
+        s.attempt("the co-host logo", lambda: put_partner(slide, joint, talk["logo"]))
     names = by_position(anchored(slide, "Speaker Name"))
     photos = by_position([
         p for p in slide.placeholders if p.placeholder_format.type == PP_PLACEHOLDER.PICTURE
@@ -555,7 +599,7 @@ def assemble(kit, plan):
             problem = f"{count} speakers, and the kit has a talk slide for 1 to {MAX_SPEAKERS}"
             report.append({"key": key, "built": False, "problems": [problem]})
             continue
-        add(key, talk_set(t["number"])["first"] + count - 1, lambda s, t=t: fill_talk(metrics, s, o, t))
+        add(key, talk_set(t["number"])["first"] + count - 1, lambda s, t=t: fill_talk(metrics, s, o, t, source[JOINT]))
     add("closing", CLOSING)
 
     ids = prs.slides._sldIdLst

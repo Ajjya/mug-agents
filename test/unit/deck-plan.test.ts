@@ -227,6 +227,31 @@ describe('M12: what a slide lacks', () => {
     expect(ask?.short).toBe("the co-host's logo for the main slide");
     expect(ask?.how).toContain(`"${HOST.name} logo for the main slide"`);
   });
+  it('a talk slide takes the logo for the tone its title half has, never the other one', () => {
+    const file = (path: string) => ({ path, addedAt: '2027-01-01T00:00:00.000Z' });
+    const two = deckContext({
+      speakers: [talkOf(ANA), talkOf(BEA)],
+      runOfShow: [segment(ANA), segment(BEA)],
+    });
+    const all = {
+      mainSlide: file('private/main.png'),
+      talkDark: file('private/on-dark.png'),
+      talkLight: file('private/on-light.png'),
+    };
+    const has = { ...two, coHosts: [{ ...HOST, logos: all }] };
+    expect(slide(has, 'talk-1').talk?.logo).toBe('private/on-dark.png');
+    expect(slide(has, 'talk-2').talk?.logo).toBe('private/on-light.png');
+    expect(slide(has, 'talk-1').standIns).toEqual([]);
+    const { talkDark: _dark, ...rest } = all;
+    const lacks = { ...two, coHosts: [{ ...HOST, logos: rest }] };
+    expect(slide(lacks, 'talk-1').talk).not.toHaveProperty('logo');
+    const [ask] = slide(lacks, 'talk-1').standIns;
+    expect(ask?.short).toBe("the co-host's logo for talk slides, dark background");
+    expect(ask?.how).toContain(`"${HOST.name} logo for a dark background"`);
+    expect(slide(lacks, 'talk-2').standIns).toEqual([]);
+    // Alone, nothing is asked for.
+    expect(slide(two, 'talk-1').standIns).toEqual([]);
+  });
   it("no venue's logo, no opening: whose, and the caption to send it with", () => {
     const ctx = deckContext({});
     expect(deckPlan(ctx).opening.venueLogo).toBe('private/venue.png');

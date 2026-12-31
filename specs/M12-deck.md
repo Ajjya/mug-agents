@@ -99,9 +99,10 @@ number, and not a setting of the event: one speaker, or one company, is on the l
 talk 2. It is easy to get wrong by looking at one deck. The table is checked against the kit as it is drawn
 (`test_the_tones_are_the_kits`).
 
-Nothing uses the rule yet. A photo is opaque and has one version; a company is text, and the kit's talk slides have no place
-for its logo. The two logos there are, the co-host's and the venue's, are on the openings, whose tones do not alternate, and
-each has a purpose of its own (5a). A logo that lacks the file for its purpose blocks its slide; another purpose's is never
+The co-host's logo uses it. On a joint event it stands at the foot of every talk slide, beside MongoDB's: the kit has no place
+for it there, so the joint opening's row (MongoDB, X, the logo) is repeated at the size of the talk slide's own logo. That is
+the TITLE half, so talks 1, 3, ... take `talkDark` and talks 2, 4, ... `talkLight` (5a). A photo is opaque and has one version.
+The logos on the openings, whose tones do not alternate, have purposes of their own. A logo that lacks the file for its purpose blocks its slide; another purpose's is never
 used, and nothing measures whether the file given suits the tone.
 
 ## 5a. The logos: the co-host's and the venue's
@@ -138,6 +139,9 @@ it, and its place in the kit. A new one is a new row. Each is one place in the k
 | `mainSlide` | the main slide; also "opening slide", "главный слайд", "головний слайд" | the co-host's place, joint opening   |
 | `venue`     | the venue card; "X venue logo", "hosted at"                             | the HOSTED AT card, on both openings |
 
+The co-host's place on the talk slides is 3.2 x 0.96 in, and two purposes: `talkDark` ("X logo for a dark background": light
+letters) and `talkLight` ("X logo for a light background": dark letters). "Dark logo" may be either, so it is asked about.
+
 - Whose and what for both said: saved, with no question. A square one still waits for its own.
 - No purpose: "which slide is it for?", with the list. One tap.
 - A purpose that is not in the table, "not for ..." or two slides at once: said back with the list and asked. Never guessed,
@@ -150,14 +154,15 @@ it, and its place in the kit. A new one is a new row. Each is one place in the k
 - A slide whose purpose has no logo is blocked, and says which purpose. **Another purpose's logo is never used for it.**
 
 Decided 2026-12-30, in place of a version for light and one for dark backgrounds: "dark" is both the dark version of a mark and
-the version for a dark background, and that put a wrong logo on a slide. Nothing about colour is measured or asked any more.
+the version for a dark background, and that put a wrong logo on a slide. Nothing about colour is measured or asked any more. On 2026-12-31 the co-host's logo
+came to the talk slides, whose tones alternate, and with it two purposes named for the background, never for the mark.
 
 ## 6. Blocked
 
 A slide lacks two kinds of thing. Without a **need** it is not made: a date; for the opening a venue and
 the venue's logo; for a talk a confirmed speaker, a place in the
 run of show, a title that fits. Without the rest it is made with the kit's own text there, is reported as blocked, and
-its image is named `-NOT-READY`: start and end time, address, the co-host's logo, a
+its image is named `-NOT-READY`: start and end time, address, the co-host's logo (on a talk slide, the one for its tone), a
 speaker's affiliation and, once they are confirmed, photo. The kit has one logo place, so two co-hosts are blocked rather than one chosen.
 
 `missing` shows the Event deck in parts, one per slide, by the same rule as the speaker posts.
