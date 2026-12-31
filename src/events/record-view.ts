@@ -32,8 +32,13 @@ export interface RecordContext {
   /** Every contact the record refers to (runBy, presenter, venue contact), by id. */
   contacts: Map<string, ContactLite>;
   organiser: { name?: string; email?: string };
+  /** Config EVENT_CITY: the city of an event whose record names none. Read it through `cityOf`. */
+  defaultCity?: string;
   timeZone: string;
 }
+
+/** The city of the event: the record's own, or else the configured one. */
+export const cityOf = (ctx: RecordContext): string | undefined => ctx.event.city ?? ctx.defaultCity;
 
 const CONFIRMED: readonly SpeakerStatus[] = [
   'confirmed',
@@ -112,7 +117,7 @@ export function activationForm(ctx: RecordContext): FormLine[] {
   return [
     { label: 'Organiser full name', value: ctx.organiser.name },
     { label: 'Organiser email', value: ctx.organiser.email },
-    { label: 'City of the event', value: e.city },
+    { label: 'City of the event', value: cityOf(ctx) },
     { label: 'Event date', value: day?.day },
     {
       label: "Expected size (dictated by your venue's capacity)",
@@ -158,7 +163,9 @@ export function renderShow(ctx: RecordContext): string {
   out.push(
     `  ${day ? `${day.day} (${weekdayName(day.day)})` : '(no date)'}, ${e.startTime ?? '?'}-${e.endTime ?? '?'} ${ctx.timeZone}`,
   );
-  out.push(`  city: ${e.city ?? '(empty)'}`);
+  out.push(
+    `  city: ${cityOf(ctx) ?? '(empty)'}${!e.city && ctx.defaultCity ? '  (config EVENT_CITY)' : ''}`,
+  );
   out.push(
     `  venue: ${e.venue?.mode ?? '(mode empty)'}; ${ctx.venue ? `${ctx.venue.name} (${ctx.venue._id}), ${ctx.venue.address ?? '(no address on the organisation)'}` : '(no venue organisation)'}`,
   );

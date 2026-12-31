@@ -6,6 +6,7 @@ import { changedFacts, listingFacts } from './listing-facts.js';
 import { utcToLocal } from './local-time.js';
 import { isSkipped, segmentSpeakers } from './talk-order.js';
 import {
+  cityOf,
   activeTalks,
   isConfirmed,
   isDeclined,
@@ -355,7 +356,8 @@ export function readiness(
   const activationFill: string[] = [];
   if (!ctx.organiser.name) activationFill.push('organiser full name (config ORGANISER_NAME)');
   if (!ctx.organiser.email) activationFill.push('organiser email (config ORGANISER_EMAIL)');
-  if (!e.city) activationFill.push('city');
+  if (!cityOf(ctx))
+    activationFill.push('city (on the event, or config EVENT_CITY for every event)');
   if (e.capacity === undefined) activationFill.push('expected size (capacity)');
   else if (e.capacity.source === undefined)
     activationFill.push(
@@ -780,7 +782,8 @@ export function wants(ctx: RecordContext, now: Date): Want[] {
   });
   add({
     key: 'city',
-    consumers: waiting(READS.city),
+    // The configured city answers for an event that names none: nothing waits for a fact.
+    consumers: !e.city && ctx.defaultCity ? [] : waiting(READS.city),
     ...(e.city ? { current: e.city } : {}),
     path: 'city',
     on: 'event',

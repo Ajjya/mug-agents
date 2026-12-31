@@ -212,6 +212,8 @@ const baseEnvSchema = z.object({
       }
     }, 'must be an IANA time zone, e.g. Europe/Lisbon')
     .default('Europe/Lisbon'),
+  /** The city events are held in: read wherever an event's own record names none (`cityOf`). Never written to a record. */
+  EVENT_CITY: z.string().trim().min(1).optional(),
   // ---- Inbox (M4a). The labels are the access-control model: see src/inbox/inbox.config.ts. ----
   /** Full-trust label: bodies are fetched, triaged and linked. Required to start the inbox; no default. */
   GMAIL_LABEL: z.string().trim().min(1).optional(),

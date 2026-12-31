@@ -255,6 +255,7 @@ runCli(
         speakers,
         contacts: () => mail.contacts(),
         organiser,
+        defaultCity: config.EVENT_CITY,
         timeZone,
       });
     const eventArg = (v: string | undefined): string => {

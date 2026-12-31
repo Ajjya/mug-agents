@@ -15,6 +15,8 @@ export interface ContextDeps {
   /** Every contact (no addresses). */
   contacts: () => Promise<ContactLite[]>;
   organiser: { name?: string; email?: string };
+  /** Config EVENT_CITY. */
+  defaultCity?: string | undefined;
   timeZone: string;
 }
 
@@ -48,6 +50,7 @@ export async function loadRecordContext(event: Event, deps: ContextDeps): Promis
     speakers,
     contacts,
     organiser: deps.organiser,
+    ...(deps.defaultCity ? { defaultCity: deps.defaultCity } : {}),
     timeZone: deps.timeZone,
   };
 }
@@ -70,6 +73,7 @@ export function recordContextLoader(
         ...(config.ORGANISER_NAME ? { name: config.ORGANISER_NAME } : {}),
         ...(organiserEmail ? { email: organiserEmail } : {}),
       },
+      defaultCity: config.EVENT_CITY,
       timeZone: config.EVENT_TIME_ZONE,
     });
 }

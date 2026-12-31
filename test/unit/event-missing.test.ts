@@ -6,6 +6,7 @@ import {
   readiness,
   renderReadiness,
   position,
+  wants,
   type Consumer,
   type Readiness,
 } from '../../src/events/readiness.js';
@@ -372,6 +373,39 @@ describe('missing: each output by its preconditions, never by a date', () => {
   it('every consumer is reported', () => {
     const consumers = new Set<Consumer>(readiness(ctx(event()), NOW).map((r) => r.consumer));
     expect(consumers.size).toBe(8);
+  });
+});
+
+describe('the city of an event that names none is the configured one', () => {
+  const { city: _, ...none } = event();
+  const cityToFill = (c: RecordContext) => {
+    const r = readiness(c, NOW).find((x) => x.consumer === 'Activation form');
+    return r?.state === 'ready' ? r.toFill.filter((f) => f.startsWith('city')) : r?.state;
+  };
+  const formCity = (c: RecordContext) =>
+    activationForm(c).find((l) => l.label === 'City of the event')?.value;
+  const wanted = (c: RecordContext) => wants(c, NOW).find((w) => w.key === 'city')?.consumers;
+
+  it('the form has it, nothing asks for it, and no mail fact is waited for', () => {
+    const c = { ...ctx(none), defaultCity: 'Porto' };
+    expect(formCity(c)).toBe('Porto');
+    expect(cityToFill(c)).toEqual([]);
+    expect(wanted(c)).toEqual([]);
+    expect(renderShow(c)).toContain('  city: Porto  (config EVENT_CITY)');
+  });
+
+  it("the record's own city wins", () => {
+    const c = { ...ctx(event()), defaultCity: 'Porto' };
+    expect(formCity(c)).toBe('Lisbon');
+    expect(wanted(c)).toEqual(['Activation form']);
+    expect(renderShow(c)).toContain('  city: Lisbon\n');
+  });
+
+  it('with neither, it is asked for, and both places are named', () => {
+    expect(formCity(ctx(none))).toBeUndefined();
+    expect(cityToFill(ctx(none))).toEqual([
+      'city (on the event, or config EVENT_CITY for every event)',
+    ]);
   });
 });
 

@@ -67,6 +67,7 @@ import { RECORD_QUERIES, WEB_ROOT, WebController } from './web.controller.js';
                 ...(config.ORGANISER_NAME ? { name: config.ORGANISER_NAME } : {}),
                 ...(organiserEmail ? { email: organiserEmail } : {}),
               },
+              defaultCity: config.EVENT_CITY,
               timeZone: config.EVENT_TIME_ZONE,
             }),
           organisation: (id) => organisations.findById(id),

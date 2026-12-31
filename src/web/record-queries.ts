@@ -15,6 +15,7 @@ import {
 import { readiness, renderReadiness, type Readiness } from '../events/readiness.js';
 import { utcToLocal, weekdayName } from '../events/local-time.js';
 import {
+  cityOf,
   isConfirmed,
   personName,
   renderBrief,
@@ -36,7 +37,8 @@ import { coHostPath, perCoHost } from '../record/provenance.js';
  */
 
 export interface SourceView {
-  kind: WriteSource['kind'] | FieldSource['kind'];
+  /** `config`: no record holds it; it is the setting for every event. */
+  kind: WriteSource['kind'] | FieldSource['kind'] | 'config';
   /** A short tag beside the value: "note 3 Dec", "mail · Ana Silva · 12 Nov", "receipt", "typed". */
   tag: string;
   /** The longer account, on hover: the words written, the sentence, the command. */
@@ -127,7 +129,7 @@ export class RecordQueries {
         date: e.date ?? null,
         localDay: e.date ? utcToLocal(e.date, this.d.timeZone).day : null,
         phase: e.phase,
-        city: e.city ?? null,
+        city: cityOf(ctx) ?? null,
         coHosts: ctx.coHosts.map((o) => o.name),
         readiness: {
           blocked: count('blocked'),
@@ -225,7 +227,18 @@ export class RecordQueries {
       await row('date', 'Date', day ? `${day} (${weekdayName(day)})` : null),
       await row('startTime', 'Starts', e.startTime),
       await row('endTime', 'Ends', e.endTime),
-      await row('city', 'City', e.city),
+      !e.city && ctx.defaultCity
+        ? {
+            path: 'city',
+            label: 'City',
+            display: ctx.defaultCity,
+            source: {
+              kind: 'config',
+              tag: 'config',
+              detail: 'EVENT_CITY: the city of every event that names none',
+            },
+          }
+        : await row('city', 'City', e.city),
       await row(
         'capacity',
         'Capacity',
