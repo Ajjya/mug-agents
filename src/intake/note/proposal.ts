@@ -56,8 +56,6 @@ export interface ProposalContext {
   timeZone: string;
   /** The local day the note was written, YYYY-MM-DD (a date without a year is read against it). */
   writtenOn: string;
-  /** M8: approval requests waiting with a draft to a speaker of this event, by speaker id (lower case). */
-  waitingDrafts?: ReadonlyMap<string, readonly string[]>;
   /** M12: the picture sent with the note, a file under private/. */
   photo?: string;
 }
@@ -876,7 +874,6 @@ export function buildProposal(note: string, given: NoteIntake, c: ProposalContex
       organisations: c.organisations,
       speakers: c.speakers,
       timeZone: c.timeZone,
-      ...(c.waitingDrafts ? { waitingDrafts: c.waitingDrafts } : {}),
     },
     fields,
   );

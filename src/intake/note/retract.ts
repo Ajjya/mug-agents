@@ -40,8 +40,6 @@ interface RetractContext {
   organisations: readonly Organisation[];
   speakers: readonly Speaker[];
   timeZone: string;
-  /** Approval requests waiting with a draft to a speaker for this event, by speaker id (lower case). */
-  waitingDrafts?: ReadonlyMap<string, readonly string[]>;
 }
 
 interface Retracted {
@@ -335,7 +333,7 @@ function declineField(
   s: Speaker,
   item: NoLonger,
   on: readonly Speaker[],
-  c: Pick<RetractContext, 'timeZone' | 'waitingDrafts'>,
+  c: Pick<RetractContext, 'timeZone'>,
 ): ProposedField {
   const status = s.perEvent.find((p) => lc(p.eventId) === lc(e._id))?.status;
   const confirmedOthers = (e.speakers ?? []).filter((t) => {
@@ -352,7 +350,6 @@ function declineField(
     (r) => segmentSpeakers(r).length > 1 && segmentSpeakers(r).some((id) => lc(id) === lc(s._id)),
   );
   const talk = (e.speakers ?? []).some((t) => lc(t.speakerId) === lc(s._id));
-  const drafts = c.waitingDrafts?.get(lc(s._id)) ?? [];
   return {
     key: 'speakerDeclined',
     span: item.words,
@@ -376,10 +373,6 @@ function declineField(
             'After this: no confirmed speaker; the Activation form, Listing, Announcement post, Speaker posts and Event deck are blocked on one.',
           ]
         : []),
-      ...drafts.map(
-        (id) =>
-          `A draft to ${s.name} waits for approval: reject it with npm run approvals -- reject ${id} --reason "…"`,
-      ),
       ...producedWarnings(
         e,
         ['speaker_post', 'announcement', 'listing', 'event_deck', 'mc_script', 'thank_you_post'],

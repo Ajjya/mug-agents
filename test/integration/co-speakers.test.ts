@@ -118,7 +118,7 @@ describe('the ledger is written before the record, in MongoDB', () => {
       await Promise.all([
         declareWrite(by('linker'), () =>
           speakers.updateWithRetry(sp._id, (s) => ({
-            perEvent: s.perEvent.map((x) => ({ ...x, lastInboundAt: mail })),
+            perEvent: s.perEvent.map((x) => ({ ...x, updatedAt: mail })),
           })),
         ),
         declareWrite(by('note'), () =>
@@ -128,7 +128,7 @@ describe('the ledger is written before the record, in MongoDB', () => {
       const now = await speakers.findById(sp._id);
       expect(now?.version).toBe(1 + 2 * i);
       expect(now?.preferredName).toBe(`Ana ${String(i)}`);
-      expect(now?.perEvent[0]?.lastInboundAt).toBe(mail);
+      expect(now?.perEvent[0]?.updatedAt).toBe(mail);
     }
   });
 });

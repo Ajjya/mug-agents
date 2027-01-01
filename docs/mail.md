@@ -3,7 +3,7 @@
 ## Inbox (M4a)
 
 Reads the mail you have chosen to show it, triages each message into a validated summary, links it to a
-speaker, organisation and event, and **pauses chasing for a speaker who has written back**. **Nothing here sends, drafts
+speaker, organisation and event. **Nothing here sends, drafts
 or changes anything in Gmail.** The transport is the **Gmail API with the `gmail.readonly` scope**, or IMAP (see
 "Two mail transports"). The same rules hold on both; the details of folders and UIDs below are IMAP's. The API client can
 only issue GET, IMAP folders are opened read-only (`EXAMINE`), and a test fails on any `APPEND`, `STORE`, `EXPUNGE`, copy,
@@ -173,10 +173,8 @@ names an event and the thread or the message names another). `relink --dry-run` 
 Cancelled events link nothing. Event linking runs on platform mail (it is most of the event mail); platform senders
 are still never linked to a **speaker**. New mail is linked when `relink` runs, not at poll time.
 
-What a reply does change is **one fact, `lastInboundAt`** (per speaker and event). Any inbound message, classified or
-not, **pauses everything for that speaker** in the Speakers agent: no chase, no reach-out task, no chase-limit task, and
-unsent chases are superseded, until you act (send something, or change their status). A reply the machine did not
-understand is still a reply. `contacts` records the sender as `replied_to_us`: a fact about correspondence, not
+A reply changes **nothing on the speaker's record**: it is linked to them, classified or not, and their status is yours to
+set (`speakers status`). `contacts` records the sender as `replied_to_us`: a fact about correspondence, not
 permission to write to them.
 
 ### The golden set and the eval
@@ -215,8 +213,8 @@ name.
 ## Gmail drafts (M4b): off
 
 Decided on 30 December 2026: the system writes nothing to the mailbox. `npm run drafts -- ...` refuses, whatever the
-subcommand: the Gmail token is read-only, and no credential here can write to the mailbox. The Speakers agent
-[writes no messages](agents.md#speakers-agent-m3b) either.
+subcommand: the Gmail token is read-only, and no credential here can write to the mailbox. Nothing
+writes speaker messages either: the code that did [was removed](agents.md#speakers-agent-m3b).
 
 The code is kept, not deleted, in [`parked/drafts/`](../parked/drafts/README.md), with its tests, which still run. It is
 outside `src/` because it holds an `APPEND`, and the test above allows none there. Nothing in `src/` or `scripts/` can
@@ -282,7 +280,7 @@ the ask's own sentence or the next one. Anything else (no linked event, "next Fr
 with **no date**, which is honest; the report lists those words so the resolver can grow. A task with no date is fine;
 a task with a wrong one sends you somewhere at the wrong time.
 
-`tasks list` is one list: tasks from mail, the inbox's own triage tasks, the planner's and the Speakers agent's.
+`tasks list` is one list: tasks from mail, the inbox's own triage tasks, the planner's, and those the Speakers agent left.
 
 Extract recent mail first: `extract --since <YYYY-MM-DD> --write` examines only mail received from that day on. Older
 mail is not a false positive, it is overdue (the closing form for a June event), and a list full of finished events is

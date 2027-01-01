@@ -2,9 +2,9 @@ import { z } from 'zod';
 import { documentShape, entityId, isoDate, nonEmpty } from './common.js';
 
 /**
- * What a speaker message is for. `chase_reply` is not in the M3b spec's list: an `invited` speaker who
- * has not answered is chased for a reply, and giving that its own kind keeps its rounds apart from the
- * abstract chases a confirmed speaker gets (CHASE_MAX_ROUNDS counts per kind).
+ * What a speaker message is for. `invitation` is the organiser's own first message, recorded (`speakers sent --kind
+ * invitation`), after which the speaker is `invited`. The `chase_*` kinds and `thank_you` were drafted by the Speakers
+ * agent until 1 January 2027: they stay because stored messages have them, and a send done by hand can be recorded as one.
  */
 export const MESSAGE_KINDS = [
   'invitation',
@@ -17,29 +17,6 @@ export const MESSAGE_KINDS = [
 ] as const;
 
 /**
- * `invitation` is the human's own first message to a speaker, written by hand (usually on LinkedIn) and only ever
- * RECORDED here (`speakers sent --kind invitation`), after which the speaker is `invited`. The agent never
- * writes it: no rule produces it and nothing drafts it. Everything the agent drafts is a {@link DraftKind}.
- */
-export const DRAFT_KINDS = [
-  'chase_reply',
-  'chase_abstract',
-  'chase_bio',
-  'chase_photo',
-  'chase_slides',
-  'thank_you',
-] as const satisfies readonly (typeof MESSAGE_KINDS)[number][];
-export type DraftKind = (typeof DRAFT_KINDS)[number];
-
-const CHASE_KINDS = [
-  'chase_reply',
-  'chase_abstract',
-  'chase_bio',
-  'chase_photo',
-  'chase_slides',
-] as const satisfies readonly (typeof MESSAGE_KINDS)[number][];
-
-/**
  * Where a message is delivered. `email` is sent from the user's mailbox; the others are sent by hand (LinkedIn,
  * WhatsApp, anything else): the SAME drafted text, a human pastes it, and a task makes sure that happens.
  */
@@ -48,10 +25,9 @@ export const MESSAGE_CHANNELS = ['email', 'linkedin', 'whatsapp', 'other'] as co
 /**
  *  - draft:      written, not reviewed (or reviewed and not needing approval)
  *  - approved:   a human approved it: "send this now"
- *  - rejected:   a human rejected it at review (with `rejectedAt`); it stays on record, and that kind
- *                waits for a human act: a status reset after `rejectedAt`, or `speakers run --redraft`
- *  - sent:       a human said it went out (`speakers sent <id>`); chases are measured from `sentAt`
- *  - superseded: no longer applies (the speaker's status moved on before it was sent)
+ *  - rejected:   a human rejected it at review (with `rejectedAt`); it stays on record
+ *  - sent:       a human said it went out (`speakers sent <id>`)
+ *  - superseded: no longer applied (the speaker's status moved on before it was sent)
  */
 export const MESSAGE_STATUSES = ['draft', 'approved', 'rejected', 'sent', 'superseded'] as const;
 
@@ -85,7 +61,7 @@ const messageBase = z
     body: z.string(),
     /** The fact values substituted into subject/body, as taken from the event record. */
     facts: MessageFactsSchema,
-    /** Why the agent planned it (from decideActions). */
+    /** Why the message exists: what the agent planned it for, or that it was recorded as sent by hand. */
     reason: nonEmpty,
     /** The autonomy table said a human must approve it before it is sent. */
     needsApproval: z.boolean(),
@@ -179,16 +155,11 @@ export const MessagePatchSchema = messageBase
 
 export type MessageChannel = (typeof MESSAGE_CHANNELS)[number];
 export type MessageKind = (typeof MESSAGE_KINDS)[number];
-type ChaseKind = (typeof CHASE_KINDS)[number];
 export type MessageStatus = (typeof MESSAGE_STATUSES)[number];
-export type FactSlot = (typeof FACT_SLOTS)[number];
 export type MessageFacts = z.infer<typeof MessageFactsSchema>;
 export type MessageInput = z.infer<typeof MessageInputSchema>;
 export type Message = z.infer<typeof MessageSchema>;
 export type MessagePatch = z.infer<typeof MessagePatchSchema>;
-
-export const isChaseKind = (kind: MessageKind): kind is ChaseKind =>
-  (CHASE_KINDS as readonly string[]).includes(kind);
 
 /** The natural key `(eventId, speakerId, kind, round)` as one string, case-normalised. */
 export function messageIdempotencyKey(

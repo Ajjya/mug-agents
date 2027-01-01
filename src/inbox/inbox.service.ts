@@ -33,7 +33,6 @@ import {
   type SenderLink,
   addressLink,
   decideSenderLink,
-  recordInbound,
   resolveLink,
   senderLinkKey,
   storedSenderLink,
@@ -572,15 +571,11 @@ export class InboxService {
     }
     const from = parseAddress(full.headers.from) ?? UNKNOWN_SENDER;
     // A platform (Meetup, Luma, Slack) is data, not correspondence: it is never linked to a speaker,
-    // never moves `lastInboundAt` (so it can never pause a chase), and is not recorded as having "replied".
+    // and is not recorded as having "replied".
     const platform = await this.isPlatformSender(from.address);
     const link: LinkResult = platform
-      ? { linkState: 'unlinked', eventIds: [] }
+      ? { linkState: 'unlinked' }
       : await resolveLink({ fromAddress: from.address, threadId: full.threadId }, this.deps);
-    // Effects first and idempotent: a crash before the insert leaves chasing PAUSED, the safe side.
-    if (link.speakerId && link.eventIds.length > 0) {
-      await recordInbound(this.deps.speakers, link.speakerId, link.eventIds, full.receivedAt);
-    }
     if (!platform) await this.noteContact(from, link);
     // Prepared at ingestion (new messages only): quoted history split off FIRST, then entities decoded, padding
     // and runs of whitespace collapsed, then the cap. Stored documents are never rewritten by a poll
@@ -883,8 +878,7 @@ export class InboxService {
    * match never links. Two phases:
    *
    *  1. sender: a message with no speaker or organisation link (and not confirmed by a human) goes through the M4a
-   *     rules, sender address then thread inheritance. Platform senders are skipped here. A message that links also
-   *     moves its speaker's `lastInboundAt` (chasing someone who has written back is the worst failure there is).
+   *     rules, sender address then thread inheritance. Platform senders are skipped here.
    *  2. event (M4d): every message with no event link goes through the event rules (src/inbox/event-linking.ts),
    *     platform mail included. A link already stored, by a human or otherwise, is never changed.
    *
@@ -997,9 +991,6 @@ export class InboxService {
       const setsEvent = link.eventId !== undefined && m.linkedEventId === undefined;
       if (setsEvent) senderEvent.set(m._id, link.eventId as string);
       if (options.dryRun) continue;
-      if (link.speakerId && link.eventIds.length > 0) {
-        await recordInbound(this.deps.speakers, link.speakerId, link.eventIds, m.receivedAt);
-      }
       await this.deps.inbound.update(m._id, {
         linkState: 'auto',
         ...(link.speakerId ? { linkedSpeakerId: link.speakerId } : {}),
@@ -1255,7 +1246,7 @@ export class InboxService {
   /**
    * A human links a message: `inbox link <id> --speaker <id> --event <id>`, or with `--event` alone to say which
    * event a message is about (rule 1 of the event rules: no rule ever overwrites it). Without a speaker nothing
-   * about any speaker changes and no chase is paused.
+   * about any speaker changes.
    */
   async link(
     messageId: string,
@@ -1295,7 +1286,6 @@ export class InboxService {
       eventLinkResult: 'linked',
       linkState: 'confirmed_by_human',
     });
-    await recordInbound(this.deps.speakers, speakerId, [eventId], message.receivedAt);
     await this.noteContact(message.from, { speakerId });
     return { ...(updated ?? message), ...(adoptedAddress ? { adoptedAddress } : {}) };
   }

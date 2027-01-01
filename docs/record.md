@@ -243,7 +243,7 @@ proposes the removal, shows everything that goes with it, and writes nothing unt
   its contact and arrival time; physical becomes TBC; its capacity is offered as its own item, saying where it came
   from. A speaker is declined for the event through the pipeline's own table (refused from `slides_received` or
   `thanked`); their talk, documents and files stay, they are left out of the brief, listing, posts, run of show and
-  deck, readiness skips them, and drafts waiting for approval are listed with the command that rejects them. An output
+  deck, and readiness skips them. An output
   already marked produced gets a warning. Each notes line naming it is offered whole, never edited.
 - A value held for a negation (`[Added] [No longer] [Neither]`) answered **No longer** is the same retraction; a single
   value (a date, a capacity) is not removed by a note, and the answer names the command that does

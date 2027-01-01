@@ -1,4 +1,3 @@
-import { declareWrite } from '../record/provenance.js';
 import type { InboundMessage } from '../domain/inbox.schema.js';
 import type { Speaker } from '../domain/speaker.schema.js';
 import type { SpeakersRepository } from '../repositories/speakers.repository.js';
@@ -23,12 +22,6 @@ export interface LinkResult {
   organisationId?: string;
   /** Set only when the event is certain. */
   eventId?: string;
-  /**
-   * The events whose `lastInboundAt` this message moves. When the speaker is in several active events
-   * and the thread does not say which, ALL of them: pausing a chase too widely is a nuisance, chasing
-   * someone who has written back is the worst failure this system can produce.
-   */
-  eventIds: string[];
   via?: 'address' | 'thread';
   /** Unlinked because the thread is linked to two or more different speakers or organisations. */
   threadDisagrees?: boolean;
@@ -93,21 +86,18 @@ export function decideSenderLink(input: {
   let link = input.own;
   let via: LinkResult['via'] = link ? 'address' : undefined;
   if (!link) {
-    if (input.threadLinks.length > 1)
-      return { linkState: 'unlinked', eventIds: [], threadDisagrees: true };
+    if (input.threadLinks.length > 1) return { linkState: 'unlinked', threadDisagrees: true };
     link = input.threadLinks[0];
     via = link ? 'thread' : undefined;
   }
-  if (!link) return { linkState: 'unlinked', eventIds: [] };
+  if (!link) return { linkState: 'unlinked' };
   // The thread says which event only when it names exactly one.
   const threadEvent = input.threadEvents.length === 1 ? input.threadEvents[0] : undefined;
   let eventId: string | undefined;
-  let eventIds: string[] = [];
   if (link.speakerId) {
     const active = input.speaker ? activeEventIds(input.speaker) : [];
     if (threadEvent && active.includes(threadEvent)) eventId = threadEvent;
     else if (active.length === 1) eventId = active[0];
-    eventIds = eventId ? [eventId] : active;
   } else if (threadEvent) {
     eventId = threadEvent;
   }
@@ -116,7 +106,6 @@ export function decideSenderLink(input: {
     ...(link.speakerId ? { speakerId: link.speakerId } : {}),
     ...(link.organisationId ? { organisationId: link.organisationId } : {}),
     ...(eventId ? { eventId } : {}),
-    eventIds,
     ...(via ? { via } : {}),
   };
 }
@@ -160,30 +149,4 @@ export async function resolveLink(
     threadEvents: events.get(INCOMING) ?? [],
     ...(speaker ? { speaker } : {}),
   });
-}
-
-/**
- * Sets `lastInboundAt` (to the message's own received time, never later than what is already there)
- * on the given events of a speaker, and writes NOTHING else: not the status, not `updatedAt`, not any
- * identity field. Idempotent. A no-op when nothing would change.
- */
-export async function recordInbound(
-  speakers: SpeakersRepository,
-  speakerId: string,
-  eventIds: readonly string[],
-  receivedAt: string,
-): Promise<boolean> {
-  const wanted = new Set(eventIds.map((e) => e.toLowerCase()));
-  const needs = (p: Speaker['perEvent'][number]): boolean =>
-    wanted.has(p.eventId.toLowerCase()) &&
-    (p.lastInboundAt === undefined || p.lastInboundAt < receivedAt);
-  const current = await speakers.findById(speakerId);
-  if (!current?.perEvent.some(needs)) return false;
-  // M8: the linker's own write, whoever ran the pass (speakers are in the ledger).
-  await declareWrite({ via: 'agent', source: { kind: 'agent', name: 'inbox linker' } }, () =>
-    speakers.updateWithRetry(speakerId, (s) => ({
-      perEvent: s.perEvent.map((p) => (needs(p) ? { ...p, lastInboundAt: receivedAt } : p)),
-    })),
-  );
-  return true;
 }

@@ -1,5 +1,6 @@
 import { type DynamicModule, Module, type ModuleMetadata } from '@nestjs/common';
 import { RetrievalModule } from './retrieval/retrieval.module.js';
+import { SpeakersModule } from './agents/speakers/speakers.module.js';
 import { ApprovalsModule } from './approvals/approvals.module.js';
 import { ConfigModule } from './config/config.module.js';
 import type { AppConfig } from './config/env.schema.js';
@@ -32,6 +33,7 @@ export class AppModule {
         MongoModule,
         RepositoriesModule,
         ApprovalsModule,
+        SpeakersModule,
         RetrievalModule,
         HealthModule,
         // M7: the intake service (Telegram and the page), and the page itself.

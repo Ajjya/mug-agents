@@ -121,7 +121,7 @@ export class Triager {
 
   /**
    * A model that cannot produce a valid summary is a result (`ok: false`, with issues only, never the
-   * model's raw output), NOT an exception: the message is still stored and still pauses chasing. A
+   * model's raw output), NOT an exception: the message is still stored and linked. A
    * provider outage is thrown (ProviderUnavailableError) so the message stays pending for the next poll.
    */
   async run(

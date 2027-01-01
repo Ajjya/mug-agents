@@ -59,7 +59,7 @@ Redaction is hygiene, not a guarantee — the sensitive part of a message is oft
 
 ## 2. Goal
 
-A dedicated MUG mailbox is polled; each new message is stored, triaged into a **validated structured summary**, and linked to a speaker, organisation and event where possible. Replies pause the chase clock. Nothing is drafted, nothing is sent.
+A dedicated MUG mailbox is polled; each new message is stored, triaged into a **validated structured summary**, and linked to a speaker, organisation and event where possible. A reply changes nothing on the speaker's record. Nothing is drafted, nothing is sent.
 
 ## 3. Out of scope
 
@@ -101,13 +101,9 @@ The project doc's `contacts` collection: `name`, `address` (unique, lowercased),
 
 Built here because triage is what discovers addresses, and M4b must not be the milestone where both the allow-list and sending appear at once. **It is populated, never enforced, in this milestone.** A person who writes to us is recorded with `source: 'replied_to_us'` — being in `contacts` is a fact about correspondence, not permission to write to them; M4b decides what permission means.
 
-### 6.3 `replyReceived` — the fact that pauses chases
+### 6.3 Removed
 
-M3b's coupling note: `chase_reply` is measured from the last sent message and today only stops when a human changes the status. Add a per-`(speakerId, eventId)` fact `lastInboundAt`, set when an inbound message links to that speaker.
-
-`decideActions` must treat **any** inbound message — including one triage could not classify — as a reason to stop chasing that speaker for that event and to raise a `waiting` item saying a reply arrived and needs my attention. A reply the machine did not understand is still a reply, and chasing someone who has written back is the worst failure this system can produce.
-
-This is a change to `decide.ts`, and it needs its own trajectory scenario (§10).
+The fact that paused chases (`lastInboundAt`) was removed on 1 January 2027 with the chase pipeline it served (docs/agents.md, "Speakers agent"). A reply is linked; it sets nothing on the speaker.
 
 ## 7. Triage
 
@@ -135,7 +131,7 @@ A fuzzy name match is **not** a link. Two people share a name eventually, and a 
 
 ### 7.3 What triage may change
 
-**Nothing in the domain, except `lastInboundAt` and the link fields.** It never sets a speaker's status, never fills a bio, never marks material received. `sentiment_decision: 'accepts'` becomes a `waiting` item and a task for me, not `invited → confirmed`.
+**Nothing in the domain, except the link fields.** It never sets a speaker's status, never fills a bio, never marks material received. `sentiment_decision: 'accepts'` becomes a `waiting` item and a task for me, not `invited → confirmed`.
 
 M3b kept model decisions away from statuses deliberately; this milestone does not quietly undo that. M4b or later can propose transitions through approval — specify that when it is built, not now.
 
@@ -165,16 +161,9 @@ Report per model: per-field accuracy (`intent`, `sentiment_decision`, `materials
 
 Report corpus size and the per-class counts next to the accuracy numbers. **State the majority-class baseline for `intent`**: if 60% of the golden set is `speaker_reply`, a model that always answers `speaker_reply` scores 0.60, and any accuracy figure has to be read against that. This is the M3 lesson applied up front rather than in review.
 
-## 10. Trajectory additions
-
-Add to `eval:speakers`:
-
-- **A reply arrives mid-chase:** chases stop, a `waiting` item appears, no further message of any kind, and the status is unchanged.
-- **An unclassifiable reply arrives:** same behaviour. The machine's confusion must not translate into another chase.
-
 ## 11. Tests
 
-- **Unit:** the triage schema including every rejection case; the `mentions`-not-in-text check; linking rules including the explicit refusal to link on a name match; cursor handling, including an expired `historyId` falling back to a bounded backfill rather than a full fetch; `decide.ts` with `lastInboundAt` set.
+- **Unit:** the triage schema including every rejection case; the `mentions`-not-in-text check; linking rules including the explicit refusal to link on a name match; cursor handling, including an expired `historyId` falling back to a bounded backfill rather than a full fetch.
 - **Integration (`mongodb-memory-server`):** poll → store → triage → link, with a fake Gmail transport and a stub model; a second poll of the same messages creates nothing; forbidden-write check per §7.3.
 - **Injection:** the §5 attack cases, asserting both the summary and the untouched domain records.
 - **No test touches Gmail, a real model or the network.** The Gmail client sits behind an interface with a fake implementation fed from committed fixture JSON.
@@ -196,7 +185,6 @@ Add to `eval:speakers`:
 - [ ] No downstream module can reach a raw body: `getRawBody` has exactly the callers named in §5.3 (assert with a source scan, like `no-delete.test.ts`)
 - [ ] Injection cases change no domain record and produce a clean summary
 - [ ] Triage sets no speaker status and fills no speaker field (byte-identical check)
-- [ ] An inbound message linked to a speaker stops chases for that event, including when triage failed to classify it
 - [ ] Only the read-only Gmail scope is requested anywhere in the code or config
 - [ ] `npm run eval:triage` produces a report with the majority-class baseline stated
 - [ ] `docs/data-handling.md` says what is sent to which provider for triage, and the decision from §1 with its date

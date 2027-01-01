@@ -1,6 +1,9 @@
 import { ENTITY_ID_RE } from '../domain/common.js';
 
-/** What a graph thread is for. One thread per (event, purpose): that is what makes it unique. */
+/**
+ * What a graph thread is for. One thread per (event, purpose): that is what makes it unique. Nothing starts a
+ * `speakers` thread since the Speakers agent was removed (1 January 2027); the stored ones still have that id.
+ */
 export const THREAD_PURPOSES = ['plan', 'speakers'] as const;
 export type ThreadPurpose = (typeof THREAD_PURPOSES)[number];
 

@@ -96,7 +96,7 @@ with EXAMINE, and INBOX and [Gmail]/All Mail are never opened. MAIL_TRANSPORT pi
   list [--limit n]                        stored messages: id, date, sender, triage, link
   show <messageId> [--raw]                one message and its summary; --raw prints the stored body
   link <messageId> [--speaker <id>] --event <id> [--adopt-address]
-                                          link a message to a speaker and event (pauses chasing), or with --event
+                                          link a message to a speaker and event, or with --event
                                           alone to an event only (no speaker changes, nothing paused). Either way the
                                           event link is yours: no relink rule ever overwrites it. This is how an
                                           ambiguous message from relink is resolved by hand.
@@ -425,7 +425,7 @@ runCli(
         }
         console.log(
           values.speaker
-            ? `Linked ${m._id} to speaker ${values.speaker} for event ${values.event} (confirmed by you). Chasing for that speaker and event is paused until you act.`
+            ? `Linked ${m._id} to speaker ${values.speaker} for event ${values.event} (confirmed by you).`
             : `Linked ${m._id} to event ${values.event} (confirmed by you). No speaker was linked; run "inbox relink" to let the rest of its thread follow.`,
         );
         return 0;

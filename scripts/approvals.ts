@@ -16,7 +16,6 @@ import {
 import { formatListing, formatRequest, formatThreadOutcome } from '../src/approvals/format.js';
 import { InvalidEditError } from '../src/approvals/plan-review.payload.js';
 import { ApprovalPayloadSchema } from '../src/approvals/approval.schema.js';
-import { InvalidSpeakerEditError } from '../src/approvals/speaker-review.payload.js';
 import { loadConfig } from '../src/config/config.module.js';
 import { ConfigError, type AppConfig } from '../src/config/env.schema.js';
 import { ProviderUnavailableError, StructuredOutputError } from '../src/llm/errors.js';
@@ -148,8 +147,7 @@ async function main(): Promise<number> {
       err instanceof ApprovalNotFoundError ||
       err instanceof ApprovalNotPendingError ||
       err instanceof ApprovalConflictError ||
-      err instanceof InvalidEditError ||
-      err instanceof InvalidSpeakerEditError
+      err instanceof InvalidEditError
     ) {
       console.error(err.message);
       return 2;

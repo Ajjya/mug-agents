@@ -521,7 +521,7 @@ const eventShape = {
   capacity: CapacitySchema.optional(),
   meetupUrl: url.optional(),
   /**
-   * Pre-M5 slot list, read by the Speakers agent's `talk_slot`. Empty on every stored event. It overlaps
+   * Pre-M5 slot list. Nothing fills it, and it is empty on every stored event. It overlaps
    * `speakers` and `runOfShow`; resolving that belongs to the milestone that produces a timed agenda.
    */
   agenda: z.array(AgendaItemSchema),

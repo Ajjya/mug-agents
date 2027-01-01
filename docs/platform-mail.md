@@ -10,7 +10,7 @@ carries operational data about our events. It is not a person and not noise. In 
   decided entirely in code, no model call (`rule_platform_notice`). `List-Unsubscribe` plays no part: Meetup does not
   set it (it caught 28 of 262 newsletters), so it cannot tell the two apart. Either way the message is **kept**
   (stored in full, like any other), not discarded;
-- the inbox raises **no task** from it (`tasks extract` can, question 4 below), it **never moves `lastInboundAt`** (so it cannot pause a chase), is **never linked** to a speaker
+- the inbox raises **no task** from it (`tasks extract` can, question 4 below), it is **never linked** to a speaker
   automatically, and the sender is not recorded as having "replied to us". `inbox link` by hand still works;
 - a calendar part beats the role (`calendar_invite`: an invitation needs an RSVP), and the disagreement is counted in
   `ruleConflicts`. For platform senders that count is expected, not a problem;

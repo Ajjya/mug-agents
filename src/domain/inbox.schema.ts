@@ -50,7 +50,7 @@ export const CONTACT_ROLES = [
   /**
    * An automated sender from a service we use, whose mail carries operational data about our events
    * (registrations, RSVP counts, relayed messages). Not a person and not noise: kept, cheap, and never
-   * treated as correspondence (no task, no chase pause, no speaker link).
+   * treated as correspondence (no task, no speaker link).
    */
   'platform',
   'noise',

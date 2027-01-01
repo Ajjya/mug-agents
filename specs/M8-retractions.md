@@ -105,9 +105,6 @@ marked *offered* is its own item with its own ☐.
   The run of show and what is made from it (the MC script, the event deck) also leave them out (confirmed 16 Dec). **Readiness skips them:** no post, abstract or photo is asked for a
   declined speaker, and they do not count as the confirmed speaker. The proposal shows each place they leave.
 - Their `speaker` segment in the run of show stays in the record, marked declined; it is shown and skipped.
-- Approval requests waiting for this speaker and event (a draft to them) are **listed**, not rejected:
-  "A draft to Basil waits for approval: reject it with `npm run approvals -- reject <id> --reason "…"`". Rejecting stays the
-  approvals path's own step. The Speakers agent drafts nothing new for a declined speaker: `declined` has no kinds.
 - A produced speaker post for them gets the same warning as above.
 
 ### Not retractable in M8
@@ -212,7 +209,7 @@ as Lisbon Python User Group?") before a new one is offered.
   same makes `npm run event -- set <id> --field capacity --clear` work; before, a cleared top-level field was an empty
   patch and refused.
 - Speakers are a ledger entity. The Speakers agent's own writes declare `agent: Speakers agent` unless a typed command
-  around them declares itself; the inbox's `lastInboundAt` declares `agent: inbox linker`; the seed declares the seed
+  around them declares itself; the seed declares the seed
   file. The page shows a declined speaker's status change from the speaker's ledger, and the event's feed lists it
   under the note that made it.
 - Dry run with the real model (gemma4:31b, 17 Dec) on the real record: all three example notes and the 17:03 note come

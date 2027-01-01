@@ -151,8 +151,6 @@ export interface IntakeWorld {
   missing(event: Event): Promise<string>;
   /** M9: the fields a producer may fill on this event, and who waits on each (readiness.ts `wants`). */
   wants(event: Event): Promise<Want[]>;
-  /** M8: approval requests waiting with a draft to each speaker of the event, by speaker id (lower case). */
-  waitingDrafts?(eventId: string): Promise<ReadonlyMap<string, readonly string[]>>;
 }
 
 /** M9: what a fact became when its mail proposal was written, declined, or closed. */
@@ -918,8 +916,6 @@ export class ProposalService {
   ): Promise<Proposal> {
     const payload = p.payload as NotePayload;
     const orgs = await this.d.world.organisations();
-    const waiting =
-      event && this.d.world.waitingDrafts ? await this.d.world.waitingDrafts(event._id) : undefined;
     const built = buildProposal(payload.text, x, {
       ...(event ? { event } : {}),
       venue: event?.venueOrganisationId
@@ -929,7 +925,6 @@ export class ProposalService {
       speakers: await this.d.world.speakers(),
       timeZone: this.d.timeZone,
       writtenOn: this.localDay(payload.receivedAt),
-      ...(waiting ? { waitingDrafts: waiting } : {}),
       ...(payload.photo && payload.photo !== SAVING ? { photo: payload.photo } : {}),
     });
     // Stopped between the note and its picture: said, not lost in silence.
@@ -1334,8 +1329,6 @@ export class ProposalService {
     const item = heldAsRetraction(main, clauseAround(n.text, main.span));
     if (!item) return { fields: [], notes: [notRetractable(main, event?._id)] };
     const orgs = await this.d.world.organisations();
-    const waiting =
-      event && this.d.world.waitingDrafts ? await this.d.world.waitingDrafts(event._id) : undefined;
     const r = retract(
       n.text,
       [item],
@@ -1347,7 +1340,6 @@ export class ProposalService {
         organisations: orgs,
         speakers: await this.d.world.speakers(),
         timeZone: this.d.timeZone,
-        ...(waiting ? { waitingDrafts: waiting } : {}),
       },
       fields,
       { answered: true },
@@ -2027,9 +2019,6 @@ ${renderMailItems(m)}`,
       );
     }
     const orgs = await this.d.world.organisations();
-    const waiting = this.d.world.waitingDrafts
-      ? await this.d.world.waitingDrafts(event._id)
-      : undefined;
     const p = buildProposal(text, x, {
       event,
       venue: orgs.find((o) => o._id === event.venueOrganisationId) ?? null,
@@ -2037,7 +2026,6 @@ ${renderMailItems(m)}`,
       speakers: await this.d.world.speakers(),
       timeZone: this.d.timeZone,
       writtenOn: this.localDay(receivedAt),
-      ...(waiting ? { waitingDrafts: waiting } : {}),
     });
     const qs = [...questionsFor(p.fields), ...(p.questions ?? [])];
     lines.push(

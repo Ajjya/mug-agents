@@ -1,5 +1,3 @@
-import { MongoApprovalRequestsRepository } from '../approvals/approvals.repository.js';
-import { isSpeakerReview } from '../approvals/approval.schema.js';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { Module } from '@nestjs/common';
@@ -100,24 +98,6 @@ function intakeWorld(
     speakers: () =>
       allPages((after) => speakers.findMany({ limit: 200, ...(after ? { after } : {}) })),
     wants: async (e) => wants(await context(e), new Date()),
-    // M8: the drafts waiting for approval to each speaker of an event, listed with a retraction (never rejected by it).
-    waitingDrafts: async (eventId) => {
-      const requests = new MongoApprovalRequestsRepository(db);
-      const pending = await allPages((after) =>
-        requests.findByStatus('pending', { limit: 200, ...(after ? { after } : {}) }),
-      );
-      const out = new Map<string, string[]>();
-      for (const r of pending) {
-        if (r.eventId.toLowerCase() !== eventId.toLowerCase() || !isSpeakerReview(r.payload))
-          continue;
-        for (const d of r.payload.drafts) {
-          const k = d.speakerId.toLowerCase();
-          const ids = out.get(k) ?? [];
-          if (!ids.includes(r._id)) out.set(k, [...ids, r._id]);
-        }
-      }
-      return out;
-    },
     missing: async (e) => {
       const ctx = await context(e);
       const draftPending = existsSync(

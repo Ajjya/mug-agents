@@ -78,10 +78,6 @@ describe('inbox relink: the linking rules over stored messages, with no Gmail an
     // COUNTED: nothing was fetched from Gmail, no model was called.
     expect(JSON.stringify(gmail.calls)).toBe(gmailBefore);
     expect(h.model.prompts.length).toBe(modelBefore);
-    // And a reply we only now know is hers pauses chasing, as it would have at poll time.
-    expect((await h.repos.speakers.findById(ana._id))?.perEvent[0]?.lastInboundAt).toBe(
-      '2026-10-30T09:00:00.000Z',
-    );
   });
 
   it('a NAME match never links: same display name, different address', async () => {
@@ -137,11 +133,10 @@ describe('inbox relink: the linking rules over stored messages, with no Gmail an
     const { h, event } = await world(
       msg({ id: 'a1', threadId: 't1', from: 'Ana <ana@speakers.invalid>' }),
     );
-    const ana = await addSpeaker(h, event._id, ['ana@speakers.invalid']);
+    await addSpeaker(h, event._id, ['ana@speakers.invalid']);
     const dry = await h.service.relink({ dryRun: true });
     expect(dry).toMatchObject({ dryRun: true, moved: 1 });
     expect((await h.repos.inbound.findByGmailId('a1'))?.linkState).toBe('unlinked');
-    expect((await h.repos.speakers.findById(ana._id))?.perEvent[0]?.lastInboundAt).toBeUndefined();
     expect((await h.service.relink()).moved).toBe(1);
     expect(await h.service.relink()).toMatchObject({ considered: 0, moved: 0 });
   });

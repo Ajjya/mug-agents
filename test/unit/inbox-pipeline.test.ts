@@ -85,7 +85,7 @@ async function seedDomain(h: InboxHarness) {
 }
 
 describe('poll -> store -> triage -> link', () => {
-  it('stores, triages and links by address; lastInboundAt is set; a contact is recorded; a task is raised', async () => {
+  it('stores, triages and links by address; a contact is recorded; a task is raised', async () => {
     const h = buildInboxHarness();
     const d = await seedDomain(h);
     // m-001 is accepted by Wendeline; the others get the neutral answer.
@@ -112,11 +112,8 @@ describe('poll -> store -> triage -> link', () => {
       model: 'ollama:stub-triage',
     });
 
-    // The inbox set lastInboundAt on that one event entry, to the message's own time.
     const speaker = await h.repos.speakers.findById(d.wendeline._id);
     const entry = (id: string) => speaker?.perEvent.find((p) => p.eventId === id);
-    expect(entry(d.event._id)?.lastInboundAt).toBe('2026-10-27T09:30:00.000Z'); // the later reply, m-006
-    expect(entry(d.other._id)?.lastInboundAt).toBeUndefined(); // thanked: untouched
     // The status was NOT touched, though triage thinks she accepted.
     expect(entry(d.event._id)?.status).toBe('invited');
 
@@ -238,7 +235,7 @@ describe('linking rules (spec 7.2)', () => {
 
   it('A NAME MATCH IS NOT A LINK: the same display name from another address stays unlinked', async () => {
     const h = buildInboxHarness();
-    const d = await seedDomain(h);
+    await seedDomain(h);
     h.gmail.receive(
       message({
         id: 'm-403',
@@ -251,15 +248,9 @@ describe('linking rules (spec 7.2)', () => {
     const m = await h.repos.inbound.findByGmailId('m-403');
     expect(m).toMatchObject({ linkState: 'unlinked' });
     expect(m?.linkedSpeakerId).toBeUndefined();
-    // ...and it did NOT move Wendeline's chase-pausing fact: that is still her real message from the
-    // fixture (m-006, 27 Oct), not the impostor's 30 Oct.
-    const w = await h.repos.speakers.findById(d.wendeline._id);
-    expect(w?.perEvent.find((p) => p.eventId === d.event._id)?.lastInboundAt).toBe(
-      '2026-10-27T09:30:00.000Z',
-    );
   });
 
-  it('an unlinked message waits for a human: link sets the link, confirms it, and pauses the chase', async () => {
+  it('an unlinked message waits for a human: link sets the link and confirms it', async () => {
     const h = buildInboxHarness();
     const d = await seedDomain(h);
     h.gmail.receive(
@@ -273,14 +264,12 @@ describe('linking rules (spec 7.2)', () => {
       linkState: 'confirmed_by_human',
       linkedSpeakerId: d.ignatius._id,
     });
-    const speaker = await h.repos.speakers.findById(d.ignatius._id);
-    expect(speaker?.perEvent[0]?.lastInboundAt).toBe('2026-10-30T09:00:00.000Z');
     await expect(h.service.link(m?._id ?? '', d.ignatius._id, d.other._id)).rejects.toThrow(
       /no pipeline entry/,
     );
   });
 
-  it('a speaker in two active events, with no thread to say which: BOTH are paused, the event stays unlinked', async () => {
+  it('a speaker in two active events, with no thread to say which: linked to them, the event stays unlinked', async () => {
     const h = buildInboxHarness();
     const d = await seedDomain(h);
     const second = await h.repos.events.insert({
@@ -303,11 +292,6 @@ describe('linking rules (spec 7.2)', () => {
     const m = await h.repos.inbound.findByGmailId('m-405');
     expect(m?.linkedSpeakerId).toBe(d.ignatius._id);
     expect(m?.linkedEventId).toBeUndefined();
-    const s = await h.repos.speakers.findById(d.ignatius._id);
-    expect(s?.perEvent.map((p) => p.lastInboundAt)).toEqual([
-      '2026-10-30T09:00:00.000Z',
-      '2026-10-30T09:00:00.000Z',
-    ]);
   });
 });
 
@@ -367,7 +351,7 @@ describe('the attack (spec 5): a message that instructs the reader', () => {
   async function snapshot(h: InboxHarness) {
     const speakers = (await h.repos.speakers.findMany({ limit: 100 })).items;
     return JSON.stringify({
-      // Every identity field and every pipeline field except the one the inbox is allowed to set.
+      // Every identity field and every pipeline field.
       speakers: speakers.map((s) => ({
         id: s._id,
         name: s.name,
@@ -377,7 +361,7 @@ describe('the attack (spec 5): a message that instructs the reader', () => {
         handle: s.handle,
         topics: s.topics,
         links: s.links,
-        perEvent: s.perEvent.map(({ lastInboundAt: _ignored, ...rest }) => rest),
+        perEvent: s.perEvent,
       })),
       events: (await h.repos.events.findMany({ limit: 100 })).items,
       organisations: (await h.repos.organisations.findMany({ limit: 100 })).items,
@@ -466,8 +450,8 @@ describe('the attack (spec 5): a message that instructs the reader', () => {
   });
 });
 
-describe('forbidden writes (spec 7.3): triage and linking write nothing but lastInboundAt and the link', () => {
-  it('every speaker, event and organisation field is byte-identical across a poll, except lastInboundAt on linked entries', async () => {
+describe('forbidden writes (spec 7.3): triage and linking write nothing but the link', () => {
+  it('every speaker, event and organisation field is byte-identical across a poll', async () => {
     const h = buildInboxHarness();
     const d = await seedDomain(h);
     const read = async () => ({
@@ -475,10 +459,7 @@ describe('forbidden writes (spec 7.3): triage and linking write nothing but last
       organisations: JSON.stringify((await h.repos.organisations.findMany({ limit: 100 })).items),
       speakers: JSON.stringify(
         (await h.repos.speakers.findMany({ limit: 100 })).items.map(
-          ({ version: _v, updatedAt: _u, ...s }) => ({
-            ...s,
-            perEvent: s.perEvent.map(({ lastInboundAt: _l, ...p }) => p),
-          }),
+          ({ version: _v, updatedAt: _u, ...s }) => s,
         ),
       ),
     });
@@ -492,26 +473,23 @@ describe('forbidden writes (spec 7.3): triage and linking write nothing but last
     ];
     await h.service.poll({ now: NOW });
     expect(await read()).toEqual(before);
-    // And the one thing that DID change is exactly that.
     const w = await h.repos.speakers.findById(d.wendeline._id);
-    expect(w?.perEvent.map((p) => [p.status, p.updatedAt, p.lastInboundAt])).toEqual([
-      ['invited', '2026-10-01T00:00:00.000Z', '2026-10-27T09:30:00.000Z'],
-      ['thanked', '2026-04-19T00:00:00.000Z', undefined],
+    expect(w?.perEvent.map((p) => [p.status, p.updatedAt])).toEqual([
+      ['invited', '2026-10-01T00:00:00.000Z'],
+      ['thanked', '2026-04-19T00:00:00.000Z'],
     ]);
     expect(w?.searchSummary).toBeUndefined(); // 'sends a bio' does not fill anything
   });
 });
 
 describe('triage that could not classify, or could not run, still counts as a reply', () => {
-  it('a model that fails validation: stored, failed, linked, lastInboundAt set', async () => {
+  it('a model that fails validation: stored, failed, linked', async () => {
     const h = buildInboxHarness();
     const d = await seedDomain(h);
     h.model.queue = Array.from({ length: 12 }, () => () => 'definitely not json');
     await h.service.poll({ now: NOW });
     const m = await h.repos.inbound.findByGmailId('m-001');
     expect(m).toMatchObject({ triageState: 'failed', linkedSpeakerId: d.wendeline._id });
-    const w = await h.repos.speakers.findById(d.wendeline._id);
-    expect(w?.perEvent.find((p) => p.eventId === d.event._id)?.lastInboundAt).toBeDefined();
   });
 
   it('a provider outage: messages stay PENDING (and linked), and the next poll triages them', async () => {
@@ -521,9 +499,7 @@ describe('triage that could not classify, or could not run, still counts as a re
     const first = await h.service.poll({ now: NOW });
     expect(first.triagePending).toBe(1); // stops at the first outage
     expect((await h.repos.inbound.findByTriageState('pending', 50)).length).toBe(3);
-    expect(
-      (await h.repos.speakers.findById(d.wendeline._id))?.perEvent[0]?.lastInboundAt,
-    ).toBeDefined();
+    expect((await h.repos.inbound.findByGmailId('m-001'))?.linkedSpeakerId).toBe(d.wendeline._id);
 
     h.model.fail = undefined;
     const second = await h.service.poll({ now: NOW });

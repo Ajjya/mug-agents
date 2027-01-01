@@ -84,13 +84,7 @@ const event = (over: Partial<Event> = {}): Event => ({
   updatedAt: T,
   ...over,
 });
-const propose = (
-  note: string,
-  x: Partial<NoteIntake>,
-  e: Event,
-  speakers: Speaker[] = [],
-  waitingDrafts?: Map<string, string[]>,
-) =>
+const propose = (note: string, x: Partial<NoteIntake>, e: Event, speakers: Speaker[] = []) =>
   buildProposal(
     note,
     { ...NULLS, ...x },
@@ -103,7 +97,6 @@ const propose = (
       speakers,
       timeZone: TZ,
       writtenOn: '2026-12-16',
-      ...(waitingDrafts ? { waitingDrafts } : {}),
     },
   );
 const keys = (fs: readonly ProposedField[]) => fs.map((f) => f.key);
@@ -308,7 +301,6 @@ describe('the three example notes and the 17:03 note: a retraction or a question
       },
       e,
       [speaker(JEFF, 'Basil Holloway', 'confirmed')],
-      new Map([[JEFF, ['ffffffffffffffffffffff01']]]),
     );
     expect(keys(p.fields)).toEqual(['speakerDeclined']);
     expect(p.fields[0]).toMatchObject({
@@ -321,7 +313,6 @@ describe('the three example notes and the 17:03 note: a retraction or a question
       'They leave the brief, the listing, the speaker posts, the run of show, the MC script and the deck; readiness no longer asks for their post, abstract or photo.',
       'Their segment in the run of show stays, marked declined, and is skipped.',
       'After this: no confirmed speaker; the Activation form, Listing, Announcement post, Speaker posts and Event deck are blocked on one.',
-      'A draft to Basil Holloway waits for approval: reject it with npm run approvals -- reject ffffffffffffffffffffff01 --reason "…"',
     ]);
   });
 

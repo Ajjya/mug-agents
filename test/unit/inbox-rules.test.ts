@@ -392,7 +392,7 @@ describe('platform mail (Meetup, Luma, Slack): kept, cheap, and never correspond
     expect((await h.repos.tasks.findMany({ limit: 50 })).items).toEqual([]);
   });
 
-  it('raises no task, links to no speaker, and never moves lastInboundAt (so it cannot pause a chase)', async () => {
+  it('raises no task, and links to no speaker, even in a thread of hers', async () => {
     const h = harnessWith(
       msg({
         id: 'a1',
@@ -425,13 +425,10 @@ describe('platform mail (Meetup, Luma, Slack): kept, cheap, and never correspond
       perEvent: [{ eventId: event._id, status: 'invited', updatedAt: '2026-10-01T00:00:00.000Z' }],
     });
     await h.service.poll({ now: NOW });
+    expect((await h.repos.inbound.findByGmailId('a1'))?.linkedSpeakerId).toBe(ana._id);
     const p = await h.repos.inbound.findByGmailId('p1');
     expect(p?.linkState).toBe('unlinked');
     expect(p?.linkedSpeakerId).toBeUndefined();
-    // Her own message set it; the later platform message did not move it.
-    expect((await h.repos.speakers.findById(ana._id))?.perEvent[0]?.lastInboundAt).toBe(
-      '2026-10-28T09:00:00.000Z',
-    );
     expect((await h.repos.tasks.findMany({ limit: 50 })).items).toEqual([]);
     // And no contact was written as "replied to us".
     expect((await h.repos.contacts.findByAddress('notify@slack.invalid'))?.source).toBe(

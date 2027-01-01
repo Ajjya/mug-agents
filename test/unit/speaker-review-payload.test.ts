@@ -6,13 +6,9 @@ import {
   payloadKind,
 } from '../../src/approvals/approval.schema.js';
 import { assertEditMatches } from '../../src/approvals/approvals.service.js';
-import { formatRequest, formatThreadOutcome } from '../../src/approvals/format.js';
+import { formatRequest } from '../../src/approvals/format.js';
 import { InvalidEditError } from '../../src/approvals/plan-review.payload.js';
-import {
-  InvalidSpeakerEditError,
-  SpeakerReviewPayloadSchema,
-  splitEdit,
-} from '../../src/approvals/speaker-review.payload.js';
+import { SpeakerReviewPayloadSchema } from '../../src/approvals/speaker-review.payload.js';
 import { toStorage } from '../../src/domain/common.js';
 import { ID_A } from '../support/fixtures.js';
 import {
@@ -40,7 +36,7 @@ describe('speaker review payload', () => {
     );
   });
 
-  it('an approval request and an edit decision accept it', () => {
+  it('an approval request and an edit decision stored with one still parse', () => {
     const payload = speakerReviewPayload();
     expect(() =>
       toStorage(
@@ -59,60 +55,13 @@ describe('speaker review payload', () => {
   });
 });
 
-describe('editing speaker drafts: removal only', () => {
-  const original = speakerReviewPayload();
-  const [first, second] = original.drafts;
-  if (!first || !second) throw new Error('fixture needs two drafts');
-
-  it('removing a draft is allowed, and splits kept from removed', () => {
-    const edited = { ...original, drafts: [first] };
-    expect(() => {
-      assertEditMatches(original, edited);
-    }).not.toThrow();
-    expect(splitEdit(original, edited)).toEqual({
-      kept: [first.messageId],
-      removed: [second.messageId],
-    });
-  });
-
-  it('changing a kept draft is refused: body, recipient or kind', () => {
-    for (const change of [
-      { body: 'Rewritten, with a new date: 1 January.' },
-      { speakerId: '9'.repeat(24) },
-      { kind: 'thank_you' as const },
-    ]) {
-      expect(() => {
-        assertEditMatches(original, { ...original, drafts: [{ ...first, ...change }] });
-      }).toThrow(InvalidSpeakerEditError);
-    }
-  });
-
-  it('the refusal names the path that works: remove it, then run --redraft with the real ids', () => {
-    let message = '';
-    try {
-      assertEditMatches(original, { ...original, drafts: [{ ...first, body: 'Reworded.' }] });
-    } catch (e) {
-      message = e instanceof Error ? e.message : '';
-    }
-    expect(message).toContain(
-      `npm run speakers -- run --event ${original.eventId} --redraft ${first.kind} --speaker ${first.speakerId}`,
-    );
-    expect(message).not.toMatch(/reject and re-run/);
-  });
-
-  it('adding a draft that was not in the request is refused', () => {
-    const extra = { ...first, messageId: '7'.repeat(24) };
-    expect(() => {
-      assertEditMatches(original, { ...original, drafts: [first, extra] });
-    }).toThrow(/only remove drafts/);
-  });
-
+describe('editing', () => {
   it('an edit of the wrong kind is refused, both ways', () => {
     expect(() => {
-      assertEditMatches(original, planReviewPayload());
+      assertEditMatches(speakerReviewPayload(), planReviewPayload());
     }).toThrow(InvalidEditError);
     expect(() => {
-      assertEditMatches(planReviewPayload(), original);
+      assertEditMatches(planReviewPayload(), speakerReviewPayload());
     }).toThrow(InvalidEditError);
   });
 });
@@ -141,17 +90,5 @@ describe('formatting speaker approvals', () => {
     expect(text).toContain('invitation round 1');
     expect(text).toContain('why: status idea and T-6w reached');
     expect(text).toContain('Would you speak at');
-  });
-
-  it('describes a finished speakers run in its own terms', () => {
-    const out = formatThreadOutcome({
-      threadId: `event:${ID_A}:speakers`,
-      status: 'completed',
-      next: [],
-      calls: [],
-      outcome: 'persisted',
-      persisted: { created: 2, skipped: 1 },
-    });
-    expect(out).toContain('2 new, 1 already existed');
   });
 });

@@ -9,7 +9,7 @@ import { EventNotFoundError } from '../../src/agents/planner/plan-persistence.js
 import { buildSpeakersHarness, inMemorySpeakerRepos } from '../support/speakers-harness.js';
 import { day } from '../support/speakers-workflow-suite.js';
 
-/** The entry point of the whole agent: a speaker has NO perEvent entry until you add one. */
+/** Where a speaker starts: they have NO perEvent entry until you add one. */
 async function world() {
   const repos = inMemorySpeakerRepos();
   const h = buildSpeakersHarness(repos);
@@ -123,28 +123,17 @@ describe('speakers add', () => {
     expect((await repos.speakers.findById(ana._id))?.perEvent).toEqual([]);
   });
 
-  it('list shows the shortlist, idea included, before the agent runs; another event stays empty', async () => {
+  it('list shows the shortlist, idea included; another event stays empty', async () => {
     const { h, event, other, ana, rui, eva } = await world();
     await h.service.addToEvent([ana._id, rui._id], event._id, 'idea');
     await h.service.addToEvent([eva._id], event._id, 'invited');
-    const listed = await h.service.list(event._id, day('2026-11-01'));
+    const listed = await h.service.list(event._id);
     expect(listed.rows.map((r) => [r.name, r.status]).sort()).toEqual([
       ['Ana Pires', 'idea'],
       ['Eva Costa', 'invited'],
       ['Rui Alves', 'idea'],
     ]);
-    // an idea speaker at T-6w is shown as the task it will become
-    expect(listed.rows.find((r) => r.name === 'Ana Pires')?.next).toMatch(/reach out/);
-    expect((await h.service.list(other._id, day('2026-11-01'))).rows).toEqual([]);
-  });
-
-  it('the agent now has something to do: run creates the reach-out task for an added idea speaker', async () => {
-    const { repos, h, event, ana } = await world();
-    await h.service.addToEvent([ana._id], event._id);
-    await h.service.run(event._id, { now: day('2026-10-31') });
-    expect((await repos.tasks.findByEventId(event._id)).items.map((t) => t.title)).toEqual([
-      'Reach out to Ana Pires about MUG Winter Meetup',
-    ]);
+    expect((await h.service.list(other._id)).rows).toEqual([]);
   });
 });
 
@@ -201,29 +190,6 @@ describe('speakers remove is NOT a delete', () => {
       SpeakerNotFoundError,
     );
   });
-
-  it('a declined speaker is chased no further: the agent supersedes what was pending and drafts nothing', async () => {
-    const { repos, h, event, ana } = await world();
-    await h.service.addToEvent([ana._id], event._id, 'confirmed');
-    await repos.messages.insert({
-      eventId: event._id,
-      speakerId: ana._id,
-      kind: 'thank_you',
-      channel: 'email',
-      round: 1,
-      subject: 's',
-      body: 'b',
-      facts: {},
-      reason: 'earlier',
-      needsApproval: false,
-      status: 'sent',
-      idempotencyKey: `${event._id}:${ana._id}:thank_you:1`,
-      sentAt: '2026-04-19T10:00:00.000Z',
-    });
-    await h.service.removeFromEvent(ana._id, event._id, 'gone');
-    const r = await h.service.run(event._id, { now: day('2026-11-20') });
-    expect(r.created).toEqual([]);
-  });
 });
 
 describe('speakers appear as name + id in CLI output', () => {
@@ -231,7 +197,7 @@ describe('speakers appear as name + id in CLI output', () => {
     expect(who('Ana Pires', 'a'.repeat(24))).toBe(`Ana Pires (${'a'.repeat(24)})`);
   });
 
-  it('the service gives the CLI the names (run output) and the ids (list and show)', async () => {
+  it('the service gives the CLI the names and the ids (list and show)', async () => {
     const { h, event, ana, rui } = await world();
     await h.service.addToEvent([ana._id, rui._id], event._id, 'invited');
     const names = await h.service.speakerNames([ana._id, rui._id, 'f'.repeat(24)]);
@@ -241,7 +207,7 @@ describe('speakers appear as name + id in CLI output', () => {
       { eventId: event._id, speakerId: ana._id, kind: 'invitation', on: '2026-11-01', by: 'me' },
       day('2026-11-02'),
     );
-    const listed = await h.service.list(event._id, day('2026-11-20'));
+    const listed = await h.service.list(event._id);
     expect(listed.rows.map((r) => [r.name, r.speakerId])).toContainEqual(['Ana Pires', ana._id]);
     expect(listed.messages.map((m) => [m.speakerName, m.speakerId])).toContainEqual([
       'Ana Pires',

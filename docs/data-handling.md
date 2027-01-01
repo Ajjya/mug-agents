@@ -77,9 +77,8 @@ What this means for the provider:
   what the system sees.
 - **Where the full body lives:** MongoDB (`inbound_messages`, classification `personal`, never embedded into the
   public corpus), behind one explicit accessor that only the inbox module and its CLI may call (a source scan
-  enforces it). Nothing downstream (the Speakers agent, drafting, retrieval) ever reads it: they consume the validated
-  summary and domain fields. The message-writing code (off) is therefore given extracted fields, not the
-  sender's wording: that is the price of the boundary. The parked Gmail drafts code (off) quotes the original under a
+  enforces it). Nothing downstream ever reads it: the rest consumes the validated
+  summary and domain fields. The parked Gmail drafts code (off) quotes the original under a
   reply; nothing in `src/` or `scripts/` can import it.
 - **What the model can do:** nothing. The call has no tools, its output is validated against a strict schema that
   contains no ids, status values or normalised dates, and the summary changes no domain record (it raises a task for

@@ -48,7 +48,7 @@ export function formatPollReport(
   if (platform.length > 0) {
     const total = platform.reduce((n, [, c]) => n + c, 0);
     out.push(
-      `Platform mail (kept, no task, never linked, never pauses a chase): ${String(total)}: ${platform.map(([a, c]) => `${a} ${String(c)}`).join(', ')}.`,
+      `Platform mail (kept, no task, never linked): ${String(total)}: ${platform.map(([a, c]) => `${a} ${String(c)}`).join(', ')}.`,
     );
   }
   return out;

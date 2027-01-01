@@ -3,28 +3,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { chooseDelivery } from '../../src/agents/speakers/delivery.js';
-import { buildFacts } from '../../src/agents/speakers/drafting.js';
 import { SpeakerInputSchema } from '../../src/domain/speaker.schema.js';
 import { seedSpeakers } from '../../src/retrieval/seed-speakers.js';
 import { FIXTURE_WRITES, InMemorySpeakersRepository } from '../support/in-memory.repositories.js';
 import { SAMPLE } from '../support/store-suite.js';
-
-const EVENT = {
-  _id: 'a'.repeat(24),
-  title: 'Winter Meetup',
-  date: '2026-12-12T00:00:00.000Z',
-  agenda: [],
-};
-const facts = (speaker: { name: string; preferredName?: string }) =>
-  buildFacts({
-    event: EVENT,
-    speaker: { _id: 'd'.repeat(24), ...speaker },
-    venue: null,
-    kind: 'chase_reply',
-    now: new Date('2026-11-01T09:00:00Z'),
-    replyDays: 7,
-    timeZone: 'Europe/Lisbon',
-  }).speaker_name;
 
 describe('preferredName', () => {
   it('is optional and cannot be blank', () => {
@@ -33,14 +15,6 @@ describe('preferredName', () => {
     expect(SpeakerInputSchema.safeParse({ ...base, preferredName: 'Al' }).success).toBe(true);
     expect(SpeakerInputSchema.safeParse({ ...base, preferredName: '  ' }).success).toBe(false);
   });
-
-  it('is the greeting name when present, else the full name exactly as stored', () => {
-    expect(facts({ name: 'Ana Maria de Souza e Silva', preferredName: 'Ana' })).toBe('Ana');
-    // No guessing: a long, multi-part name is used whole, never cut to a "first name".
-    expect(facts({ name: 'Ana Maria de Souza e Silva' })).toBe('Ana Maria de Souza e Silva');
-    expect(facts({ name: 'Nguyễn Thị Minh Khai' })).toBe('Nguyễn Thị Minh Khai');
-  });
-
   it('seeds from the seed file, and a change is an update (a human wrote it)', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'seed-pref-'));
     cpSync(SAMPLE, dir, { recursive: true });

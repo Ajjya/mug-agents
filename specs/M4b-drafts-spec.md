@@ -1,6 +1,7 @@
 # M4b — Gmail drafts (spec for Claude Code)
 
 **Status: off since 30 December 2026.** The mailbox is read-only; the code is kept in `parked/drafts/`.
+Since 1 January 2027 nothing writes the messages it would push: the Speakers agent was removed (docs/agents.md).
 
 Project: **mug-agents**. Milestone: **M4b**.
 Depends on M0–M4a merged, including the triage work of 1–5 December.
@@ -139,7 +140,7 @@ npm run drafts -- status                      # DB against Gmail: appended, supe
 ```
 
 Dry run is the default for `push`, as with `repair-bodies`. `pending` also prints
-the messages that are *not* eligible and why — a speaker with no email address
+the messages that are _not_ eligible and why — a speaker with no email address
 should be visible here, not silently absent.
 
 ## 10. Tests

@@ -1,5 +1,4 @@
 import type { ThreadView } from '../graph/runtime.js';
-import { parseThreadId } from '../graph/thread.js';
 import {
   type ApprovalDecision,
   type ApprovalPayload,
@@ -41,7 +40,7 @@ export function formatReview(review: PlanReviewPayload): string {
   return out.join('\n');
 }
 
-/** Speaker drafts a human is asked to approve: recipient, kind, reason, then the text. */
+/** Speaker drafts a stored request asked about: recipient, kind, reason, then the text. */
 function formatSpeakerReview(review: SpeakerReviewPayload): string {
   const out: string[] = [
     `Event ${review.eventId}: ${review.eventTitle}`,
@@ -58,11 +57,6 @@ function formatSpeakerReview(review: SpeakerReviewPayload): string {
       ...d.body.split('\n').map((l) => `    ${l}`),
     );
   }
-  out.push(
-    '',
-    'approve: every draft becomes "approved" (send it now). edit: remove drafts from the --json',
-    'payload; kept drafts are approved, removed ones rejected. reject: all rejected.',
-  );
   return out.join('\n');
 }
 
@@ -124,15 +118,8 @@ export function formatRequest(
 
 /** How a run ended, one line. */
 export function formatThreadOutcome(thread: ThreadView): string {
-  const parsed = parseThreadId(thread.threadId);
-  const speakers = parsed.ok && parsed.value.purpose === 'speakers';
   switch (thread.status) {
     case 'completed':
-      if (speakers) {
-        return thread.outcome === 'rejected'
-          ? 'Run ended: drafts rejected at review (kept as "rejected"; nothing is deleted).'
-          : `Run ended: drafts recorded (${String(thread.persisted?.created ?? 0)} new, ${String(thread.persisted?.skipped ?? 0)} already existed).`;
-      }
       return thread.outcome === 'rejected'
         ? 'Run ended: plan rejected, nothing persisted.'
         : `Run ended: plan persisted (${String(thread.persisted?.created ?? 0)} tasks created, ${String(thread.persisted?.skipped ?? 0)} already existed).`;

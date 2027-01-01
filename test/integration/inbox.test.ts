@@ -104,7 +104,7 @@ describe('the inbox module validates its configuration at boot (spec 1.4)', () =
 });
 
 describe('poll -> store -> triage -> link on MongoDB, with a fake Gmail and a stub model', () => {
-  it('stores, links, sets lastInboundAt, keeps the body behind getRawBody, and a second poll adds nothing', async () => {
+  it('stores, links, keeps the body behind getRawBody, and a second poll adds nothing', async () => {
     const { app, gmail, prompts } = await boot(
       cfg({ GMAIL_LABEL: 'mug-agents', GMAIL_CANDIDATE_LABEL: 'mug-maybe' }),
     );
@@ -146,10 +146,7 @@ describe('poll -> store -> triage -> link on MongoDB, with a fake Gmail and a st
     expect(m1).not.toHaveProperty('bodyText');
     expect(await inbound.getRawBody(m1?._id ?? '')).toContain('I would love to speak'); // through the one door
     const after = await speakers.findById(w._id);
-    expect(after?.perEvent[0]).toMatchObject({
-      status: 'invited',
-      lastInboundAt: '2026-10-27T09:30:00.000Z',
-    });
+    expect(after?.perEvent).toEqual(w.perEvent);
     expect(after?.name).toBe(w.name);
 
     // A second poll over the same mailbox: nothing duplicated, no body fetched, no model call (unique gmailId).

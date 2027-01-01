@@ -2,21 +2,16 @@ import { userInfo } from 'node:os';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import { EventNotFoundError } from '../src/agents/planner/plan-persistence.js';
-import {
-  PendingDecisionUndeliveredError,
-  SpeakersRunInterruptedError,
-  SpeakersService,
-} from '../src/agents/speakers/speakers.service.js';
+import { SpeakersService } from '../src/agents/speakers/speakers.service.js';
 import {
   MessageNotFoundError,
   MessageNotSendableError,
   SpeakerNotFoundError,
   SpeakerNotInEventError,
 } from '../src/agents/speakers/speakers.store.js';
-import { writesMessages } from '../src/agents/speakers/autonomy.js';
 import { who } from '../src/agents/speakers/format.js';
 import { IllegalTransitionError } from '../src/agents/speakers/transitions.js';
-import { DRAFT_KINDS, MESSAGE_KINDS } from '../src/domain/message.schema.js';
+import { MESSAGE_KINDS } from '../src/domain/message.schema.js';
 import { SPEAKER_STATUSES } from '../src/domain/speaker.schema.js';
 import { EmbeddingMismatchError, EmbeddingUnavailableError } from '../src/retrieval/embedder.js';
 import { SpeakerSuggester } from '../src/retrieval/suggest-speakers.js';
@@ -24,21 +19,14 @@ import { runCli } from './cli.js';
 
 const USAGE = `Usage: npm run speakers -- <command> [options]
 
-  run --event <id> [--now <ISO>] [--redraft <kind> --speaker <id>]
-                                       run the pipeline: print who is due a message (you write it) and
-                                       raise the tasks. Writing drafts is OFF, so no model is called,
-                                       and --redraft is refused. When on, --redraft asks for a NEW round of a kind whose draft you rejected
-                                       (the rejected draft stays on record; wording is never edited)
-  list --event <id> [--now <ISO>] [--all]
-                                       pipeline table: speaker, status, last sent, next action, then
-                                       the event's messages. Superseded and rejected drafts are hidden
-                                       unless --all
+  list --event <id> [--all]            pipeline table: speaker, status, last sent, then the event's
+                                       messages. Superseded and rejected drafts are hidden unless --all
   show <messageId>                     one draft, readable (copy it out from here)
-  sent <messageId> [--by <name>]       record that you sent it; chases are measured from now
+  sent <messageId> [--by <name>]       record that you sent it
   sent --speaker <id> --event <id> --kind <kind> --on <date> [--round <n>] [--by <name>]
                                        record a send done OUTSIDE this system (no draft exists): a
-                                       message already sent, no text, dated --on; chases measure from
-                                       that date. Recording the same send again changes nothing
+                                       message already sent, no text, dated --on.
+                                       Recording the same send again changes nothing
   add <speakerId> --event <id> [--status idea]
   add --speakers <id,id,id> --event <id> [--status idea]
                                        START speakers in the event's pipeline: creates each one's entry
@@ -57,7 +45,7 @@ const USAGE = `Usage: npm run speakers -- <command> [options]
                                        already in its pipeline are marked
 
 No command here writes message text (switched off 30 Dec 2026) and nothing is ever sent: you write and send
-it yourself, then say so with "sent --speaker". Approvals go through: npm run approvals -- list`;
+it yourself, then say so with "sent --speaker".`;
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -69,7 +57,6 @@ const { values, positionals } = parseArgs({
     reason: { type: 'string' },
     by: { type: 'string' },
     topic: { type: 'string' },
-    redraft: { type: 'string' },
     speaker: { type: 'string' },
     kind: { type: 'string' },
     on: { type: 'string' },
@@ -99,102 +86,16 @@ runCli(
   async (app, config) => {
     const service = app.get(SpeakersService, { strict: false });
     switch (command) {
-      case 'run': {
-        if (!values.event) return usage();
-        if (values.redraft && !values.speaker) {
-          console.error('--redraft <kind> needs --speaker <id>');
-          return 2;
-        }
-        const writing = writesMessages();
-        if (values.redraft && !writing) {
-          console.error(
-            '--redraft: the agent writes no messages (switched off, src/approvals/autonomy.ts). Write it yourself, then record it with: speakers sent --speaker',
-          );
-          return 2;
-        }
-        const r = await service.run(values.event, {
-          now,
-          ...(values.redraft && values.speaker
-            ? {
-                redraft: [
-                  { speakerId: values.speaker, kind: z.enum(DRAFT_KINDS).parse(values.redraft) },
-                ],
-              }
-            : {}),
-        });
-        if (r.replaced) {
-          console.log(
-            `The pending approval request ${r.replaced} was retired (expired, not deleted); its unapproved drafts are in this run's request.\n`,
-          );
-        }
-        const d = r.decision;
-        const names = await service.speakerNames([
-          ...(d?.actions ?? []).map((a) => a.speakerId),
-          ...(d?.outreach ?? []).map((o) => o.speakerId),
-          ...(d?.noContact ?? []).map((a) => a.speakerId),
-          ...(d?.blocked ?? []).map((b) => b.speakerId),
-        ]);
-        const w = (id: string): string => who(names.get(id) ?? id, id);
-        console.log(
-          `${writing ? 'PLANNED' : 'DUE, WRITE THESE YOURSELF'} (${String(d?.actions.length ?? 0)})`,
-        );
-        for (const a of d?.actions ?? []) {
-          console.log(
-            `  ${w(a.speakerId)}  ${a.kind} #${String(a.round)}  [${a.delivery.replace(':', ' on ')}${a.delivery === 'email' ? '' : ', by hand'}]  ${a.reason}`,
-          );
-        }
-        if (d && d.outreach.length > 0) {
-          console.log(
-            `\nREACH OUT YOURSELF (${String(d.outreach.length)}): the agent never writes the first message; one task each, no draft`,
-          );
-          for (const o of d.outreach) console.log(`  ${w(o.speakerId)}  ${o.reason}`);
-        }
-        if (d && d.noContact.length > 0) {
-          console.log(
-            `\nNO CONTACT DETAILS (${String(d.noContact.length)}): due, but no address or handle; one task each, no draft`,
-          );
-          for (const a of d.noContact)
-            console.log(`  ${w(a.speakerId)}  ${a.kind} #${String(a.round)}`);
-        }
-        if (d && d.blocked.length > 0) {
-          console.log(
-            `\nAT THE CHASE LIMIT (${String(d.blocked.length)}): a task each, no message`,
-          );
-          for (const b of d.blocked) console.log(`  ${w(b.speakerId)}  ${b.kind}  ${b.reason}`);
-        }
-        for (const note of d?.notes ?? []) console.log(`\nNote: ${note}`);
-        if (writing) console.log(`\nDRAFTS WRITTEN (${String(r.created.length)})`);
-        else if (d && d.actions.length > 0)
-          console.log(
-            `\nOnce sent: npm run speakers -- sent --speaker <id> --event ${values.event} --kind <kind> --on <date>`,
-          );
-        for (const m of r.created) {
-          console.log(
-            `  ${m._id}  ${m.kind} #${String(m.round)}  ${m.needsApproval ? 'needs approval' : 'draft'}  "${m.subject}"`,
-          );
-        }
-        if (r.existing > 0)
-          console.log(`  (${String(r.existing)} already existed: not written again)`);
-        if (r.tasksCreated > 0) console.log(`Tasks created: ${String(r.tasksCreated)}`);
-        if (r.superseded > 0) console.log(`Drafts superseded: ${String(r.superseded)}`);
-        if (r.status === 'awaiting_approval') {
-          console.log(`\nWaiting for approval: npm run approvals -- show ${r.requestId ?? '<id>'}`);
-        }
-        console.log(`Model calls: ${String(r.calls.length)}`);
-        return 0;
-      }
       case 'list': {
         if (!values.event) return usage();
-        const { rows, notes, messages, hidden } = await service.list(values.event, now, {
+        const { rows, messages, hidden } = await service.list(values.event, {
           all: values.all === true,
         });
         const pad = (s: string, n: number) => (s.length >= n ? s : s + ' '.repeat(n - s.length));
-        console.log(`${pad('SPEAKER', 56)}${pad('STATUS', 19)}${pad('LAST SENT', 28)}NEXT`);
+        console.log(`${pad('SPEAKER', 56)}${pad('STATUS', 19)}LAST SENT`);
         for (const r of rows) {
           const last = r.lastSent ? `${r.lastSent.kind} ${r.lastSent.at.slice(0, 10)}` : '-';
-          console.log(
-            `${pad(who(r.name, r.speakerId), 56)}${pad(r.status, 19)}${pad(last, 28)}${r.next}`,
-          );
+          console.log(`${pad(who(r.name, r.speakerId), 56)}${pad(r.status, 19)}${last}`);
         }
         console.log(`\nMESSAGES (${String(messages.length)})`);
         for (const m of messages) {
@@ -210,9 +111,8 @@ runCli(
           console.log(
             `  (${String(hidden)} superseded or rejected hidden: use --all to show them)`,
           );
-        for (const n of notes) console.log(`\nNote: ${n}`);
         console.log(
-          '\nThe pipeline is only as current as what it has been told: nothing reads replies yet.',
+          '\nThe pipeline is only as current as what it has been told: a reply changes no status.',
         );
         return 0;
       }
@@ -334,7 +234,6 @@ runCli(
       err instanceof SpeakerNotInEventError ||
       err instanceof SpeakerNotFoundError ||
       err instanceof IllegalTransitionError ||
-      err instanceof PendingDecisionUndeliveredError ||
       err instanceof EmbeddingUnavailableError ||
       err instanceof EmbeddingMismatchError
     ) {
@@ -344,10 +243,6 @@ runCli(
     if (err instanceof z.ZodError) {
       console.error(`Invalid input:\n${z.prettifyError(err)}`);
       return 2;
-    }
-    if (err instanceof SpeakersRunInterruptedError) {
-      console.error(err.message);
-      return err.message.startsWith('Provider') ? 3 : 4;
     }
     return undefined;
   },

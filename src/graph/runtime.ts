@@ -94,7 +94,7 @@ interface GraphRuntimeOptions<R> {
 /**
  * The only code that talks to a compiled approval graph: start, resume with a decision, continue
  * after a failure, and look at a thread. A thread that ends is stamped for expiry; a thread that is
- * paused or failed is left alone, so it stays resumable. One per thread purpose (plan, speakers).
+ * paused or failed is left alone, so it stays resumable. One per thread purpose.
  */
 export class GraphRuntime<R = unknown> {
   readonly purpose: ThreadPurpose;

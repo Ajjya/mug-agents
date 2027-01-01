@@ -3,24 +3,17 @@ import type { Event } from '../../domain/event.schema.js';
 import {
   type Message,
   type MessageChannel,
-  type MessageFacts,
-  type DraftKind,
   type MessageKind,
   isRecordedOutside,
   messageIdempotencyKey,
   recordedBy,
 } from '../../domain/message.schema.js';
-import type { Organisation } from '../../domain/organisation.schema.js';
 import type { Speaker, SpeakerStatus } from '../../domain/speaker.schema.js';
-import type { Task } from '../../domain/task.schema.js';
 import { DuplicateKeyError } from '../../repositories/base.repository.js';
 import type { EventsRepository } from '../../repositories/events.repository.js';
 import type { MessagesRepository } from '../../repositories/messages.repository.js';
-import type { OrganisationsRepository } from '../../repositories/organisations.repository.js';
 import type { SpeakersRepository } from '../../repositories/speakers.repository.js';
-import type { TasksRepository } from '../../repositories/tasks.repository.js';
 import { EventNotFoundError, allPages } from '../planner/plan-persistence.js';
-import type { BlockedItem } from './decide.js';
 import { channelOf, chooseDelivery } from './delivery.js';
 import { assertTransition } from './transitions.js';
 
@@ -43,19 +36,6 @@ export class SpeakerNotInEventError extends Error {
   }
 }
 
-/**
- * The second layer of the structural guarantee (the first is decideActions): a draft for a speaker to whom
- * no message of ours has ever been marked sent is refused at the write. The agent never writes first contact.
- */
-class FirstContactError extends Error {
-  constructor(public readonly speakerId: string) {
-    super(
-      `Refusing to draft for ${speakerId}: no message of ours has ever been sent to them. The first message is yours to write, by hand.`,
-    );
-    this.name = 'FirstContactError';
-  }
-}
-
 export class MessageNotFoundError extends Error {
   constructor(public readonly messageId: string) {
     super(`No message with id ${messageId}`);
@@ -73,75 +53,21 @@ export class MessageNotSendableError extends Error {
   }
 }
 
-/** A draft as the graph produced it, before it has an id. */
-export interface DraftRecord {
-  eventId: string;
-  speakerId: string;
-  kind: DraftKind;
-  round: number;
-  reason: string;
-  subject: string;
-  body: string;
-  facts: MessageFacts;
-  needsApproval: boolean;
-  /** Where it is delivered: `email`, or the handle a person sends it on by hand. */
-  channel: MessageChannel;
-}
-
 export interface LoadedPipeline {
   event: Event;
-  venue: Organisation | null;
   speakers: Speaker[];
   messages: Message[];
-  /** Speakers who have had any message marked sent, for any event (first contact otherwise). */
-  priorSent: string[];
-}
-
-const PENDING = new Set(['draft', 'approved']);
-
-const sendKey = (messageId: string): string => `send:${messageId}`;
-const FIND_CONTACT_KEY = 'find-contact';
-/** One task per (event, speaker): you write the first message yourself. */
-const REACH_OUT_KEY = 'reach-out';
-
-/** `chase-limit:<kind>` on a task with relatedSpeakerId: the blocked item's natural key. */
-const chaseLimitKey = (kind: MessageKind): string => `chase-limit:${kind}`;
-
-const KIND_LABEL: Record<MessageKind, string> = {
-  invitation: 'the invitation',
-  chase_reply: 'the invitation',
-  chase_abstract: 'the abstract',
-  chase_bio: 'the bio',
-  chase_photo: 'the photo',
-  chase_slides: 'the slides',
-  thank_you: 'the thank-you',
-};
-
-const chases = (n: number): string => `${String(n)} ${n === 1 ? 'chase' : 'chases'} unanswered`;
-
-/** The task a blocked item becomes. */
-export function blockedTaskTitle(speakerName: string, item: BlockedItem): string {
-  const about = `Call ${speakerName} about ${KIND_LABEL[item.kind]}`;
-  if (item.why === 'limit') return `${about} — ${chases(item.roundsSent)}`;
-  return item.roundsSent > 0
-    ? `${about} — ${chases(item.roundsSent)}, too close to the event to chase again`
-    : `${about} — too close to the event to chase by email`;
 }
 
 /**
- * Everything the Speakers agent reads and writes. It WRITES only `messages`, `tasks` and
- * `speakers.perEvent[].status`: never a speaker (no insert, no name/email/bio/photo), never an event.
- * Every write is idempotent by natural key, so a node re-run after a resume writes nothing twice.
+ * Everything the `speakers` commands read and write. It WRITES only `messages` (a send, recorded) and
+ * `speakers.perEvent[]`: never a speaker (no insert, no name/email/bio/photo), never an event.
  */
 export class SpeakerPipelineStore {
   constructor(
     private readonly events: EventsRepository,
     private readonly speakers: SpeakersRepository,
-    private readonly organisations: OrganisationsRepository,
     private readonly messages: MessagesRepository,
-    private readonly tasks: TasksRepository,
-    /** Owner of tasks the agent creates for a human. */
-    private readonly taskOwner: string,
   ) {}
 
   async mustFindEvent(eventId: string): Promise<Event> {
@@ -152,224 +78,16 @@ export class SpeakerPipelineStore {
 
   async load(eventId: string): Promise<LoadedPipeline> {
     const event = await this.mustFindEvent(eventId);
-    const venue = event.venueOrganisationId
-      ? await this.organisations.findById(event.venueOrganisationId)
-      : null;
     const speakers = await allPages((after) =>
       this.speakers.findByEventId(event._id, { limit: 200, ...(after ? { after } : {}) }),
     );
-    const messages = await this.eventMessages(event._id);
-    const priorSent: string[] = [];
-    for (const s of speakers) {
-      const sent = await this.messages.findBySpeakerAndStatus(s._id, 'sent', { limit: 1 });
-      if (sent.items.length > 0) priorSent.push(s._id);
-    }
-    return { event, venue, speakers, messages, priorSent };
+    return { event, speakers, messages: await this.eventMessages(event._id) };
   }
 
   async eventMessages(eventId: string): Promise<Message[]> {
     return await allPages((after) =>
       this.messages.findByEventId(eventId, { limit: 200, ...(after ? { after } : {}) }),
     );
-  }
-
-  /** Inserts a draft unless its natural key exists; returns the stored one either way. */
-  async upsertDraft(draft: DraftRecord): Promise<{ message: Message; created: boolean }> {
-    if (
-      (await this.messages.findBySpeakerAndStatus(draft.speakerId, 'sent', { limit: 1 })).items
-        .length === 0
-    ) {
-      throw new FirstContactError(draft.speakerId);
-    }
-    const idempotencyKey = messageIdempotencyKey(
-      draft.eventId,
-      draft.speakerId,
-      draft.kind,
-      draft.round,
-    );
-    const existing = await this.messages.findByIdempotencyKey(idempotencyKey);
-    if (existing) return { message: existing, created: false };
-    try {
-      const message = await this.messages.insert({
-        ...draft,
-        status: 'draft',
-        idempotencyKey,
-      });
-      return { message, created: true };
-    } catch (err) {
-      if (!(err instanceof DuplicateKeyError)) throw err;
-      const raced = await this.messages.findByIdempotencyKey(idempotencyKey);
-      if (!raced) throw err;
-      return { message: raced, created: false };
-    }
-  }
-
-  /** Marks an unsent draft superseded. A no-op once it is sent, rejected or already superseded. */
-  async supersede(messageId: string): Promise<boolean> {
-    const current = await this.messages.findById(messageId);
-    if (!current || !PENDING.has(current.status)) return false;
-    // Re-checked inside the retry: a concurrent `sent` wins and the status is left as it is.
-    const updated = await this.messages.updateWithRetry(messageId, (m) => ({
-      status: PENDING.has(m.status) ? 'superseded' : m.status,
-    }));
-    if (updated?.status === 'superseded') await this.closeSendTask(updated, 'cancelled');
-    return updated?.status === 'superseded';
-  }
-
-  /** One task per (event, speaker, kind) at the chase limit. */
-  async ensureBlockedTask(
-    eventId: string,
-    item: BlockedItem,
-    speakerName: string,
-  ): Promise<{ task: Task; created: boolean }> {
-    const key = chaseLimitKey(item.kind);
-    const existing = (
-      await allPages((after) =>
-        this.tasks.findByEventId(eventId, { limit: 200, ...(after ? { after } : {}) }),
-      )
-    ).find(
-      (t) =>
-        t.milestoneKey === key &&
-        t.relatedSpeakerId?.toLowerCase() === item.speakerId.toLowerCase(),
-    );
-    if (existing) return { task: existing, created: false };
-    const task = await this.tasks.insert({
-      title: blockedTaskTitle(speakerName, item),
-      owner: this.taskOwner,
-      status: 'open',
-      source: 'agent',
-      relatedEventId: eventId,
-      relatedSpeakerId: item.speakerId,
-      milestoneKey: key,
-    });
-    return { task, created: true };
-  }
-
-  /** The task for one message a person sends by hand, if it exists. Natural key: `send:<message id>`. */
-  private async findSendTask(eventId: string, messageId: string): Promise<Task | undefined> {
-    return (
-      await allPages((after) =>
-        this.tasks.findByEventId(eventId, { limit: 200, ...(after ? { after } : {}) }),
-      )
-    ).find((t) => t.milestoneKey === sendKey(messageId));
-  }
-
-  /**
-   * "Send to <name> on <channel>": one task per drafted message whose channel a person sends on by hand,
-   * so a draft nobody pastes into LinkedIn cannot be forgotten. Idempotent by message.
-   */
-  async ensureSendTask(
-    message: Pick<Message, '_id' | 'eventId' | 'speakerId' | 'channel'>,
-    speakerName: string,
-  ): Promise<{ task: Task; created: boolean }> {
-    const existing = await this.findSendTask(message.eventId, message._id);
-    if (existing) return { task: existing, created: false };
-    const task = await this.tasks.insert({
-      title: `Send to ${speakerName} on ${message.channel}`,
-      owner: this.taskOwner,
-      status: 'open',
-      source: 'agent',
-      relatedEventId: message.eventId,
-      relatedSpeakerId: message.speakerId,
-      milestoneKey: sendKey(message._id),
-    });
-    return { task, created: true };
-  }
-
-  /** A task for a message that was sent or no longer applies is finished with it. Only ever closes an open one. */
-  private async closeSendTask(message: Message, status: 'done' | 'cancelled'): Promise<void> {
-    const task = await this.findSendTask(message.eventId, message._id);
-    if (task && (task.status === 'open' || task.status === 'doing')) {
-      await this.tasks.updateWithRetry(task._id, () =>
-        status === 'cancelled'
-          ? { status, cancelledReason: 'the message it was for was superseded before it was sent' }
-          : { status },
-      );
-    }
-  }
-
-  /**
-   * "Reach out to <name> about <event>": one task per (event, speaker), carrying a SUGGESTION (never a draft).
-   * Idempotent: a task for this pair that exists, in any status, is not created again.
-   */
-  async ensureOutreachTask(
-    eventId: string,
-    speakerId: string,
-    speakerName: string,
-    eventTitle: string,
-    suggestion: string,
-  ): Promise<{ task: Task; created: boolean }> {
-    const existing = (
-      await allPages((after) =>
-        this.tasks.findByEventId(eventId, { limit: 200, ...(after ? { after } : {}) }),
-      )
-    ).find(
-      (t) =>
-        t.milestoneKey === REACH_OUT_KEY &&
-        t.relatedSpeakerId?.toLowerCase() === speakerId.toLowerCase(),
-    );
-    if (existing) return { task: existing, created: false };
-    const task = await this.tasks.insert({
-      title: `Reach out to ${speakerName} about ${eventTitle}`,
-      notes: suggestion,
-      owner: this.taskOwner,
-      status: 'open',
-      source: 'agent',
-      relatedEventId: eventId,
-      relatedSpeakerId: speakerId,
-      milestoneKey: REACH_OUT_KEY,
-    });
-    return { task, created: true };
-  }
-
-  /** One task per (event, speaker) when something is due and there is no way to reach them at all. */
-  async ensureFindContactTask(
-    eventId: string,
-    speakerId: string,
-    speakerName: string,
-  ): Promise<{ task: Task; created: boolean }> {
-    const existing = (
-      await allPages((after) =>
-        this.tasks.findByEventId(eventId, { limit: 200, ...(after ? { after } : {}) }),
-      )
-    ).find(
-      (t) =>
-        t.milestoneKey === FIND_CONTACT_KEY &&
-        t.relatedSpeakerId?.toLowerCase() === speakerId.toLowerCase(),
-    );
-    if (existing) return { task: existing, created: false };
-    const task = await this.tasks.insert({
-      title: `Find contact details for ${speakerName}`,
-      owner: this.taskOwner,
-      status: 'open',
-      source: 'agent',
-      relatedEventId: eventId,
-      relatedSpeakerId: speakerId,
-      milestoneKey: FIND_CONTACT_KEY,
-    });
-    return { task, created: true };
-  }
-
-  /** Applies a review outcome to drafts still in `draft`; anything else is left as it is. */
-  async review(
-    ids: readonly string[],
-    outcome:
-      | { status: 'approved'; approvalRequestId: string }
-      | { status: 'rejected'; reason: string; at: string },
-  ): Promise<number> {
-    let changed = 0;
-    for (const id of ids) {
-      const current = await this.messages.findById(id);
-      if (current?.status !== 'draft') continue;
-      const updated = await this.messages.updateWithRetry(id, (m) => {
-        if (m.status !== 'draft') return { status: m.status };
-        return outcome.status === 'approved'
-          ? { status: 'approved', approvalRequestId: outcome.approvalRequestId }
-          : { status: 'rejected', rejectionReason: outcome.reason, rejectedAt: outcome.at };
-      });
-      if (updated?.status === outcome.status) changed++;
-    }
-    return changed;
   }
 
   async findMessage(messageId: string): Promise<Message> {
@@ -394,7 +112,7 @@ export class SpeakerPipelineStore {
       if (m.status === 'draft' && m.needsApproval) {
         throw new MessageNotSendableError(
           messageId,
-          'it needs approval first (npm run approvals -- list)',
+          'it was never approved, and nothing approves a message any more',
         );
       }
       if (m.status !== 'draft' && m.status !== 'approved') {
@@ -413,7 +131,6 @@ export class SpeakerPipelineStore {
     // parked back to idea) is never undone.
     if (sent.sentAt)
       await this.followStatus(m.kind, m.speakerId, m.eventId, sent.sentAt, now, false);
-    if (sent.status === 'sent') await this.closeSendTask(sent, 'done');
     return sent;
   }
 
@@ -442,7 +159,7 @@ export class SpeakerPipelineStore {
 
   /**
    * A send done outside this system, recorded afterwards: creates a message already `sent`, with no
-   * text and `sentBy` marking it as recorded. Chases then measure from `sentAt` like any other.
+   * text and `sentBy` marking it as recorded.
    * Idempotent: with an explicit round the natural key makes a second call a no-op; without one, a
    * recorded send of the same kind on the same day is the same send.
    */
@@ -539,7 +256,7 @@ export class SpeakerPipelineStore {
 
   /**
    * Starts speakers in an event's pipeline: creates each one's `perEvent` entry (default `idea`). A human act
-   * (`speakers add`), the entry point of the whole agent. Idempotent: a speaker who already has an entry is
+   * (`speakers add`). Idempotent: a speaker who already has an entry is
    * reported as existing and left exactly as they are. All-or-nothing on references: an unknown event or
    * speaker refuses the whole call before anything is written.
    */

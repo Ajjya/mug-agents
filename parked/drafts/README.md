@@ -10,11 +10,15 @@ consent screen and a new token. Reopening it is a deliberate act with that cost:
 1. a credential that can write. This code appends over IMAP, so as it stands it needs `IMAP_USER` and an
    `IMAP_APP_PASSWORD`, which can write to the whole mailbox. Over the Gmail API it needs the new authorisation above, and
    a new writer in place of `drafts-imap.ts`;
-2. `draft_external_message` back to `auto` in `src/approvals/autonomy.ts`, and the three speaker message rows above it,
-   since the Speakers agent writes no messages for this to push while they say `never`;
+2. `draft_external_message` back to `auto` in `src/approvals/autonomy.ts`;
 3. this folder back to `src/drafts/`, `cli.ts` back to `scripts/drafts.ts`, and their imports;
 4. an exception in `test/unit/inbox-imap-access.test.ts`, which allows no mailbox write today, and the two others that
    lost theirs (`inbox-raw-body.test.ts`, `mail-transports.test.ts`).
+
+**1 January 2027: its only source of new messages is gone.** The Speakers agent, which wrote every message this code put
+in Gmail, was removed (docs/agents.md, "Speakers agent"). So this is **two steps from working, not one**: the credential
+and the route above, and something that writes messages: the agent restored from git history and reconnected to the
+approvals and the inbox, or whatever replaces it. Until then a push has only the messages stored before the removal.
 
 What follows is how it worked when it was on.
 
@@ -76,7 +80,7 @@ unique index (another message already holds that `Message-ID`) is reported as th
 ## Manual verification (run once against your real mailbox)
 
 `pending` lists nothing eligible today. To run this, give one speaker in a test event an address you own (not a
-reserved domain), draft for them (`npm run speakers -- run --event <id>`), then:
+reserved domain) and have a draft stored for them (no command writes one since 1 January 2027), then:
 
 1. `npm run drafts -- pending`: what is waiting, and what is not eligible and why.
 2. `npm run drafts -- show <id>`: read the MIME (headers, encoded subject, quoted-printable body).

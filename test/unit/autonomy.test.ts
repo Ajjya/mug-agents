@@ -16,9 +16,6 @@ describe('autonomy policy table', () => {
       plan_review: 'approve',
       send_external_message: 'approve',
       delete_anything: 'never',
-      draft_speaker_message: 'never',
-      chase_in_existing_thread: 'never',
-      thank_you_message: 'never',
       draft_external_message: 'never', // M4b is off: no implementation
     });
   });

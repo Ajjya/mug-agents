@@ -11,7 +11,6 @@ import {
   type DecisionValue,
   DecisionValueSchema,
   isPlanReview,
-  isSpeakerReview,
   payloadKind,
 } from './approval.schema.js';
 import {
@@ -21,7 +20,6 @@ import {
   type ApprovalRequestsRepository,
 } from './approvals.repository.js';
 import { InvalidEditError, assertEditAllowed } from './plan-review.payload.js';
-import { assertSpeakerEditAllowed } from './speaker-review.payload.js';
 
 export const PLANNER_RUNTIME = Symbol('PLANNER_RUNTIME');
 /** Every approval graph's runtime, one per thread purpose. */
@@ -44,8 +42,6 @@ export function assertEditMatches(original: ApprovalPayload, edited: ApprovalPay
     ]);
   }
   if (isPlanReview(original) && isPlanReview(edited)) assertEditAllowed(original, edited);
-  if (isSpeakerReview(original) && isSpeakerReview(edited))
-    assertSpeakerEditAllowed(original, edited);
 }
 
 export class ApprovalNotFoundError extends Error {
@@ -190,7 +186,15 @@ export class ApprovalsService {
     const request = await this.mustFind(requestId);
     return {
       request,
-      thread: await this.runtimeFor(request.threadId).inspect(request.threadId),
+      // A request of a graph that is gone (the Speakers agent's) is still shown, with no thread to look at.
+      thread: (await this.runtimes
+        .find((r) => r.owns(request.threadId))
+        ?.inspect(request.threadId)) ?? {
+        threadId: request.threadId,
+        status: 'none',
+        next: [],
+        calls: [],
+      },
       decision: await this.decisions.findByRequestId(request._id),
     };
   }
