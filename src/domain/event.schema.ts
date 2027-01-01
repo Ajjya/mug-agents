@@ -375,10 +375,19 @@ export const isPublishedOutput = (o: string): o is PublishedOutput =>
   (PUBLISHED_OUTPUTS as readonly string[]).includes(o);
 
 /**
- * What can wait as `produced`: those, and the expense report, which is not published. It is two files the organiser
+ * The texts a chat writes and hands over: those, and the MC script, which is not published. The organiser reads from it on
+ * the evening, so it has no URL and no image, and nothing is recorded afterwards.
+ */
+export const CHAT_OUTPUTS = [...PUBLISHED_OUTPUTS, 'mc_script'] as const;
+export type ChatOutput = (typeof CHAT_OUTPUTS)[number];
+export const isChatOutput = (o: string): o is ChatOutput =>
+  (CHAT_OUTPUTS as readonly string[]).includes(o);
+
+/**
+ * What can wait as `produced`: those, and the expense report, which is not published either. It is two files the organiser
  * attaches to the closing form, so it has no URL, and it is done by `event produced`.
  */
-export const HANDED_OVER_OUTPUTS = [...PUBLISHED_OUTPUTS, 'expense_report'] as const;
+export const HANDED_OVER_OUTPUTS = [...CHAT_OUTPUTS, 'expense_report'] as const;
 export type HandedOverOutput = (typeof HANDED_OVER_OUTPUTS)[number];
 
 /** Where a published output is: a web address, never another scheme. */

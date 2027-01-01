@@ -372,6 +372,7 @@ describe('M9 wants(): which output waits on which field', () => {
         produced: [
           { output: 'listing', on: '2026-12-10' },
           { output: 'event_deck', on: '2026-12-10' },
+          { output: 'mc_script', on: '2026-12-10' },
         ],
       }),
       now,

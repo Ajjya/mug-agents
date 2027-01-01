@@ -7,6 +7,7 @@ import { organisationNamed } from '../src/domain/event-identity.js';
 import {
   EVENT_PHASES,
   LocalTimeSchema,
+  isChatOutput,
   isPublishedOutput,
   PRODUCED_OUTPUTS,
   PUBLISHED_OUTPUTS,
@@ -97,7 +98,8 @@ the proposals are printed and nothing is written.
                                 For ${PUBLISHED_OUTPUTS.join(', ')} that means published, and needs --url
   handover <id> --what <output> [--speaker <id>] --file <text file> [--image <file>]
                                 what a generator calls when it finishes: the text (and image) of an announcement, a
-                                speaker_post, the listing or a thank_you_post exists, and is NOT published. Files are
+                                speaker_post, the listing or a thank_you_post exists, and is NOT published; or the text of the
+                                mc_script, which is only read from (no --image). Files are
                                 copied into the event's folder. Asks nothing: no fact changes. Waiting ones: GET /api/waiting
   import --file <doc.docx> (--title "..." [--phase <p>] | --event <id>)
                                 reads your event document IN CODE (no model) and proposes every field it can fill,
@@ -353,7 +355,7 @@ runCli(
         case 'handover': {
           const e = await admin.find(eventArg(target));
           const output = values.what;
-          if (!output || !isPublishedOutput(output) || !values.file) return usage();
+          if (!output || !isChatOutput(output) || !values.file) return usage();
           if ((output === 'speaker_post') !== (values.speaker !== undefined))
             throw new UsageError('--speaker is given for a speaker_post, and only for one');
           const from = values.image ? sourceOfImage(values.image, process.cwd()) : undefined;
@@ -368,7 +370,9 @@ runCli(
             },
             'event handover',
           );
-          console.log(`Produced, not published yet: ${output}\n  ${h.text ?? ''}`);
+          console.log(
+            `${isPublishedOutput(output) ? 'Produced, not published yet' : 'Kept, to read from'}: ${output}\n  ${h.text ?? ''}`,
+          );
           if (h.image)
             console.log(
               `  ${h.image}\n  ${h.imageFrom ? imageSourceLine(await ctxOf(await admin.find(e._id)), h.imageFrom) : 'not a slide made here (npm run deck -- slides): the record does not say which deck it is from'}`,

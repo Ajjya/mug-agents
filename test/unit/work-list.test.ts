@@ -5,6 +5,7 @@ import type { RecordContext } from '../../src/events/record-view.js';
 import {
   comparedWith,
   eventWork,
+  MADE,
   remember,
   renderWork,
   workList,
@@ -101,11 +102,31 @@ describe('one event', () => {
   });
 
   it('what nothing produces is not something to do, and nothing is asked for its sake', () => {
-    const none = text(ctx());
-    expect(none).not.toMatch(/MC script|• a run of show/);
-    const t = text(ctx({ runOfShow: [{ kind: 'opening' }] }));
-    expect(t).toMatch(/Ready, and nothing produces it yet\n {2}• MC script$/);
-    expect(t.split('Waiting on you')[0]).not.toContain('MC script');
+    // Every output has a way today: one is without it for this test.
+    const way = MADE['Run of show / MC script'];
+    MADE['Run of show / MC script'] = { way: 'nothing yet', how: 'nothing produces it yet' };
+    try {
+      expect(text(ctx())).not.toMatch(/MC script|• a run of show/);
+      const t = text(ctx({ runOfShow: [{ kind: 'opening' }] }));
+      expect(t).toMatch(/Ready, and nothing produces it yet\n {2}• MC script$/);
+      expect(t.split('Waiting on you')[0]).not.toContain('MC script');
+    } finally {
+      MADE['Run of show / MC script'] = way;
+    }
+  });
+
+  it('the MC script: a run of show is asked for, then a chat writes it, then it is there to read from', () => {
+    expect(text(ctx())).toContain('• a run of show: 1 output behind this');
+    const ros = { runOfShow: [{ kind: 'opening' as const }] };
+    expect(text(ctx(ros))).toContain('• MC script: in a chat');
+    const script = {
+      output: 'mc_script' as const,
+      at: '2026-12-15T10:00:00.000Z',
+      text: 'private/x.md',
+    };
+    expect(text(ctx({ ...ros, handovers: [script] }))).toContain(
+      '• MC script: written, to read from on the evening',
+    );
   });
 
   it('every line of what can be done says how', () => {

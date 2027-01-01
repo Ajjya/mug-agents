@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { z } from 'zod';
 import {
+  CHAT_OUTPUTS,
   PUBLISHED_OUTPUTS,
   PublishedUrlSchema,
   isPublishedOutput,
@@ -9,7 +10,7 @@ import {
   type Handover,
   type ImageSource,
   type Produced,
-  type PublishedOutput,
+  type ChatOutput,
   type ShownFact,
 } from '../domain/event.schema.js';
 import { findBankDetails } from '../privacy/bank-details.js';
@@ -45,7 +46,8 @@ import { speakerName, type RecordContext } from './record-view.js';
  * The stage between "can be produced" and "published". A generator hands its artefact over (`handOver`); a chat asks
  * what waits, across all events (`waiting`); and once it is out, it is marked published (`markPublished`), by the
  * chat's one route or by a sentence typed to the bot (`typed`). The expense report waits the same way (`handOverReport`),
- * and is never published: `event produced` records it as done, and `markPublished` does not take it.
+ * and is never published: `event produced` records it as done, and `markPublished` does not take it. Nor the MC script: it
+ * is handed over like a post, is read from on the evening, and stays, so the record has what was read.
  *
  * `markPublished` IS THE EXCEPTION to "every write is a proposal you confirm": the organiser has just said yes to the
  * chat, and the worst a wrong call does is put a bad URL on something already published. It writes where an output is
@@ -185,7 +187,9 @@ export class Publications {
             ? 'the expense report'
             : t.output === 'thank_you_post'
               ? 'the thank-you post'
-              : `the post about ${speakerName(ctx, t.speakerId ?? '')}`;
+              : t.output === 'mc_script'
+                ? 'the MC script'
+                : `the post about ${speakerName(ctx, t.speakerId ?? '')}`;
     return `${what} of ${ctx.event.title}`;
   }
 
@@ -199,7 +203,7 @@ export class Publications {
   async handOver(
     ctx: RecordContext,
     a: {
-      output: PublishedOutput;
+      output: ChatOutput;
       speakerId?: string;
       text: string;
       image?: string;
@@ -217,6 +221,10 @@ export class Publications {
     if (findBankDetails(text).length > 0)
       throw new PublicationError(
         `The text of ${what} has a bank detail in it: nothing was recorded.`,
+      );
+    if (a.output === 'mc_script' && a.image)
+      throw new PublicationError(
+        `${what} is read from, and has no image: send the text alone. Nothing was recorded.`,
       );
     this.mustBeOwed(ctx, a);
     const files = storeOutput(
@@ -260,7 +268,7 @@ export class Publications {
     const event = (await this.d.admin.list()).find((e) => lc(e._id) === lc(eventId));
     if (!event) throw new PublicationError('No such event.', true);
     const ctx = await this.d.context(event);
-    const target: Which & { output: PublishedOutput } = {
+    const target: Which & { output: ChatOutput } = {
       output: a.output,
       ...(a.speakerId ? { speakerId: a.speakerId } : {}),
     };
@@ -270,7 +278,7 @@ export class Publications {
     if (state !== 'ready' && !(state === 'produced' && a.replace))
       throw new PublicationError(
         state === 'produced'
-          ? `A text for ${what} already waits to be published (GET /api/waiting has it): nothing was recorded. If this one is to take its place, send it again with "replace": true.`
+          ? `A text for ${what} is already here (GET /api/waiting has it): nothing was recorded. If this one is to take its place, send it again with "replace": true.`
           : state === 'outdated'
             ? `${what} is already up, and out of date: a page that is up is not handed over, and nothing was recorded. Correct the page itself, then POST /api/events/${event._id}/published with its URL: that records that it shows what the record says now.`
             : `${what} is already up, and shows what the record says: there is nothing to hand over, and nothing was recorded.`,
@@ -575,7 +583,7 @@ export function renderPublished(r: PublishResult): string {
 /** The handover route: all it may send. The event is in the path. Strict: a field of the record is refused, not ignored. */
 export const HandOverBodySchema = z
   .object({
-    output: z.enum(PUBLISHED_OUTPUTS),
+    output: z.enum(CHAT_OUTPUTS),
     speakerId: z
       .string()
       .regex(/^[0-9a-f]{24}$/i)

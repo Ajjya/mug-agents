@@ -1,6 +1,14 @@
-import type { PublishedOutput, ShownFact } from '../domain/event.schema.js';
+import type { ChatOutput, ShownFact } from '../domain/event.schema.js';
 import { utcToLocal } from './local-time.js';
-import { isConfirmed, registrationLink, speakerName, type RecordContext } from './record-view.js';
+import {
+  isConfirmed,
+  isDeclined,
+  registrationLink,
+  segmentLine,
+  speakerName,
+  type RecordContext,
+} from './record-view.js';
+import { isSkipped } from './talk-order.js';
 
 /**
  * What the Luma page shows, fact by fact, as the record has it now. Kept with the page when its text is written
@@ -62,33 +70,52 @@ export function listingFacts(ctx: RecordContext): ShownFact[] {
 }
 
 /**
- * What a chat writes a post or the page from: what the page shows, and two the page does not have: the link people
- * register at (it is the page), and, once it is known, how many came, for the thank-you post.
+ * What a chat writes a text from: what the page shows, and three the page does not have: the link people register at (it is
+ * the page), the run of show, for the MC script, and, once it is known, how many came, for the thank-you post.
  */
 export function postFacts(ctx: RecordContext): ShownFact[] {
   const link = registrationLink(ctx.event);
   const came = ctx.event.outcome?.attendance;
+  // As everywhere in the facts: nobody who is not confirmed is named.
+  const order = runOfShowLines(ctx, 'unnamed').join('; ');
   return [
     ...listingFacts(ctx),
     ...(link ? [{ key: REGISTRATION, label: 'registration link', value: link }] : []),
+    ...(order ? [{ key: RUN_OF_SHOW, label: 'run of show', value: order }] : []),
     ...(came === undefined ? [] : [{ key: ATTENDANCE, label: 'attendance', value: String(came) }]),
   ];
 }
 const REGISTRATION = 'registrationLink';
 const ATTENDANCE = 'attendance';
+const RUN_OF_SHOW = 'runOfShow';
+
+/** The segments in their order, without a declined speaker's; one who is not confirmed is marked, or not named. */
+export const runOfShowLines = (
+  ctx: RecordContext,
+  unconfirmed: 'marked' | 'unnamed' = 'marked',
+): string[] =>
+  (ctx.event.runOfShow ?? [])
+    .filter((r) => !isSkipped(r, (id) => isDeclined(ctx, id)))
+    .map((r) => segmentLine(ctx, r, unconfirmed));
+
+/** What is said on the page to register, or about the page itself: nobody reads it out on the evening. */
+const NOT_SAID =
+  /^(?:headline|description|outro|free|registrationRestricted|registrationNotice|registrationLink|speakerFormUrl|communityPageUrl|speakers\.[^.]+\.(?:linkedin|photo))$/;
 /** A thank-you says when, where, with whom and who spoke about what. Not how to register, or what a page said before. */
 const THANKED =
   /^(?:title|date|venue|attendance|coHosts\..+|speakers\.[^.]+(?:\.(?:affiliation|title|linkedin))?)$/;
 
 /** The ones a text can be wrong about: a post about one speaker has nothing of another's talk, the page not its own link. */
 export function factsOf(
-  t: { output: PublishedOutput; speakerId?: string | undefined },
+  t: { output: ChatOutput; speakerId?: string | undefined },
   facts: readonly ShownFact[],
 ): ShownFact[] {
   const own = `speakers.${(t.speakerId ?? '').toLowerCase()}`;
   return facts.filter((f) => {
     if (t.output === 'thank_you_post') return THANKED.test(f.key);
     if (f.key === ATTENDANCE) return false;
+    if (t.output === 'mc_script') return !NOT_SAID.test(f.key);
+    if (f.key === RUN_OF_SHOW) return false;
     if (t.output === 'listing') return f.key !== REGISTRATION;
     return (
       t.output === 'announcement' ||

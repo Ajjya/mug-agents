@@ -533,7 +533,11 @@ export function readiness(
   const ros = (e.runOfShow ?? []).filter((r) => !isSkipped(r, (id) => isDeclined(ctx, id)));
   const rosFill: string[] = [];
   if (!e.startTime) rosFill.push('start time');
+  // Its minutes are worked out between the two.
+  if (!e.endTime) rosFill.push('end time');
   for (const t of confirmed) {
+    // They are introduced from their own words, and from nothing else.
+    if (!t.aboutTheAuthor) rosFill.push(`${speakerName(ctx, t.speakerId)}: about the author`);
     if (!ros.some((r) => segmentSpeakers(r).some((id) => lc(id) === lc(t.speakerId))))
       rosFill.push(`${speakerName(ctx, t.speakerId)}: no segment in the run of show`);
     if (!t.title) rosFill.push(`${speakerName(ctx, t.speakerId)}: title`);
@@ -669,7 +673,9 @@ function headOf(r: Readiness): string {
     case 'produced':
       return r.consumer === 'Expense report'
         ? 'produced, to attach to the closing form'
-        : `${partly(r, 'produced')}, not published yet`;
+        : r.consumer === 'Run of show / MC script'
+          ? 'written, to read from on the evening'
+          : `${partly(r, 'produced')}, not published yet`;
     case 'ready':
       return partly(r, 'ready');
     case 'blocked':
@@ -760,7 +766,7 @@ export interface Want {
 /** The pre-event outputs that read each field: the same reads as `readiness` above (activationFill, listingFill, ...). */
 const READS: Record<Exclude<Want['key'], 'speakerConfirmed'>, Consumer[]> = {
   startTime: ['Listing (Luma)', 'Announcement post', 'Event deck', 'Run of show / MC script'],
-  endTime: ['Listing (Luma)', 'Event deck'],
+  endTime: ['Listing (Luma)', 'Event deck', 'Run of show / MC script'],
   capacity: ['Activation form'],
   city: ['Activation form'],
   venue: ['Activation form', 'Listing (Luma)', 'Announcement post', 'Event deck'],

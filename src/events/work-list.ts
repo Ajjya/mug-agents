@@ -42,7 +42,7 @@ export const MADE: Record<Consumer, { way: Way; how: string }> = {
   'Announcement post': { way: 'chat', how: 'in a chat' },
   'Speaker posts': { way: 'chat', how: 'in a chat' },
   'Event deck': { way: 'daily run', how: 'the daily run builds it' },
-  'Run of show / MC script': { way: 'nothing yet', how: 'nothing produces it yet' },
+  'Run of show / MC script': { way: 'chat', how: 'in a chat' },
   'Thank-you post': { way: 'chat', how: 'in a chat' },
   'Closing form': { way: 'hand', how: 'by hand, from npm run event -- show' },
   'Expense report': { way: 'command', how: 'with npm run event -- expense' },
@@ -108,7 +108,9 @@ function doable(r: Readiness): { state: string; note?: string } | undefined {
         note:
           r.consumer === 'Expense report'
             ? `made, to attach to the closing form${stale}`
-            : `written, to publish${stale}`,
+            : r.consumer === 'Run of show / MC script'
+              ? `written, to read from on the evening${stale}`
+              : `written, to publish${stale}`,
       };
     }
     case 'outdated':

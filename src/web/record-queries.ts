@@ -13,9 +13,8 @@ import {
   receiptsState,
 } from '../events/receipt-files.js';
 import { isOver, readiness, renderReadiness, type Readiness } from '../events/readiness.js';
-import { postFacts } from '../events/listing-facts.js';
+import { postFacts, runOfShowLines } from '../events/listing-facts.js';
 import { postExamples, type PostExamples } from '../events/post-examples.js';
-import { isSkipped } from '../events/talk-order.js';
 import { comparedWith, isNew, workList, type WorkLine } from '../events/work-list.js';
 import { readDailyState } from '../intake/daily-supervisor.js';
 import type { EventSlides } from '../deck/deck-slides.js';
@@ -25,7 +24,6 @@ import {
   activeTalks,
   cityOf,
   isConfirmed,
-  isDeclined,
   personName,
   registrationLink,
   renderBrief,
@@ -668,9 +666,7 @@ export class RecordQueries {
         photo: (t.photo && insideEventFolder(e._id, t.photo.path, this.d.root)) ?? null,
       })),
       activationForm: activationForm(ctx).map((l) => ({ label: l.label, value: l.value ?? null })),
-      runOfShow: (e.runOfShow ?? [])
-        .filter((r) => !isSkipped(r, (s) => isDeclined(ctx, s)))
-        .map((r) => segmentLine(ctx, r, true)),
+      runOfShow: runOfShowLines(ctx),
       outcome: e.outcome ?? null,
       readiness: renderReadiness(readiness(ctx, now, receiptsState(e._id, this.d.root))),
     };

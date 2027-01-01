@@ -2,7 +2,11 @@ import { deckPlan, printedFacts } from '../../src/deck/deck-plan.js';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { HandOverBodySchema, StaleFactsError } from '../../src/events/publications.js';
+import {
+  HandOverBodySchema,
+  PublishBodySchema,
+  StaleFactsError,
+} from '../../src/events/publications.js';
 import { ProducedSchema, type Event } from '../../src/domain/event.schema.js';
 import { factsOf, listingFacts, postFacts } from '../../src/events/listing-facts.js';
 import { readPublishedNote } from '../../src/events/publication-note.js';
@@ -420,6 +424,100 @@ describe('a text from the chat: the text, a slide by name, an output that is rea
     });
   });
 
+  describe('the MC script: handed over like a post, never published', () => {
+    const ready = async () => {
+      const w = await world();
+      await w.patch({
+        endTime: '21:00',
+        runOfShow: [{ kind: 'opening' }, { kind: 'speaker', speakerId: w.ana._id }],
+      });
+      const give = async (a: object = {}) =>
+        await w.pubs.handOverFromChat(w.feb._id, {
+          output: 'mc_script',
+          text: '18:30 Welcome',
+          facts: await read(w),
+          ...a,
+        });
+      return { ...w, give };
+    };
+
+    it('waits for a run of show, then its text is kept with the event', async () => {
+      const bare = await world();
+      await expect(
+        bare.pubs.handOverFromChat(bare.feb._id, { output: 'mc_script', text: 'x', facts: [] }),
+      ).rejects.toThrow('blocked on a run of show');
+      const w = await ready();
+      expect(await w.give()).toMatchObject({
+        what: 'the MC script of Vector search in production',
+      });
+      const [item] = await w.pubs.waiting();
+      expect(item).toMatchObject({
+        output: 'mc_script',
+        text: '18:30 Welcome',
+        image: null,
+        changed: [],
+      });
+      expect(renderReadiness([await w.state('Run of show / MC script')])).toContain(
+        'written, to read from on the evening',
+      );
+      await expect(w.give({ text: 'y' })).rejects.toThrow('"replace": true');
+      w.clock.now = new Date(w.clock.now.getTime() + 60_000);
+      await w.give({ text: 'y', replace: true });
+      expect((await w.pubs.waiting())[0]?.text).toBe('y');
+    });
+
+    it('has no picture and no address', async () => {
+      const w = await ready();
+      const path = join(w.root, '02-opening.png');
+      writeFileSync(path, PNG);
+      w.slides.images.push({ name: '02-opening.png', path, ready: true });
+      await expect(w.give({ slide: '02-opening.png' })).rejects.toThrow('has no image');
+      expect(await w.pubs.waiting()).toEqual([]);
+      const body = { output: 'mc_script', url: URL };
+      expect(PublishBodySchema.safeParse(body).success).toBe(false);
+    });
+
+    it('is stale when the order, a time or a bio changes; not for what is only on the page', async () => {
+      const w = await ready();
+      await w.give();
+      const changed = async () => (await w.pubs.waiting())[0]?.changed;
+      await w.patch({ listing: { description: 'Other words.', foodProvided: true } });
+      expect(await changed()).toEqual([]);
+      const e = await w.admin.find(w.feb._id);
+      await w.patch({
+        endTime: '21:30',
+        runOfShow: [...(e.runOfShow ?? [])].reverse(),
+        speakers: (e.speakers ?? []).map((t) =>
+          t.speakerId === w.ana._id ? { ...t, aboutTheAuthor: 'Ana grows leeks.' } : t,
+        ),
+      });
+      const lines = await changed();
+      expect(lines).toHaveLength(3);
+      expect(lines).toContain('end time: 21:00 -> 21:30');
+      expect(lines).toContain('Ana Ferreira: about the author added: Ana grows leeks.');
+      expect(lines).toContain('run of show: changed');
+    });
+
+    it('the order of the evening is no fact of a post', async () => {
+      const w = await ready();
+      await w.pubs.handOverFromChat(w.feb._id, {
+        output: 'announcement',
+        text: 'x',
+        facts: await read(w),
+      });
+      await w.patch({ runOfShow: [{ kind: 'closing' }] });
+      expect((await w.pubs.waiting())[0]?.changed).toEqual([]);
+    });
+
+    it('the evening over, it waits no more, and the record still has it', async () => {
+      const w = await ready();
+      await w.give();
+      w.clock.now = new Date('2027-03-01T10:00:00Z');
+      expect(await w.pubs.waiting()).toEqual([]);
+      expect((await w.admin.find(w.feb._id)).handovers?.[0]?.output).toBe('mc_script');
+    });
+  });
+
   it('a post is offered whether or not a slide of it was ever drawn', async () => {
     const w = await world();
     w.slides.problem = 'No slides: this event has no deck.';
@@ -497,7 +595,7 @@ describe('a text from the chat: the text, a slide by name, an output that is rea
     await expect(give({ output: 'speaker_post', speakerId: w.bea._id })).rejects.toThrow('blocked');
     await expect(give({ output: 'speaker_post' })).rejects.toThrow('names its speaker');
     await give();
-    await expect(give({ text: 'other' })).rejects.toThrow('already waits');
+    await expect(give({ text: 'other' })).rejects.toThrow('is already here');
     expect((await w.pubs.waiting())[0]?.text).toBe('x');
     await w.pubs.markPublished({ eventId: w.feb._id, output: 'listing', url: LUMA }, CHAT);
     await expect(give({ output: 'listing' })).rejects.toThrow('nothing to hand over');

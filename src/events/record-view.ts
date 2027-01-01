@@ -278,7 +278,7 @@ export function renderShow(ctx: RecordContext): string {
       `  ${p.output}${p.speakerId ? ` (${speakerName(ctx, p.speakerId)})` : ''}: ${p.on.slice(0, 10)}${p.url ? ` ${p.url}` : ''}`,
       ...(p.imageFrom ? [`    image: ${imageSourceLine(ctx, p.imageFrom)}`] : []),
     );
-  if ((e.handovers ?? []).length > 0) out.push('', '== Produced, not out yet ==');
+  if ((e.handovers ?? []).length > 0) out.push('', '== Written or made, and kept ==');
   for (const h of e.handovers ?? [])
     out.push(
       `  ${h.output}${h.speakerId ? ` (${speakerName(ctx, h.speakerId)})` : ''}: ${[h.text, h.image, h.files?.form, h.files?.receipts].filter(Boolean).join(', ')}`,
@@ -295,27 +295,33 @@ export function renderShow(ctx: RecordContext): string {
 const indent = (s: string, n = 4, first = false): string =>
   (first ? ' '.repeat(n) : '') + s.replace(/\n/g, `\n${' '.repeat(n)}`);
 
-/** `sayUnconfirmed`: for a reader that must not name them in a post, and has only this line to go by. */
-export function segmentLine(ctx: RecordContext, r: RunOfShowItem, sayUnconfirmed = false): string {
-  const unconfirmed = (id: string | undefined): string =>
-    sayUnconfirmed &&
-    id !== undefined &&
-    !isDeclined(ctx, id) &&
-    !isConfirmedStatus(statusFor(ctx.speakers.get(lc(id)), ctx.event._id))
-      ? ' (NOT CONFIRMED)'
-      : '';
+/** `unconfirmed`: for a reader that must not name them in a post, and has only this line to go by. */
+export function segmentLine(
+  ctx: RecordContext,
+  r: RunOfShowItem,
+  unconfirmed: 'as anyone' | 'marked' | 'unnamed' = 'as anyone',
+): string {
+  const named = (id: string | undefined, name: string): string =>
+    unconfirmed === 'as anyone' ||
+    id === undefined ||
+    isDeclined(ctx, id) ||
+    isConfirmedStatus(statusFor(ctx.speakers.get(lc(id)), ctx.event._id))
+      ? name
+      : unconfirmed === 'marked'
+        ? `${name} (NOT CONFIRMED)`
+        : '(a speaker who is NOT CONFIRMED)';
   const what =
     r.kind === 'speaker'
       ? `speaker: ${
           segmentSpeakers(r)
             .map(
               (id) =>
-                `${speakerName(ctx, id)}${isDeclined(ctx, id) ? (isSkipped(r, (x) => isDeclined(ctx, x)) ? ' (declined: skipped)' : ' (declined)') : ''}${unconfirmed(id)}`,
+                `${named(id, speakerName(ctx, id))}${isDeclined(ctx, id) ? (isSkipped(r, (x) => isDeclined(ctx, x)) ? ' (declined: skipped)' : ' (declined)') : ''}`,
             )
             .join(', ') || '(no speaker)'
         }`
       : r.kind === 'host_talk'
-        ? `host talk${r.presenter ? `: ${personName(ctx, r.presenter)}${unconfirmed(r.presenter.speakerId)}` : ''}`
+        ? `host talk${r.presenter ? `: ${named(r.presenter.speakerId, personName(ctx, r.presenter))}` : ''}`
         : r.kind.replace('_', ' ');
   return `${what} — run by ${r.runBy ? personName(ctx, r.runBy) : '(nobody yet)'}${isFreeText(r.runBy) ? ' (not a contact)' : ''}${r.notes ? ` (${r.notes})` : ''}`;
 }

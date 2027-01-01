@@ -15,7 +15,7 @@ blocked -> ready -> produced -> live <-> outdated         the Luma page: created
   the terminal, `event -- handover` does it with a file. The text and the image are copied to
   `private/events/<id>/outputs/`. Refused while the output is blocked, and once a post is published.
 - **What waits, across all events**: `GET /api/waiting` answers `{ items: [...] }`, soonest event first. Each item has
-  `eventId`, `event`, `date`, `output` (`announcement`, `speaker_post`, `listing`, `thank_you_post`, `expense_report`), `speakerId`, `speaker`, `state`
+  `eventId`, `event`, `date`, `output` (`announcement`, `speaker_post`, `listing`, `thank_you_post`, `mc_script`, `expense_report`), `speakerId`, `speaker`, `state`
   (`produced` or `outdated`), `text`, `textPath`, `image` (absolute paths), `imageFrom` ([below](#where-an-image-came-from)), `files` (the expense report only), `producedAt`, `url`, `changed`, `problem`.
   A `produced` item with something in `changed` was made before that changed: [correct it first](#a-post-that-waits-while-the-record-changes).
 - **It is out**: `POST /api/events/<eventId>/published` with `{ output, url, speakerId?, at? }` (`speakerId` for a
@@ -45,6 +45,7 @@ the page's address (`http://127.0.0.1:3000`). These reads change nothing in the 
   speaker posts, `way` (`chat`, `hand`, `command`) and `new`. `/api/waiting` stays the place for the text itself.
 - **`/api/events/<id>/facts`**: one event, to write from. `facts` are what the Luma page shows, confirmed speakers only.
   After the event `facts` has the attendance too.
+  They also have the registration link and, once there is one, the run of show in its order: only the MC script is compared with it.
   `speakers` has everyone who has not declined, with `confirmed`, `linkedin` and `photo`: one with `confirmed: false` is
   not to be named in a post, and has `(NOT CONFIRMED)` after the name in `runOfShow`. Also the registration link, the activation form's answers, the run of show, the outcome,
   and what each output lacks. The outcome's "what went badly" is for MongoDB's form, not for a post.
@@ -64,8 +65,8 @@ POST /api/events/<eventId>/handover
 { "output": "announcement", "text": "...", "slide": "02-opening.png", "facts": [ ... ] }
 ```
 
-- **It takes** the text, for an `announcement`, a `speaker_post` (with `speakerId`), the `listing` or a `thank_you_post`, and the `name` of one
-  of the event's slides (optional). Any other field is refused, and nothing in the record's facts can be changed here.
+- **It takes** the text, for an `announcement`, a `speaker_post` (with `speakerId`), the `listing`, a `thank_you_post` or the [`mc_script`](#the-mc-script), and the `name` of one
+  of the event's slides (optional; not for the script). Any other field is refused, and nothing in the record's facts can be changed here.
 - **Only a `ready` output, or its own text that waits.** To correct a text before it is published, send it again with
   `"replace": true`: without it the answer is a refusal, so that a chat that knows nothing of the first text does not write over it.
   The image that waits stays, unless `slide` names another. The facts are compared again. A post that is out is not replaced.
@@ -81,6 +82,18 @@ POST /api/events/<eventId>/handover
 - It needs the same `Content-Type` and `Origin` as every write. The answer is `{ what, image, imageFrom }`. `image` is the
   copy that is kept, by its absolute path: publish that one, because it is the one the record speaks of. The slide is
   drawn from the deck as it is at the handover, which may have been edited since `/slides` was read.
+
+### The MC script
+
+The sheet the organiser reads from on the evening. A chat writes it and hands it over like a post, as `mc_script`, with no image. It is not
+published: `/published` does not take it, there is no URL, and nothing is recorded afterwards. Your list says "written, to read from on the
+evening". It is in `/api/waiting` until the event is over, and stays in the record and in `private/events/<id>/outputs/`.
+
+- **It needs a run of show**, and is blocked without one. The start and end times, a title, a duration and "about the author" for each confirmed
+  speaker are asked for, and do not block.
+- **It is out of date** when the times, the venue, a co-host, the order of the evening, or a confirmed speaker's name, role, talk or bio change.
+- **From `/facts`**: the times, the venue, the co-hosts, each confirmed speaker's affiliation and "about the author" (the bio), and `runOfShow`. The next event is
+  in `/api/work`. What MUG Lisbon is, the house rules and the code of conduct are not in the record: the chat has them from you.
 
 ### A post that waits while the record changes
 
