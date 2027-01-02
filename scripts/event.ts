@@ -43,9 +43,14 @@ import { applyImport } from '../src/events/import-apply.js';
 import { MaterialError, storePhoto, storeSpeakerDeck } from '../src/events/material.js';
 import { createSpeakerFromName } from '../src/events/new-speaker.js';
 import { recordContextLoader } from '../src/events/record-context.js';
-import { libreOffice } from '../src/events/expense-recalc.js';
-import { localToUtcIso, utcToLocal } from '../src/events/local-time.js';
-import { PublicationError, Publications, renderPublished } from '../src/events/publications.js';
+import { reportInputOf } from '../src/events/expense-produce.js';
+import { localToUtcIso } from '../src/events/local-time.js';
+import {
+  PublicationError,
+  Publications,
+  renderPublished,
+  reportDone,
+} from '../src/events/publications.js';
 import { readiness, renderReadiness } from '../src/events/readiness.js';
 import { segmentSpeakers, withSpeakers } from '../src/events/talk-order.js';
 import {
@@ -92,10 +97,11 @@ the proposals are printed and nothing is written.
   brief <id>                    the record as the event document you used to keep
   missing <id>                  each output's state: blocked (what must exist first, and whose work it is), ready
                                 (with how the timing stands; a lead time is guidance, never a gate) or done
-  produced <id> --what <output> [--speaker <id>] [--on YYYY-MM-DD] [--url <where it is>]
+  produced <id> --what <output> [--speaker <id>] [--on YYYY-MM-DD] [--url <where it is>] [--file <the form attached>]
                                 records an output as DONE (missing then reports it so). Outputs:
                                 ${PRODUCED_OUTPUTS.join(', ')}. A speaker_post names --speaker.
                                 For ${PUBLISHED_OUTPUTS.join(', ')} that means published, and needs --url
+                                For expense_report, --file names the one you attached, if not the newest
   handover <id> --what <output> [--speaker <id>] --file <text file> [--image <file>]
                                 what a generator calls when it finishes: the text (and image) of an announcement, a
                                 speaker_post, the listing or a thank_you_post exists, and is NOT published; or the text of the
@@ -156,7 +162,7 @@ the proposals are printed and nothing is written.
                                 address and signature filled in where they are set up) and its receipts as one PDF, in
                                 the order of its rows. The same refusals as "form", the PDF's page order, and every total
                                 recalculated with LibreOffice; nothing is
-                                written unless all of it holds. --check writes nothing at all. Once you have attached
+                                written unless all of it holds. The daily run does the same the morning after. --check writes nothing at all. Once you have attached
                                 them: produced <id> --what expense_report
   expense <id> check --form <filled.xlsx>
                                 the filled form against the record: spellings, dates, split lines, sample rows, totals
@@ -252,11 +258,6 @@ runCli(
     const db = app.get<Db>(MONGO_DB, { strict: false });
     const mail = eventMailReaderFor(db);
     const admin = new EventAdmin(events, config.EVENT_TIME_ZONE);
-    const organiserEmail = config.ORGANISER_EMAIL ?? config.IMAP_USER;
-    const organiser = {
-      ...(config.ORGANISER_NAME ? { name: config.ORGANISER_NAME } : {}),
-      ...(organiserEmail ? { email: organiserEmail } : {}),
-    };
     const timeZone = config.EVENT_TIME_ZONE;
     const ctxOf = recordContextLoader(db, config, organisations, speakers, process.cwd());
     const eventArg = (v: string | undefined): string => {
@@ -324,11 +325,13 @@ runCli(
             console.log(renderPublished(done));
             return 0;
           }
-          const entry: Produced = {
-            output,
-            ...(values.speaker ? { speakerId: values.speaker } : {}),
-            on: `${day}T00:00:00.000Z`,
-          };
+          if (values.file !== undefined && output !== 'expense_report')
+            throw new UsageError('--file is the expense report you attached, and only for it');
+          const on = `${day}T00:00:00.000Z`;
+          const entry: Produced =
+            output === 'expense_report'
+              ? reportDone(e, on, values.file)
+              : { output, ...(values.speaker ? { speakerId: values.speaker } : {}), on };
           const same = (p: Produced): boolean =>
             p.output === entry.output &&
             (p.speakerId ?? '').toLowerCase() === (entry.speakerId ?? '').toLowerCase();
@@ -337,6 +340,18 @@ runCli(
           console.log(
             `Produced: ${output}${entry.speakerId ? ` (${entry.speakerId})` : ''} on ${day}`,
           );
+          if (output === 'expense_report') {
+            const earlier = e.handovers?.find((h) => h.output === output)?.replaced ?? [];
+            console.log(
+              entry.files
+                ? `Attached: ${Object.values(entry.files).join(', ')}`
+                : 'No file is named as the one attached: it is done with the rows the record has now.',
+            );
+            if (earlier.length > 0 && values.file === undefined)
+              console.log(
+                `It was made more than once. If you attached an earlier one, answer no, and name it: --file ${earlier.map((v) => basename(v.files.form)).join(' or --file ')}`,
+              );
+          }
           if (!(await confirmer.yes('Write it?'))) {
             noTerminal();
             return 0;
@@ -917,23 +932,9 @@ runCli(
         case 'expense': {
           const e = await admin.find(eventArg(target));
           if (sub === 'produce') {
-            const now = new Date();
             const ctx = await ctxOf(e);
             return await produceReportCommand(
-              {
-                eventId: e._id,
-                lines: e.expenses ?? [],
-                organiser: {
-                  ...organiser,
-                  ...(config.ORGANISER_PHONE ? { phone: config.ORGANISER_PHONE } : {}),
-                  ...(config.ORGANISER_POSTAL_ADDRESS
-                    ? { postalAddress: config.ORGANISER_POSTAL_ADDRESS }
-                    : {}),
-                },
-                signedOn: utcToLocal(now.toISOString(), timeZone).day,
-                root: process.cwd(),
-                recalculate: libreOffice(config.DECK_SOFFICE),
-              },
+              reportInputOf(ctx, config, new Date(), process.cwd()),
               values.check
                 ? undefined
                 : (files) =>

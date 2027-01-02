@@ -1,4 +1,5 @@
 import type { DeckDay } from '../deck/deck-daily.js';
+import type { ExpenseDay } from '../events/expense-daily.js';
 import type { MailPassReport } from './mail/mail-pass.js';
 import { mailAge, renderMailPass } from './mail/report.js';
 import { comparedWith, remember, renderWork, type EventWork } from '../events/work-list.js';
@@ -35,6 +36,8 @@ export interface DailyDeps {
   mailPass: () => Promise<MailPassReport>;
   /** M12: rebuilds each upcoming event's deck and says what is blocked (deck-daily.ts). */
   decks?: () => Promise<DeckDay>;
+  /** Makes the expense report of each past event that waits for one (events/expense-daily.ts). Before `work`. */
+  expenses?: () => Promise<ExpenseDay>;
   /** Removes the staged files that are due (events/staging.ts). */
   staging?: () => Promise<{ lines: string[] }>;
   /** What the organiser can do, and what waits, across all events. */
@@ -126,6 +129,8 @@ export async function runDaily(d: DailyDeps): Promise<DailyResult> {
     await d.notify(text);
     notified.push(text);
   }
+  const expenses = d.expenses ? await step('expense reports', d.expenses) : undefined;
+  for (const f of expenses?.out?.failed ?? []) failed.push(`expense reports: ${f}`);
   const staging = d.staging ? await step('staged files', d.staging) : undefined;
   // Once a day, however many times the run is started by hand.
   const askAgain = d.askAgain;
@@ -162,6 +167,9 @@ export async function runDaily(d: DailyDeps): Promise<DailyResult> {
     progressLine(poll.out?.stored, history, alarm),
     ...(poll.out?.resync ? [poll.out.resync] : []),
     ...(list ? ['', '## Your list', '', ...list.lines] : []),
+    ...(expenses && expenses.lines.length > 0
+      ? ['', '## Expense reports', '', ...expenses.lines]
+      : []),
     '',
     '## Inbox poll',
     ...pollLines,

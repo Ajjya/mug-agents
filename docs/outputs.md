@@ -42,7 +42,7 @@ the page's address (`http://127.0.0.1:3000`). These reads change nothing in the 
 
 - **`/api/work`**: your list, as the morning report has it ([Your list](daily.md#your-list)), for every event. Here it has
   the title and `eventId`, and each line of `now` has its `output` (the name `/published` takes), `speakerIds` for
-  speaker posts, `way` (`chat`, `hand`, `command`) and `new`. `/api/waiting` stays the place for the text itself.
+  speaker posts, `way` (`chat`, `hand`, `daily run`) and `new`. `/api/waiting` stays the place for the text itself.
 - **`/api/events/<id>/facts`**: one event, to write from. `facts` are what the Luma page shows, confirmed speakers only.
   After the event `facts` has the attendance too.
   They also have the registration link and, once there is one, the run of show in its order: only the MC script is compared with it.
@@ -143,12 +143,21 @@ A file that is not read (another type, empty, a link) is named in `skipped`. `np
 
 ### The expense report
 
-`npm run event -- expense <id> produce` hands over two files, `form` (.xlsx) and `receipts` (.pdf), the same way: they are in
-`GET /api/waiting` under `files`, with `text` null, and the morning list has the line "expense report: made, to attach to the
-closing form". It is not published, so it has no URL and the `published` route does not take it. You attach both to the closing
-form yourself, then `npm run event -- produced <id> --what expense_report`. A line corrected in between is named in
-`changed`: run `produce` again, and the new files replace the ones that wait. What it checks first:
-[the record](record.md#what-the-expense-report-guarantees-today).
+The [daily run](daily.md#the-expense-report) makes it, from the morning after the event; `npm run event -- expense <id>
+produce` makes it when you ask. Both go through `makeReport` (`src/events/expense-produce.ts`) and the same checks:
+[the record](record.md#what-the-expense-report-guarantees-today). It is two files, `form` (.xlsx) and `receipts` (.pdf): they are in
+`GET /api/waiting` under `files`, with `text` null, and the morning list has the line "expense report: produced, 2 files waiting
+to attach". It is not published, so it has no URL and the `published` route does not take it. You attach both to the closing
+form yourself, then `npm run event -- produced <id> --what expense_report`.
+
+- **No file is ever written over.** Each has its time in its name. Made again while it waits, the new pair takes its place,
+  and the earlier pairs stay on the handover as `replaced`: one of them may be the one you attached.
+- **Done keeps what was attached**: the two files, and the rows they show. If the report was made more than once,
+  `--file <the form's name>` says which one you attached; without it, the newest.
+- **A receipt that comes after that** makes the record and the attached report differ. The output stays `done`, with what
+  changed and the files you attached; `event -- missing`, the page and the morning report say so. Nothing new is made until
+  you run `produce`; that one then waits like the first. To leave it as it is, record it as done again: it is then done with
+  the rows the record has now, and no file is named as attached.
 
 **When the Luma page is out of date.** The facts its text was written from are kept with it, and compared with the record
 at every read (`src/events/listing-facts.ts`): nothing has to remember to flag it, and a fact changed back makes it

@@ -128,7 +128,14 @@ export type Readiness =
       changed: string[];
       artefact?: Handover;
     })
-  | (Common & { state: 'done'; on: string; url?: string });
+  /** `changed`, the expense report only: the record's rows are no longer those of the `files` that were attached. */
+  | (Common & {
+      state: 'done';
+      on: string;
+      url?: string;
+      changed?: string[];
+      files?: Handover['files'];
+    });
 
 /**
  * Lead-time guidance: describes, never gates.
@@ -144,6 +151,8 @@ export const GUIDANCE_WEEKS: Partial<Record<Consumer, number>> = {
 export interface ReceiptsState {
   /** A receipts draft is written and not yet accepted. */
   draftPending: boolean;
+  /** How many things refuse the expense report (expense-guards.ts, or what the daily run has just been told). */
+  refused?: number;
 }
 
 const lc = (s: string): string => s.toLowerCase();
@@ -335,7 +344,20 @@ export function readiness(
     const entry = producedEntry(ctx, output, speakerId);
     const artefact = (e.handovers ?? []).find(isFor(output, speakerId));
     const who = speakerId === undefined ? {} : { speakerId };
-    if (entry) {
+    // A newer report made by hand after one was recorded as done waits like any other.
+    if (entry?.output === 'expense_report' && !artefact) {
+      const { on, shown, files } = entry;
+      const changed = shown ? changedFacts(shown, reportFacts(e.expenses ?? [])) : [];
+      return {
+        state: 'done',
+        consumer,
+        label,
+        on,
+        ...(changed.length > 0 ? { changed } : {}),
+        ...(files ? { files } : {}),
+      };
+    }
+    if (entry && entry.output !== 'expense_report') {
       const { on, url, shown } = entry;
       if (!shown || !url)
         return { state: 'done', consumer, label, on, ...(url ? { url } : {}), ...who };
@@ -665,7 +687,7 @@ function partly(r: Readiness, state: Readiness['state']): string {
 function headOf(r: Readiness): string {
   switch (r.state) {
     case 'done':
-      return `done (${r.on.slice(0, 10)})${r.url ? ` ${r.url}` : ''}`;
+      return `done (${r.on.slice(0, 10)})${r.url ? ` ${r.url}` : ''}${r.changed ? ', and the record has changed since' : ''}`;
     case 'live':
       return `live, up to date (${r.on.slice(0, 10)}) ${r.url}`;
     case 'outdated':
@@ -711,6 +733,11 @@ function renderOne(r: Readiness, indent: string, out: string[]): void {
       out.push(
         ...Object.entries(artefactFiles(r.artefact)).map(([k, path]) => `${inner}${k}: ${path}`),
       );
+  }
+  if (r.state === 'done' && r.changed) {
+    for (const c of r.changed) out.push(`${inner}- changed since it was attached: ${c}`);
+    for (const [k, path] of Object.entries(r.files ?? {}))
+      if (path) out.push(`${inner}attached, ${k}: ${path}`);
   }
   if (r.state === 'ready')
     for (const f of r.toFill) out.push(`${inner}to fill in while producing it: ${f}`);

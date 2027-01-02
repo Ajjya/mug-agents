@@ -62,8 +62,8 @@ Waiting on you
   • the outcome: 1 output behind this
 ```
 
-- **Can be done now**: what is ready, with how it is made (in a chat, by hand, with a command), and what is written and not
-  out. Not the deck: the run builds it.
+- **Can be done now**: what is ready, with how it is made (in a chat, by hand), and what is written and not
+  out. Not the deck or a ready expense report: the run makes them. A report that is made is here, to attach.
 - **Waiting on you**: one line per missing thing, with how many outputs are behind it. `event -- missing` has the detail.
 - **Waiting on the event**: the thank-you post, the closing form and the expense report, until the day.
 - **Ready, and nothing produces it yet** (no output today): its facts are all there, and no command or chat makes it. It is said, and never
@@ -78,6 +78,38 @@ Waiting on you
 What the bot sends unasked carries no title, name, address or link: the list names events by date, a failure names the
 steps that failed (the error is in `private/daily/runs.log`), and a deck that needs your answer says only that there is a
 question in the day's report. What you ask the bot for (`/missing`, `/events`) is an answer, not a notice.
+
+### The expense report
+
+From the morning after an event, the run makes its [expense report](outputs.md#the-expense-report)
+(`src/events/expense-daily.ts`), with the command's own code and checks. Under "Expense reports" the day's report says one of two things:
+
+```
+Expense report: produced — 2 files waiting to attach
+  <path to the xlsx>
+  <path to the PDF>
+  4 rows, 120.00 EUR. Once attached: npm run event -- produced <id> --what expense_report
+
+Expense report: not produced
+  • row 3: SAMPLE MERCADO 12.30 EUR, 2027-03-04 — no receipt, and no reason recorded
+  Row 3, if there is no receipt to be had, say why, ...: npm run event -- expense <id> set --at 3 ...
+```
+
+- **Once, not every morning.** A report keeps the rows it was made from (`shown`), and readiness compares them with the
+  record, as it does for a post that waits. No difference, and nothing is written. A receipt, an edited row or a recorded
+  reason is a difference, and it is made again, beside the earlier files. Your name, phone, address and signature are not
+  compared: after changing one, run `produce`.
+- **Recorded as done, it is never made again here**, whatever arrives. If the record then changes, the report says so, with
+  the files you attached.
+- **Said beside the files**, every morning they wait, because no check refuses it: a receipt sent to the bot and not answered, a
+  receipts draft not accepted, a row read by OCR or otherwise flagged, a cell left blank for want of a setting, a report made more than once.
+- **The record is read again just before the files are stored.** If it cannot be read, or you recorded the report as done while
+  this one was being made, nothing is stored. If the write after that fails, the files stay and the day's report names them:
+  nothing here deletes a file.
+- **What is written unasked**: the two files, with your signature and that day's date; and, if you put a new signature image
+  in `private/`, its conversion (the original is kept).
+- **The list, and so Telegram, has no merchant, amount or path**: "expense report: not produced, 1 thing to put right".
+- A refusal is not a failed run. A report that could not be made for another reason (a full disk) is.
 
 ## Left running: launchd, and one status command
 

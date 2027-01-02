@@ -429,6 +429,9 @@ const sourceHasImage = [
   'only an image has a deck it came from',
 ] as const;
 
+/** The expense report: the filled form, and the receipts as one PDF. */
+const ReportFilesSchema = z.object({ form: text, receipts: text.optional() }).strict();
+
 export const ProducedSchema = z
   .object({
     output: z.enum(PRODUCED_OUTPUTS),
@@ -442,7 +445,9 @@ export const ProducedSchema = z
     image: text.optional(),
     /** Carried over from the handover. Absent: the image is not a slide, or is from before 2026-12-31. */
     imageFrom: ImageSourceSchema.optional(),
-    /** The Luma page only: the facts it shows. It is out of date once the record says otherwise. */
+    /** The expense report: the files that were attached. They are never written over. */
+    files: ReportFilesSchema.optional(),
+    /** The Luma page: the facts it shows. The expense report: its rows, as attached. The record may say otherwise since. */
     shown: z.array(ShownFactSchema).optional(),
   })
   .strict()
@@ -452,8 +457,12 @@ export const ProducedSchema = z
     'only a published output has a URL',
   )
   .refine(
-    (p) => p.shown === undefined || p.output === 'listing',
-    'only the listing keeps what it shows',
+    (p) => p.shown === undefined || p.output === 'listing' || p.output === 'expense_report',
+    'only the listing and the expense report keep what they show',
+  )
+  .refine(
+    (p) => p.files === undefined || p.output === 'expense_report',
+    'only the expense report is files',
   )
   .refine(...sourceHasImage);
 export type Produced = z.infer<typeof ProducedSchema>;
@@ -488,10 +497,21 @@ export const HandoverSchema = z
       })
       .strict()
       .optional(),
-    /** The expense report: the filled form, and the receipts as one PDF. */
-    files: z.object({ form: text, receipts: text.optional() }).strict().optional(),
+    files: ReportFilesSchema.optional(),
     /** The facts it was made from (a text's, the report's rows): it is stale once the record says otherwise. */
     shown: z.array(ShownFactSchema).optional(),
+    /** The expense report: the versions this one took the place of, newest first. One of them may be the one attached. */
+    replaced: z
+      .array(
+        z
+          .object({
+            at: isoDate,
+            files: ReportFilesSchema,
+            shown: z.array(ShownFactSchema).optional(),
+          })
+          .strict(),
+      )
+      .optional(),
   })
   .strict()
   .refine(...speakerPostNamesSpeaker)
@@ -501,6 +521,10 @@ export const HandoverSchema = z
         ? p.files !== undefined && p.text === undefined && p.image === undefined
         : p.files === undefined && p.text !== undefined,
     'the expense report is files; every other output is a text',
+  )
+  .refine(
+    (p) => p.replaced === undefined || p.output === 'expense_report',
+    'only the expense report keeps its earlier versions',
   )
   .refine(...sourceHasImage);
 export type Handover = z.infer<typeof HandoverSchema>;

@@ -540,8 +540,8 @@ describe('a row has its receipt, or a recorded reason why there is none', () => 
     expect(await expenseCommand(s.event(), { sub: 'form' }, deps)).toBe(1);
     expect(io.out()).toBe('');
     expect(io.err()).toContain('Refused, 2 thing(s) wrong');
-    expect(io.err()).toContain('  2. 2027-11-04');
-    expect(io.err()).toMatch(/ {2}3\. .*not in the event's folder: .*lost\.pdf/);
+    expect(io.err()).toContain('  row 2: Sample Táxis Lda 9.50 EUR, 2027-11-04 — no receipt');
+    expect(io.err()).toMatch(/ {2}row 3: .*not in the event's folder: .*lost\.pdf/);
     const why = (n: string, value: string) =>
       expenseCommand(s.event(), { sub: 'set', at: n, field: 'no-receipt-reason', value }, deps);
     await expect(why('1', REASON)).rejects.toThrow(/has its receipt/);

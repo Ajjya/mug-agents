@@ -14,7 +14,6 @@ import {
   type Event,
   type ExpenseCategory,
   type ExpenseLine,
-  type Handover,
   type ReceiptLine,
 } from '../src/domain/event.schema.js';
 import type { StructuredCall } from '../src/llm/structured.js';
@@ -29,14 +28,19 @@ import {
   typedToCents,
   type DateOrder,
 } from '../src/events/expense-rules.js';
-import { hasReceiptFile, noReceiptNote, reportRefusals } from '../src/events/expense-guards.js';
+import {
+  hasReceiptFile,
+  noReceiptNote,
+  refusalHelp,
+  reportRefusals,
+} from '../src/events/expense-guards.js';
 import {
   checkForm,
   formDescription,
   readExpenseForm,
   renderExpenseForm,
 } from '../src/events/expense-form.js';
-import { prepareReport, type ReportInput } from '../src/events/expense-produce.js';
+import { makeReport, type HandOver, type ReportInput } from '../src/events/expense-produce.js';
 import { receiptDraftPath, storeFile } from '../src/events/material.js';
 import { describeParts, readReceipt } from '../src/events/receipt-read.js';
 import {
@@ -260,33 +264,16 @@ function describeLine(l: ExpenseLine): string {
 }
 
 /** What is wrong, and what puts each kind right. */
-function refusalText(eventId: string, refused: readonly string[]): string {
-  const has = (words: string): boolean => refused.some((r) => r.includes(words));
-  return [
+const refusalText = (eventId: string, refused: readonly string[]): string =>
+  [
     `Refused, ${String(refused.length)} thing(s) wrong:`,
     ...refused.map((r) => `  ${r}`),
-    ...(has('no receipt, and no reason') || has("not in the event's folder")
-      ? [
-          `If there is no receipt to be had, say why, and it is shown with the line: npm run event -- expense ${eventId} set --at <n> --field no-receipt-reason --value "paid cash, no receipt issued"`,
-        ]
-      : []),
-    ...(has('a receipt with no row')
-      ? [
-          `A receipt with no row: add it with "receipts", or, if it is a copy, move the file out of the event's receipts folder. Nothing here deletes it.`,
-        ]
-      : []),
+    ...refusalHelp(eventId, refused),
   ].join('\n');
-}
 
-/**
- * `expense produce`: the report and its receipts, made and checked in memory; `handOver` stores them and records that
- * they wait. Without it (`--check`), nothing is written.
- */
-export async function produceReportCommand(
-  a: ReportInput,
-  handOver?: (files: { form: Buffer; receipts?: Buffer }) => Promise<Handover>,
-): Promise<number> {
-  const r = prepareReport(a);
+/** `expense produce`: `makeReport`, as the daily run calls it, and what it did in full. `--check` gives no `handOver`. */
+export async function produceReportCommand(a: ReportInput, handOver?: HandOver): Promise<number> {
+  const { report: r, signature, handover: h } = await makeReport(a, handOver);
   for (const m of r.missing) console.log(`Left out of the form: ${m}`);
   if (!r.files) {
     console.error(refusalText(a.eventId, r.refusals));
@@ -301,12 +288,11 @@ export async function produceReportCommand(
   });
   const t = expenseTotals(a.lines);
   console.log(`REIMBURSABLE AMT. = ${centsToText(t.reimbursableCents)} ${t.currency ?? ''}`);
-  if (!handOver) {
+  if (!h) {
     console.log('It holds: every check passes. Nothing was written (--check).');
     return 0;
   }
-  if (r.storeSignature) console.log(r.storeSignature());
-  const h = await handOver(r.files);
+  if (signature) console.log(signature);
   console.log(
     `Produced, to attach to the closing form:\n  ${[h.files?.form, h.files?.receipts].filter(Boolean).join('\n  ')}\nOnce it is attached: npm run event -- produced ${a.eventId} --what expense_report`,
   );

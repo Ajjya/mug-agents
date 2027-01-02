@@ -8,7 +8,10 @@ import { deckDay, DeckMemoryFile } from '../src/deck/deck-daily.js';
 import { DeckService } from '../src/deck/deck.service.js';
 import { utcToLocal } from '../src/events/local-time.js';
 import { Publications } from '../src/events/publications.js';
-import { receiptsState } from '../src/events/receipt-files.js';
+import { expenseDay, type ExpenseDay } from '../src/events/expense-daily.js';
+import { reportState } from '../src/events/expense-guards.js';
+import { leftBlank, makeReport, reportInputOf } from '../src/events/expense-produce.js';
+import { inboxOwners } from '../src/events/receipt-files.js';
 import { workList } from '../src/events/work-list.js';
 import { recordContextLoader } from '../src/events/record-context.js';
 import {
@@ -287,6 +290,7 @@ async function runOnce(): Promise<{ failed: string[]; skipped?: string }> {
       );
       const lock = new MongoThreadLock(db, 2 * 3_600_000);
       const files = new DailyFiles(join(process.cwd(), 'private', 'daily'));
+      let reports: ExpenseDay | undefined;
       try {
         return await withLock(lock, 'daily', async () => {
           const r = await runDaily({
@@ -331,6 +335,24 @@ async function runOnce(): Promise<{ failed: string[]; skipped?: string }> {
                 () => new Promise((r) => setTimeout(r, 30_000)),
               );
             },
+            expenses: async () => {
+              const contexts = [];
+              for (const e of await app.get<IntakeWorld>(INTAKE_WORLD, { strict: false }).events())
+                contexts.push(await load(e));
+              const now = new Date();
+              const publications = app.get(Publications, { strict: false });
+              reports = await expenseDay(contexts, {
+                make: (ctx) =>
+                  makeReport(reportInputOf(ctx, config, now, process.cwd()), (made) =>
+                    publications.handOverReport(ctx, made, 'the daily run: expense report'),
+                  ),
+                blank: (ctx) => leftBlank(reportInputOf(ctx, config, now, process.cwd()).organiser),
+                inbox: inboxOwners(await new MongoProposalsRepository(db).list()),
+                root: process.cwd(),
+                now,
+              });
+              return reports;
+            },
             staging: async () =>
               sweepStaged(await new MongoProposalsRepository(db).list(), {
                 root: process.cwd(),
@@ -340,7 +362,10 @@ async function runOnce(): Promise<{ failed: string[]; skipped?: string }> {
               workList({
                 events: () => app.get<IntakeWorld>(INTAKE_WORLD, { strict: false }).events(),
                 context: load,
-                receipts: (id) => receiptsState(id, process.cwd()),
+                receipts: (e) => {
+                  const state = reportState(e, process.cwd());
+                  return { ...state, refused: reports?.refused.get(e._id) ?? state.refused ?? 0 };
+                },
                 now: new Date(),
               }),
             lists: files,

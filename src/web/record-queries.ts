@@ -15,6 +15,7 @@ import {
 import { isOver, readiness, renderReadiness, type Readiness } from '../events/readiness.js';
 import { postFacts, runOfShowLines } from '../events/listing-facts.js';
 import { postExamples, type PostExamples } from '../events/post-examples.js';
+import { reportState } from '../events/expense-guards.js';
 import { comparedWith, isNew, workList, type WorkLine } from '../events/work-list.js';
 import { readDailyState } from '../intake/daily-supervisor.js';
 import type { EventSlides } from '../deck/deck-slides.js';
@@ -615,7 +616,7 @@ export class RecordQueries {
     const list = await workList({
       events: () => Promise.resolve(all),
       context: this.d.context,
-      receipts: (id) => receiptsState(id, this.d.root),
+      receipts: (e) => reportState(e, this.d.root),
       now,
     });
     const before = comparedWith(

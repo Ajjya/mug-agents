@@ -32,9 +32,10 @@ import {
   libreOffice,
   recalculationRefusals,
 } from '../../src/events/expense-recalc.js';
-import { mergeReceipts, type MergeReceipts } from '../../src/events/receipt-pdf.js';
+import { mergeReceipts } from '../../src/events/receipt-pdf.js';
 import { eventWork, renderWork } from '../../src/events/work-list.js';
 import { rewriteZip } from '../../src/events/zip-write.js';
+import { fakeMerge, fakeRecalculate } from '../support/expense-fakes.js';
 import { buildIntake, seed } from '../support/intake-harness.js';
 import { loadRecordContext } from '../../src/events/record-context.js';
 import { readiness, renderReadiness } from '../../src/events/readiness.js';
@@ -116,31 +117,6 @@ function repo(files: Record<string, Buffer> = {}, signature: Buffer | null = PNG
   return root;
 }
 
-/** One page per receipt, drawn as its path. */
-const fakeMerge: MergeReceipts = (paths) => {
-  const drawn = paths.map((_, i) => Buffer.alloc(100, i * 50));
-  return {
-    pdf: Buffer.from('%PDF-'),
-    pages: paths.map((_, i) => ({ from: i + 1, to: i + 1 })),
-    sources: drawn.map((d) => [d]),
-    merged: drawn,
-  };
-};
-/** What LibreOffice would return for the forms here: the sums, from the cells. */
-const fakeRecalculate = (xlsx: Buffer): Buffer => {
-  const sheet = text(xlsx, SHEET);
-  const value = (ref: string): number =>
-    Number(new RegExp(`<c r="${ref}"[^>/]*><v>([^<]*)`).exec(sheet)?.[1] ?? 0);
-  const sums = Array.from({ length: 12 }, (_, i) =>
-    ['E', 'F', 'G'].reduce((n, c) => n + value(`${c}${String(11 + i)}`), 0),
-  );
-  const out = sheet.replace(
-    /(<c r="I(\d+)"[^>]*>(?:<f[^>]*\/>|<f.*?<\/f>))<v>[^<]*/g,
-    (_all, head: string, row: string) =>
-      `${head}<v>${String(row === '24' ? sums.reduce((a, b) => a + b, 0) : sums[Number(row) - 11])}`,
-  );
-  return rewriteZip(xlsx, new Map([[SHEET, Buffer.from(out)]]));
-};
 const input = (
   lines: ExpenseLine[],
   root: string,
@@ -353,7 +329,7 @@ describe('the report: all checks before there is a file', () => {
     [
       'a row with neither receipt nor reason',
       (r) => input([later, sooner, line()], r),
-      /3\. .*no receipt, and no reason/,
+      /^row 3: SAMPLE MERCADO S\.A\. 10\.10 EUR, 2027-03-04 — no receipt, and no reason recorded$/m,
     ],
     [
       'two currencies',
@@ -522,7 +498,7 @@ describe('handed over: it waits until it is recorded as done', () => {
     expect(w?.files?.receipts).toMatch(/expense-receipts-.*\.pdf$/);
     const work = eventWork(await ctx(), h.clock.now);
     expect(renderWork(work ? [work] : [], undefined)).toContain(
-      '  • expense report: made, to attach to the closing form',
+      '  • expense report: produced, 2 files waiting to attach',
     );
     expect(renderReadiness(readiness(await ctx(), h.clock.now))).toContain(
       'Expense report: produced, to attach to the closing form',

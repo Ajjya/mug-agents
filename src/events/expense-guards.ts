@@ -1,6 +1,7 @@
 import type { ExpenseLine } from '../domain/event.schema.js';
 import { centsToText, expenseTotals } from './expense-rules.js';
-import { insideEventFolder, orphanReceipts } from './receipt-files.js';
+import type { ReceiptsState } from './readiness.js';
+import { insideEventFolder, orphanReceipts, receiptsState } from './receipt-files.js';
 import type { MergedReceipts } from './receipt-pdf.js';
 
 /**
@@ -40,6 +41,50 @@ export function reportRefusals(
     ...totalsRefusals(lines),
   ];
 }
+
+/** What to send or to run for each kind of refusal, in full: read in the morning report as well as at the command. */
+export function refusalHelp(eventId: string, refused: readonly string[]): string[] {
+  const run = (rest: string): string => `npm run event -- expense ${eventId} ${rest}`;
+  const has = (words: string): boolean => refused.some((r) => r.includes(words));
+  return [
+    ...(has('no expense line')
+      ? [
+          'Send its receipts to the bot, as files, and pick this event if it asks: each becomes a row once you confirm it.',
+          `If there was nothing to claim, record that, and it is not asked again: npm run event -- produced ${eventId} --what expense_report`,
+        ]
+      : []),
+    ...refused.flatMap((r) => {
+      const n = /^row (\d+): .* — (?:no receipt, and no reason|its receipt is not in)/.exec(r)?.[1];
+      return n === undefined
+        ? []
+        : [
+            `Row ${n}, if there is no receipt to be had, say why, and it is shown with the row: ${run(`set --at ${n} --field no-receipt-reason --value "paid cash, no receipt issued"`)}`,
+            `Row ${n}, if you have the receipt: send it to the bot, which makes its own row, then take this one out: ${run(`remove --at ${n}`)}`,
+          ];
+    }),
+    ...(has('a receipt with no row')
+      ? [
+          `A receipt with no row: send that file to the bot, and once its row is there, or if it was only a copy, move the file named here out of the event's receipts folder. Nothing here deletes it.`,
+        ]
+      : []),
+    ...(has('do not add up to one total')
+      ? [`A currency read wrongly: ${run('set --at <n> --field currency --value EUR')}`]
+      : []),
+    ...(has('your signature') ? ['Put an image of your signature at private/signature.png.'] : []),
+    ...(has('LibreOffice is not at')
+      ? ['Install LibreOffice, or set DECK_SOFFICE in .env to where it is.']
+      : []),
+  ];
+}
+
+/** What the folder and the rows say of the report, for the list: no file is made to find out. */
+export const reportState = (
+  e: { _id: string; expenses?: readonly ExpenseLine[] | undefined },
+  root: string,
+): ReceiptsState => ({
+  ...receiptsState(e._id, root),
+  refused: reportRefusals(e._id, e.expenses ?? [], root).length,
+});
 
 /** The totals are computed from the rows, so what can break them is a sum across currencies. */
 function totalsRefusals(lines: readonly ExpenseLine[]): string[] {
@@ -92,7 +137,7 @@ function rowsWithoutReceipt(
       ? `its receipt is not in the event's folder: ${l.receipt.path}`
       : 'no receipt, and no reason recorded';
     return [
-      `${String(i + 1)}. ${l.date}  ${l.merchant}  ${centsToText(l.amountCents)} ${l.currency}: ${why}`,
+      `row ${String(i + 1)}: ${l.merchant} ${centsToText(l.amountCents)} ${l.currency}, ${l.date} — ${why}`,
     ];
   });
 }

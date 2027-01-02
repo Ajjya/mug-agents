@@ -669,7 +669,7 @@
               it.state === 'ready' && it.toFill.length
                 ? h('ul', {}, ...it.toFill.map((t) => h('li', {}, t)))
                 : '',
-              it.state === 'produced' || it.state === 'outdated'
+              (it.changed || []).length
                 ? h('ul', {}, ...it.changed.map((c) => h('li', {}, 'changed: ' + c)))
                 : '',
               it.artefact
@@ -680,6 +680,9 @@
                       ? Object.values(it.artefact.files).join(', ')
                       : it.artefact.text,
                   )
+                : '',
+              it.state === 'done' && it.files
+                ? h('div', { class: 'from' }, 'attached: ' + Object.values(it.files).join(', '))
                 : '',
               it.on
                 ? h(

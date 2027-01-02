@@ -29,7 +29,7 @@ import { registrationLink, type RecordContext } from './record-view.js';
 type Section = 'now' | 'you' | 'event' | 'unmade';
 
 /** Who or what makes an output once it is ready. */
-export type Way = 'chat' | 'hand' | 'command' | 'daily run' | 'nothing yet';
+export type Way = 'chat' | 'hand' | 'daily run' | 'nothing yet';
 
 /**
  * The path of each output from ready to made. An output with none is never offered as something to do, and nothing is
@@ -45,7 +45,7 @@ export const MADE: Record<Consumer, { way: Way; how: string }> = {
   'Run of show / MC script': { way: 'chat', how: 'in a chat' },
   'Thank-you post': { way: 'chat', how: 'in a chat' },
   'Closing form': { way: 'hand', how: 'by hand, from npm run event -- show' },
-  'Expense report': { way: 'command', how: 'with npm run event -- expense' },
+  'Expense report': { way: 'daily run', how: 'the daily run makes it' },
 };
 
 export interface WorkLine {
@@ -107,7 +107,7 @@ function doable(r: Readiness): { state: string; note?: string } | undefined {
         state: 'produced',
         note:
           r.consumer === 'Expense report'
-            ? `made, to attach to the closing form${stale}`
+            ? `produced, ${plural(Object.keys(r.artefact?.files ?? {}).length, 'file')} waiting to attach${stale}`
             : r.consumer === 'Run of show / MC script'
               ? `written, to read from on the evening${stale}`
               : `written, to publish${stale}`,
@@ -115,6 +115,13 @@ function doable(r: Readiness): { state: string; note?: string } | undefined {
     }
     case 'outdated':
       return { state: 'outdated', note: 'to update; the record has changed since' };
+    case 'done':
+      return r.changed
+        ? {
+            state: 'changed',
+            note: 'attached, and the record has changed since; a new one is made with npm run event -- expense',
+          }
+        : undefined;
     default:
       return undefined;
   }
@@ -143,7 +150,7 @@ export function eventWork(
   >();
   for (const r of list) {
     const d = doable(r);
-    // The daily run builds the deck: there is nothing to do for it.
+    // The daily run builds the deck and the expense report: there is nothing to do for them.
     if (!d || (r.state === 'ready' && (makes(r, 'daily run') || makes(r, 'nothing yet')))) continue;
     const notes = [
       ...(d.note ? [d.note] : []),
@@ -159,7 +166,17 @@ export function eventWork(
     const id = `${r.consumer}|${notes}`;
     const line = can.get(id) ?? { consumer: r.consumer, note: notes, keys: [], speakerIds: [] };
     if (r.speakerId) line.speakerIds.push(r.speakerId);
-    line.keys.push(key('now', r.consumer, r.speakerId?.toLowerCase() ?? '', d.state));
+    // A report made again is new: the one from yesterday may be attached by now.
+    const version = r.consumer === 'Expense report' && r.state === 'produced' && r.artefact?.at;
+    line.keys.push(
+      key(
+        'now',
+        r.consumer,
+        r.speakerId?.toLowerCase() ?? '',
+        d.state,
+        ...(version ? [version] : []),
+      ),
+    );
     can.set(id, line);
   }
 
@@ -188,6 +205,18 @@ export function eventWork(
       keys: [...new Set([...behind].map((b) => key('you', short, b.split('|')[1] ?? '')))],
     };
   });
+
+  // Its rows are there, and a check refuses it: which row is in the day's report, never here.
+  const refused = receipts?.refused ?? 0;
+  if (
+    over &&
+    refused > 0 &&
+    list.some((r) => r.consumer === 'Expense report' && r.state === 'ready')
+  )
+    you.push({
+      text: `expense report: not produced, ${plural(refused, 'thing')} to put right`,
+      keys: [key('you', 'Expense report', 'refused')],
+    });
 
   const work: EventWork = {
     eventId: e._id,
@@ -220,12 +249,12 @@ const heading = (day: string, today: string, when: string | undefined): string =
 export async function workList(d: {
   events: () => Promise<Event[]>;
   context: (e: Event) => Promise<RecordContext>;
-  receipts: (eventId: string) => ReceiptsState;
+  receipts: (e: Event) => ReceiptsState;
   now: Date;
 }): Promise<EventWork[]> {
   const out: EventWork[] = [];
   for (const e of await d.events()) {
-    const w = eventWork(await d.context(e), d.now, d.receipts(e._id));
+    const w = eventWork(await d.context(e), d.now, d.receipts(e));
     if (w) out.push(w);
   }
   return out.sort(

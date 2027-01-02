@@ -200,7 +200,11 @@ approve, so it is made here first. Nothing else is ever added to it (`formDescri
 
 The record keeps the description alone. `expense check --form` takes both off before it compares.
 
-It then waits, as [produced](outputs.md#the-expense-report), until you have attached it.
+The [daily run](daily.md#the-expense-report) makes it the same way, without being asked. It then waits, as
+[produced](outputs.md#the-expense-report), until you have attached it.
+
+**What the checks do not see.** They compare the rows with the receipts kept and with the totals. They cannot know of a
+receipt nobody sent, nor that an amount was misread from a photo: that row has a flag, and a flag refuses nothing.
 
 `expense check --form <filled.xlsx>` reads a filled form in code and reports where it differs from what the receipts
 say: the record, and the draft not yet accepted (a receipt in both counts once, as the record's). It changes nothing.

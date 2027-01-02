@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { basename } from 'node:path';
 import { z } from 'zod';
 import {
   CHAT_OUTPUTS,
@@ -345,7 +346,14 @@ export class Publications {
     );
   }
 
-  /** The expense report's two files, already checked (events/expense-produce.ts). Made again, it replaces the one that waits. */
+  /**
+   * The expense report's two files, already checked (events/expense-produce.ts). Made again, it takes the place
+   * of the one that waits, whose files stay and are still named: that one may be the one attached. After it was recorded
+   * as done it is made again only when the record has changed, and only the organiser's command asks for it.
+   *
+   * The record is written as it is by then, not as it was when the making began: recorded as done in between, the
+   * report is not set to wait again.
+   */
   async handOverReport(
     ctx: RecordContext,
     files: { form: Buffer; receipts?: Buffer },
@@ -353,16 +361,39 @@ export class Publications {
   ): Promise<Handover> {
     this.mustBeOwed(ctx, { output: 'expense_report' });
     const now = this.d.now();
-    return await this.record(
-      ctx,
-      {
-        output: 'expense_report',
-        at: now.toISOString(),
-        files: storeReport(ctx.event._id, files, { root: this.d.root, now }),
-        shown: reportFacts(ctx.event.expenses ?? []),
-      },
-      generator,
-    );
+    const report = same({ output: 'expense_report' });
+    const doneIn = (e: Event): string => JSON.stringify((e.produced ?? []).find(report) ?? null);
+    const stillOwed = (cur: Event): void => {
+      if (doneIn(cur) !== doneIn(ctx.event))
+        throw new PublicationError(
+          'The expense report was recorded as done while this one was being made: it was not set to wait.',
+        );
+    };
+    // Making it takes seconds. Read again before a file is stored: a database that does not answer leaves none behind.
+    stillOwed(await this.d.admin.find(ctx.event._id));
+    const stored = storeReport(ctx.event._id, files, { root: this.d.root, now });
+    try {
+      return await this.record(
+        ctx,
+        (cur) => {
+          stillOwed(cur);
+          const replaced = reportVersions((cur.handovers ?? []).find(report));
+          return {
+            output: 'expense_report',
+            ...(replaced.length > 0 ? { replaced } : {}),
+            at: now.toISOString(),
+            files: stored,
+            shown: reportFacts(ctx.event.expenses ?? []),
+          };
+        },
+        generator,
+      );
+    } catch (err) {
+      // Nothing under src/ deletes them (test/unit/no-delete.test.ts): they are named instead.
+      throw new PublicationError(
+        `${err instanceof Error ? err.message : 'error'} (the files were stored, and the record may not name them: ${Object.values(stored).join(', ')})`,
+      );
+    }
   }
 
   /** Refuses, before a file is stored, what nobody waits for. */
@@ -377,17 +408,23 @@ export class Publications {
       throw new PublicationError(
         `${what} is blocked on ${blockedOn(now.blockedBy)}: nothing was recorded.`,
       );
-    if (now.state === 'done')
+    if (now.state === 'done' && !now.changed)
       throw new PublicationError(
         `${what} is already ${isPublishedOutput(a.output) ? 'published' : 'recorded as done'}: nothing was recorded.`,
       );
   }
 
-  private async record(ctx: RecordContext, entry: Handover, generator: string): Promise<Handover> {
+  private async record(
+    ctx: RecordContext,
+    what: Handover | ((cur: Event) => Handover),
+    generator: string,
+  ): Promise<Handover> {
+    let entry!: Handover;
     await declareWrite({ via: 'agent', source: { kind: 'agent', name: generator } }, () =>
-      this.d.admin.patch(ctx.event._id, (cur) => ({
-        handovers: [...(cur.handovers ?? []).filter((p) => !same(entry)(p)), entry],
-      })),
+      this.d.admin.patch(ctx.event._id, (cur) => {
+        entry = typeof what === 'function' ? what(cur) : what;
+        return { handovers: [...(cur.handovers ?? []).filter((p) => !same(entry)(p)), entry] };
+      }),
     );
     return entry;
   }
@@ -567,6 +604,36 @@ export class Publications {
       throw err;
     }
   }
+}
+
+/** The report that waits, then those it took the place of. */
+const reportVersions = (h: Handover | undefined): NonNullable<Handover['replaced']> =>
+  h?.files
+    ? [{ at: h.at, files: h.files, ...(h.shown ? { shown: h.shown } : {}) }, ...(h.replaced ?? [])]
+    : [];
+
+/**
+ * The expense report, attached and done: with the files that were, and their rows, so that a receipt that comes later
+ * is seen to be missing from them. `attached`: the form's file name, when it was not the newest version. With no version
+ * waiting, it is done with the rows the record has now.
+ */
+export function reportDone(cur: Event, on: string, attached?: string): Produced {
+  const versions = reportVersions((cur.handovers ?? []).find(same({ output: 'expense_report' })));
+  const made =
+    attached === undefined
+      ? versions[0]
+      : versions.find((v) => basename(v.files.form) === basename(attached));
+  if (attached !== undefined && !made)
+    throw new PublicationError(
+      `${basename(attached)} is not a report that waits for this event${versions.length > 0 ? `: ${versions.map((v) => basename(v.files.form)).join(', ')}` : ''}. Nothing was recorded.`,
+    );
+  const now = reportFacts(cur.expenses ?? []);
+  const before = (cur.produced ?? []).find(same({ output: 'expense_report' }));
+  const files =
+    made?.files ??
+    (before?.shown && changedFacts(before.shown, now).length === 0 ? before.files : undefined);
+  const shown = made ? made.shown : now;
+  return { output: 'expense_report', on, ...(files ? { files } : {}), ...(shown ? { shown } : {}) };
 }
 
 /** What was marked, in words: the bot's answer and the command's. */

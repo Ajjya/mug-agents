@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { ExpenseLine } from '../domain/event.schema.js';
+import type { AppConfig } from '../config/env.schema.js';
+import type { ExpenseLine, Handover } from '../domain/event.schema.js';
 import { inFormOrder, type PageRange } from './expense-form.js';
 import { pageOrderRefusals, reportRefusals } from './expense-guards.js';
 import {
@@ -12,10 +13,12 @@ import {
   type FormFill,
   type FormOrganiser,
 } from './expense-workbook.js';
-import { recalculationRefusals, type Recalculate } from './expense-recalc.js';
+import { libreOffice, recalculationRefusals, type Recalculate } from './expense-recalc.js';
+import { utcToLocal } from './local-time.js';
 import { insideEventFolder } from './receipt-files.js';
 import { mergeReceipts, type MergeReceipts } from './receipt-pdf.js';
 import { ReceiptTextError } from './receipt-text.js';
+import type { RecordContext } from './record-view.js';
 import { readSignature } from './signature.js';
 
 /**
@@ -46,14 +49,17 @@ export interface ReportInput {
   merge?: MergeReceipts;
 }
 
+/** What of the organiser's the form is made without, and the setting that would fill it. */
+export const leftBlank = (o: FormOrganiser): string[] => [
+  ...(o.name ? [] : ['full name: ORGANISER_NAME']),
+  ...(o.email ? [] : ['email: ORGANISER_EMAIL']),
+  ...(o.phone ? [] : ['phone number: ORGANISER_PHONE']),
+  ...(o.postalAddress ? [] : ['postal address: ORGANISER_POSTAL_ADDRESS']),
+];
+
 export function prepareReport(a: ReportInput): PreparedReport {
   const signature = readSignature(a.root);
-  const missing = [
-    ...(a.organiser.name ? [] : ['full name: ORGANISER_NAME']),
-    ...(a.organiser.email ? [] : ['email: ORGANISER_EMAIL']),
-    ...(a.organiser.phone ? [] : ['phone number: ORGANISER_PHONE']),
-    ...(a.organiser.postalAddress ? [] : ['postal address: ORGANISER_POSTAL_ADDRESS']),
-  ];
+  const missing = leftBlank(a.organiser);
   const lines = inFormOrder(a.lines);
   const template = join(a.root, TEMPLATE_PATH);
   const refusals = [
@@ -107,4 +113,40 @@ export function prepareReport(a: ReportInput): PreparedReport {
       return none([err.message]);
     throw err;
   }
+}
+
+/** The report of one event, as the record and the settings are now: the command and the daily run make it from this. */
+export const reportInputOf = (
+  ctx: RecordContext,
+  config: Pick<AppConfig, 'ORGANISER_PHONE' | 'ORGANISER_POSTAL_ADDRESS' | 'DECK_SOFFICE'>,
+  now: Date,
+  root: string,
+): ReportInput => ({
+  eventId: ctx.event._id,
+  lines: ctx.event.expenses ?? [],
+  organiser: {
+    ...ctx.organiser,
+    ...(config.ORGANISER_PHONE ? { phone: config.ORGANISER_PHONE } : {}),
+    ...(config.ORGANISER_POSTAL_ADDRESS ? { postalAddress: config.ORGANISER_POSTAL_ADDRESS } : {}),
+  },
+  signedOn: utcToLocal(now.toISOString(), ctx.timeZone).day,
+  root,
+  recalculate: libreOffice(config.DECK_SOFFICE),
+});
+
+export type HandOver = (files: { form: Buffer; receipts?: Buffer }) => Promise<Handover>;
+
+/**
+ * THE way a report comes to be, for `expense produce` and for the daily run: every check, and only then `handOver`, which
+ * stores the files and records that they wait. Without it nothing is written.
+ */
+export async function makeReport(
+  a: ReportInput,
+  handOver?: HandOver,
+): Promise<{ report: PreparedReport; handover?: Handover; signature?: string }> {
+  const report = prepareReport(a);
+  if (!report.files || !handOver) return { report };
+  const signature = report.storeSignature?.();
+  const handover = await handOver(report.files);
+  return { report, handover, ...(signature ? { signature } : {}) };
 }
