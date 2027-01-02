@@ -7,6 +7,7 @@ import { eventMailReaderFor } from '../src/events/event-mail.js';
 import { deckDay, DeckMemoryFile } from '../src/deck/deck-daily.js';
 import { DeckService } from '../src/deck/deck.service.js';
 import { utcToLocal } from '../src/events/local-time.js';
+import { Closing } from '../src/events/closing.js';
 import { Publications } from '../src/events/publications.js';
 import { expenseDay, type ExpenseDay } from '../src/events/expense-daily.js';
 import { reportState } from '../src/events/expense-guards.js';
@@ -379,6 +380,7 @@ async function runOnce(): Promise<{ failed: string[]; skipped?: string }> {
                       messages: new MongoTelegramMessagesRepository(db),
                       intake: app.get(ProposalService, { strict: false }),
                       publications: app.get(Publications, { strict: false }),
+                      closing: app.get(Closing, { strict: false }),
                       ownerChatId: owner,
                       now: () => new Date(),
                       log: (l) => {

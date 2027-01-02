@@ -5,6 +5,7 @@ import type { AppConfig } from '../src/config/env.schema.js';
 import { LAUNCHD_BOT_LABEL } from '../src/intake/daily.js';
 import { IntakeModule } from '../src/intake/intake.module.js';
 import { ProposalService } from '../src/intake/proposal.service.js';
+import { Closing } from '../src/events/closing.js';
 import { Publications } from '../src/events/publications.js';
 import { MONGO_DB } from '../src/mongo/tokens.js';
 import {
@@ -112,6 +113,7 @@ runCli(
         messages: new MongoTelegramMessagesRepository(db),
         intake,
         publications: app.get(Publications, { strict: false }),
+        closing: app.get(Closing, { strict: false }),
         ownerChatId: owner,
         now: () => new Date(),
         log,

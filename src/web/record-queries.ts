@@ -12,7 +12,13 @@ import {
   type Orphan,
   receiptsState,
 } from '../events/receipt-files.js';
-import { isOver, readiness, renderReadiness, type Readiness } from '../events/readiness.js';
+import {
+  closedText,
+  isOver,
+  readiness,
+  renderReadiness,
+  type Readiness,
+} from '../events/readiness.js';
 import { postFacts, runOfShowLines } from '../events/listing-facts.js';
 import { postExamples, type PostExamples } from '../events/post-examples.js';
 import { reportState } from '../events/expense-guards.js';
@@ -126,6 +132,7 @@ export class RecordQueries {
       coHosts: string[];
       readiness: Record<Readiness['state'], number>;
       cancelled: boolean;
+      closed: boolean;
     }[]
   > {
     const all = await this.d.events.list();
@@ -151,6 +158,7 @@ export class RecordQueries {
           done: count('done'),
         },
         cancelled: e.phase === 'cancelled',
+        closed: e.closedAt !== undefined,
       });
     }
     // Newest first; an event with no date yet is at the end.
@@ -165,6 +173,7 @@ export class RecordQueries {
     id: string;
     title: string;
     phase: string;
+    closed: boolean;
     version: number;
     groups: Group[];
     unsourced: number;
@@ -231,6 +240,8 @@ export class RecordQueries {
       await row('title', 'Title', e.title),
       await row('theme', 'Theme', e.theme),
       await row('phase', 'Phase', e.phase),
+      // Nothing to fill in while it is open.
+      ...(e.closedAt ? [await row('closedAt', 'Closed', utcToLocal(e.closedAt, tz).day)] : []),
       await row('date', 'Date', day ? `${day} (${weekdayName(day)})` : null),
       await row('startTime', 'Starts', e.startTime),
       await row('endTime', 'Ends', e.endTime),
@@ -471,7 +482,15 @@ export class RecordQueries {
     const unsourced = groups
       .flatMap((g) => g.rows)
       .filter((r) => r.display !== null && r.source === null).length;
-    return { id: e._id, title: e.title, phase: e.phase, version: e.version, groups, unsourced };
+    return {
+      id: e._id,
+      title: e.title,
+      phase: e.phase,
+      closed: e.closedAt !== undefined,
+      version: e.version,
+      groups,
+      unsourced,
+    };
   }
 
   /** A source recorded on the value itself (M5/M6), described the same way. */
@@ -596,15 +615,15 @@ export class RecordQueries {
     return e ? renderBrief(await this.d.context(e)) : null;
   }
 
-  async readiness(id: string): Promise<{ items: Readiness[]; text: string } | null> {
+  async readiness(
+    id: string,
+  ): Promise<{ items: Readiness[]; text: string; closed?: string } | null> {
     const e = await this.d.events.findById(id);
     if (!e) return null;
-    const items = readiness(
-      await this.d.context(e),
-      this.d.now(),
-      receiptsState(e._id, this.d.root),
-    );
-    return { items, text: renderReadiness(items) };
+    const ctx = await this.d.context(e);
+    const items = readiness(ctx, this.d.now(), receiptsState(e._id, this.d.root));
+    const closed = closedText(ctx);
+    return { items, text: renderReadiness(items, ctx), ...(closed ? { closed } : {}) };
   }
 
   // ---- what a chat needs: it arrives knowing nothing, and keeps nothing ---------------------------------
@@ -669,7 +688,7 @@ export class RecordQueries {
       activationForm: activationForm(ctx).map((l) => ({ label: l.label, value: l.value ?? null })),
       runOfShow: runOfShowLines(ctx),
       outcome: e.outcome ?? null,
-      readiness: renderReadiness(readiness(ctx, now, receiptsState(e._id, this.d.root))),
+      readiness: renderReadiness(readiness(ctx, now, receiptsState(e._id, this.d.root)), ctx),
     };
   }
 

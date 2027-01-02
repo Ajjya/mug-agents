@@ -236,14 +236,15 @@ describe('missing: each output by its preconditions, never by a date', () => {
   });
 
   it('the header names what blocks it, once, in the plural when several speakers lack it', () => {
-    const text = renderReadiness(readiness(ctx(withoutTalkField(event(), 'photo')), NOW));
+    const c = ctx(withoutTalkField(event(), 'photo'));
+    const text = renderReadiness(readiness(c, NOW), c);
     expect(text).toContain('Speaker posts: blocked on a photo');
     expect(text).toContain('Activation form: ready');
   });
 
   it('nothing ever says late, overdue or due, whatever the date', () => {
     for (const now of [NOW, new Date('2027-03-01T00:00:00Z'), new Date('2027-06-01T00:00:00Z')]) {
-      const text = renderReadiness(readiness(ctx(event()), now));
+      const text = renderReadiness(readiness(ctx(event()), now), ctx(event()));
       expect(text).not.toMatch(/\blate\b|overdue|\bdue\b|too close|deadline|missed/i);
     }
   });
@@ -337,9 +338,10 @@ describe('missing: each output by its preconditions, never by a date', () => {
 
   it('a cancelled event: nothing is computed, before or after its day, and the text says why', () => {
     for (const now of [NOW, new Date('2027-06-01T00:00:00Z')]) {
-      const list = readiness(ctx(event({ phase: 'cancelled' })), now);
+      const c = ctx(event({ phase: 'cancelled' }));
+      const list = readiness(c, now);
       expect(list).toEqual([]);
-      expect(renderReadiness(list)).toBe('This event is cancelled: nothing is owed for it.');
+      expect(renderReadiness(list, c)).toBe('This event is cancelled: nothing is owed for it.');
     }
   });
 

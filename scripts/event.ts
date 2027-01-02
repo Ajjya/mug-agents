@@ -282,10 +282,9 @@ runCli(
         case 'missing': {
           const e = await admin.find(eventArg(target));
           console.log(`${e.title} (${e._id})\n`);
+          const ctx = await ctxOf(e);
           console.log(
-            renderReadiness(
-              readiness(await ctxOf(e), new Date(), receiptsState(e._id, process.cwd())),
-            ),
+            renderReadiness(readiness(ctx, new Date(), receiptsState(e._id, process.cwd())), ctx),
           );
           return 0;
         }

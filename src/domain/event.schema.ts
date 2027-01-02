@@ -535,6 +535,11 @@ const eventShape = {
   displayTitle: text.optional(),
   theme: text.optional(),
   phase: z.enum(EVENT_PHASES),
+  /**
+   * When the organiser closed it: it happened, and nothing more is asked for it (events/closing.ts). Beside the phase and
+   * not one of them, so that opening it again has nothing to restore. Never on a cancelled event.
+   */
+  closedAt: isoDate.optional(),
   /** A: event date. The start instant (UTC); `startTime` is the same moment as local wall-clock time. */
   date: isoDate.optional(),
   /** A: the venue organisation, which holds the venue's name and address. */

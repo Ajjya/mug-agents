@@ -265,7 +265,7 @@ export class ProposalService {
   upcomingSync(events: readonly Event[]): Event[] {
     const today = this.localDay(this.d.now().toISOString());
     return events
-      .filter((e) => e.phase !== 'cancelled' && e.phase !== 'done')
+      .filter((e) => e.phase !== 'cancelled' && e.phase !== 'done' && e.closedAt === undefined)
       .filter((e) => !e.date || this.localDay(e.date) >= today)
       .sort((a, b) => (a.date ?? '9999').localeCompare(b.date ?? '9999'));
   }
@@ -274,8 +274,19 @@ export class ProposalService {
     return this.upcomingSync(await this.d.world.events());
   }
 
+  /** On every proposal, so an answer for a closed event is never given without seeing that it is closed. */
   label(e: Event): string {
-    return `${e.title}${e.date ? ` (${dayMonth(this.localDay(e.date))})` : ' (no date)'}`;
+    const day = e.date ? dayMonth(this.localDay(e.date)) : 'no date';
+    return `${e.title} (${day}${e.closedAt === undefined ? '' : ', closed'})`;
+  }
+
+  /** What came late for a closed event is kept like anything else, and this is said with it. */
+  private closedRemark(e: Event): string[] {
+    return e.closedAt === undefined
+      ? []
+      : [
+          `This event is closed, and stays closed: this is kept on its record, and nothing is asked or made because of it. To open it again, send: open ${e.title}`,
+        ];
   }
 
   /** `/missing <n>`: what upcoming event n still needs. */
@@ -885,14 +896,19 @@ export class ProposalService {
         'system',
         r.candidate.why,
       );
+    const named = r.kind === 'ask' ? r.candidates : [];
+    const nothing = named.length > 0 ? '' : 'nothing in your note names an event; ';
     const candidates: EventCandidate[] =
-      r.kind === 'ask'
-        ? r.candidates
-        : (await this.upcoming()).map((e, i) => ({
-            eventId: e._id,
-            title: e.title,
-            why: `nothing in your note names an event; ${i === 0 ? 'the next' : 'an'} upcoming event`,
-          }));
+      r.kind === 'ask' && !r.closed
+        ? named
+        : [
+            ...named,
+            ...(await this.upcoming()).map((e, i) => ({
+              eventId: e._id,
+              title: e.title,
+              why: `${nothing}${i === 0 ? 'the next' : 'an'} upcoming event`,
+            })),
+          ];
     return await this.save(
       p,
       {
@@ -1364,6 +1380,7 @@ export class ProposalService {
         surface,
         payload: n,
       });
+      const remarks = [...r.remarks, ...this.closedRemark(r.event)];
       const done = await this.save(
         writing,
         {
@@ -1375,7 +1392,7 @@ export class ProposalService {
             versionAfter: r.event.version,
             written: r.written.filter((w) => w.trim() !== ''),
             skipped: r.skipped.filter((w) => w.trim() !== ''),
-            ...(r.remarks.length > 0 ? { remarks: r.remarks } : {}),
+            ...(remarks.length > 0 ? { remarks } : {}),
           },
         },
         surface,
@@ -1542,6 +1559,7 @@ export class ProposalService {
     const writing = await this.save(p, { state: 'writing' }, surface, 'Write pressed');
     try {
       const w = await this.d.writeReceipt(p._id, r, event);
+      const remarks = this.closedRemark(w.event);
       const done = await this.save(
         writing,
         {
@@ -1553,6 +1571,7 @@ export class ProposalService {
             versionAfter: w.event.version,
             written: [`expense line: ${this.receiptSummary(r)}`],
             skipped: [],
+            ...(remarks.length > 0 ? { remarks } : {}),
           },
         },
         surface,

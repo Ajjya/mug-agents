@@ -72,7 +72,32 @@ Waiting on you
 - **It is complete, and `(new)` marks what was not on it on the last earlier day** a run was made, so a second run by hand
   keeps the marks. The very first list has none. They are kept in `private/daily/state.json`, as ids.
 - **It never judges.** A line that has been there a week looks like any other. Events that are over stay, at the bottom,
-  by their date. The one lead time in it, the activation form's 8 weeks, is MongoDB's rule.
+  by their date, until you [close](#closing-an-event) them. The one lead time in it, the activation form's 8 weeks, is MongoDB's rule.
+
+### Closing an event
+
+An event that happened, and that you are done with, is closed from the bot, in one sentence (`src/events/closing.ts`):
+
+```
+close the 4 November event      # or: close 19 March, close November, close <its title>
+open the 4 November event       # the way back
+```
+
+It is done at once, with no buttons, and the answer names the event and gives the sentence that undoes it. The event leaves
+your list, and the run makes no expense report for it. `event -- missing`, `event -- show` and the page say that it is closed.
+
+- **Nothing is deleted.** One date, `closedAt`, is put on the event; opening takes it off. Both are in the ledger.
+- **It is not a phase, and not `cancelled`.** A phase says what became of the event, and closed says that you want to be asked
+  nothing more. The phase stays as it was, so opening has nothing to restore.
+- **Only an event that is over** can be closed, from the day after it. One that will not happen is cancelled:
+  `npm run events -- cancel <id> --reason "..."`.
+- **What comes late is kept.** A receipt is matched by its day as ever, and a note that names the event by its day, title or
+  alias is asked about. Both show "closed" beside the event before you confirm, and both say, once written, that it stays closed.
+  A venue or a speaker alone does not point a note at a closed event: the next one may share them. A post you say is published is
+  recorded, when you say it to the bot or with `event -- produced`; the chat's `/published` route refuses it, also for a text that
+  waited. What is refused to everyone is a new text or expense report made for it: open it first.
+- **Anything more than a verb and an event is a note**: "open the doors at 18:00" closes and opens nothing. A day that fits
+  several events is asked about, and nothing is written.
 
 **A proposal quotes; a notice carries nothing.** A proposal shows the words it was read from, or you would confirm blind.
 What the bot sends unasked carries no title, name, address or link: the list names events by date, a failure names the
@@ -103,8 +128,8 @@ Expense report: not produced
   the files you attached.
 - **Said beside the files**, every morning they wait, because no check refuses it: a receipt sent to the bot and not answered, a
   receipts draft not accepted, a row read by OCR or otherwise flagged, a cell left blank for want of a setting, a report made more than once.
-- **The record is read again just before the files are stored.** If it cannot be read, or you recorded the report as done while
-  this one was being made, nothing is stored. If the write after that fails, the files stay and the day's report names them:
+- **The record is read again just before the files are stored.** If it cannot be read, or you recorded the report as done or closed
+  the event while this one was being made, nothing is stored. If the write after that fails, the files stay and the day's report names them:
   nothing here deletes a file.
 - **What is written unasked**: the two files, with your signature and that day's date; and, if you put a new signature image
   in `private/`, its conversion (the original is kept).

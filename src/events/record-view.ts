@@ -187,7 +187,8 @@ export function describeSource(s: FieldSource | undefined): string {
 export function renderShow(ctx: RecordContext): string {
   const e = ctx.event;
   const out: string[] = [];
-  out.push(`${e.title}  (${e._id}, ${e.phase}, version ${String(e.version)})`);
+  const closed = e.closedAt ? `, closed ${utcToLocal(e.closedAt, ctx.timeZone).day}` : '';
+  out.push(`${e.title}  (${e._id}, ${e.phase}${closed}, version ${String(e.version)})`);
   out.push('');
   out.push('== MUG New Event Activation Form, in its order ==');
   for (const l of activationForm(ctx)) out.push(`  ${l.label}: ${l.value ?? '(empty)'}`);

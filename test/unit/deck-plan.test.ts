@@ -264,7 +264,7 @@ describe('M12: what a slide lacks', () => {
       'the logo of Cogwheel Works for the venue card: the slide is not produced without it',
     );
     expect(ask?.how).toContain('"Cogwheel Works venue logo"');
-    expect(renderReadiness(readiness(bare, NOW))).toContain("blocked on the venue's logo");
+    expect(renderReadiness(readiness(bare, NOW), bare)).toContain("blocked on the venue's logo");
     // The talk slides do not wait for it.
     expect(slide(bare, 'talk-1').needs).toEqual([]);
     expect(short(slide({ ...ctx, venue: null }, 'opening').needs)).toEqual(['a venue']);
@@ -301,7 +301,7 @@ describe('M12: what a slide lacks', () => {
       (r) => r.consumer === 'Event deck',
     );
     expect(noTime?.state).toBe('blocked');
-    expect(renderReadiness(noTime ? [noTime] : [])).toContain(
+    expect(renderReadiness(noTime ? [noTime] : [], deckContext({}))).toContain(
       'Event deck: blocked on the end time\n',
     );
   });

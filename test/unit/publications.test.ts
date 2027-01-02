@@ -100,7 +100,7 @@ describe('produced: the text exists and nothing has gone out', () => {
     writeFileSync(image, PNG);
     await w.pubs.handOver(await w.ctx(), { output: 'announcement', text: 'Come!\n', image }, 'gen');
     expect((await w.state('Announcement post')).state).toBe('produced');
-    expect(renderReadiness([await w.state('Announcement post')])).toContain(
+    expect(renderReadiness([await w.state('Announcement post')], await w.ctx())).toContain(
       'Announcement post: produced, not published yet',
     );
     // The image is a copy: the deck's folder may be rebuilt.
@@ -457,7 +457,7 @@ describe('a text from the chat: the text, a slide by name, an output that is rea
         image: null,
         changed: [],
       });
-      expect(renderReadiness([await w.state('Run of show / MC script')])).toContain(
+      expect(renderReadiness([await w.state('Run of show / MC script')], await w.ctx())).toContain(
         'written, to read from on the evening',
       );
       await expect(w.give({ text: 'y' })).rejects.toThrow('"replace": true');

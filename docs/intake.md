@@ -52,6 +52,7 @@ put the printed `TELEGRAM_OWNER_CHAT_ID` in `.env`. Only that chat is answered; 
   "instead"). A word that is only part of a name ("Lisbon" in "Lisbon JUG") is not taken as a value of its own.
 - **Confirming:** tap each number, then **Write**. A field that replaces a value says what it replaces. A proposal is
   never written over a record that changed since it was shown, and a note's buttons work for a day.
+- "close the 4 November event" is not a note: it [closes the event](daily.md#closing-an-event) at once.
 - `/events` lists upcoming events, `/missing <n>` shows one's blocked / ready / done report, `/cancel` stops waiting
   for a title.
 - **Organisations have aliases**, under the event alias conflict rule (never another organisation's name or alias)

@@ -33,6 +33,7 @@ import { storeOutput, storeReport } from './material.js';
 import { readPublishedNote, resolvePublished, type Target } from './publication-note.js';
 import {
   blockedOn,
+  closedOn,
   dayMonth,
   hasHappened,
   isOver,
@@ -358,8 +359,8 @@ export class Publications {
    * of the one that waits, whose files stay and are still named: that one may be the one attached. After it was recorded
    * as done it is made again only when the record has changed, and only the organiser's command asks for it.
    *
-   * The record is written as it is by then, not as it was when the making began: recorded as done in between, the
-   * report is not set to wait again.
+   * The record is written as it is by then, not as it was when the making began: recorded as done or closed in between,
+   * the report is not set to wait.
    */
   async handOverReport(
     ctx: RecordContext,
@@ -371,6 +372,10 @@ export class Publications {
     const report = same({ output: 'expense_report' });
     const doneIn = (e: Event): string => JSON.stringify((e.produced ?? []).find(report) ?? null);
     const stillOwed = (cur: Event): void => {
+      if (cur.closedAt !== undefined)
+        throw new PublicationError(
+          'The event was closed while its expense report was being made: it was not set to wait.',
+        );
       if (doneIn(cur) !== doneIn(ctx.event))
         throw new PublicationError(
           'The expense report was recorded as done while this one was being made: it was not set to wait.',
@@ -403,9 +408,18 @@ export class Publications {
     }
   }
 
+  private mustBeOpen(ctx: RecordContext, what: string): void {
+    const closed = closedOn(ctx);
+    if (closed)
+      throw new PublicationError(
+        `Nothing waits for ${what}: the event is closed, since ${closed}. Nothing was recorded. To open it again, tell the bot: open ${ctx.event.title}`,
+      );
+  }
+
   /** Refuses, before a file is stored, what nobody waits for. */
   private mustBeOwed(ctx: RecordContext, a: Which): void {
     const what = this.name(ctx, a);
+    this.mustBeOpen(ctx, what);
     const now = this.stateOf(ctx, a);
     if (!now)
       throw new PublicationError(
@@ -513,16 +527,19 @@ export class Publications {
     const handed = (ctx.event.handovers ?? []).some(same(t));
     if (handed && (now?.state === 'produced' || now?.state === 'outdated')) return;
     const what = this.name(ctx, t);
+    const closed = closedOn(ctx);
     const why =
       now?.state === 'outdated'
         ? `${what} is up and out of date, and no new text of it waits.`
         : now?.state === 'done' || now?.state === 'live'
           ? `${what} is already recorded as published${now.url ? `, at ${now.url}` : ''}.`
-          : handed
-            ? `${what} was handed over, and does not wait any more: ${now?.state === 'blocked' ? `it is blocked on ${blockedOn(now.blockedBy)}` : 'the event is over, or the speaker is not on it'}.`
-            : now?.state === 'blocked'
-              ? `${what} was never handed over, and is blocked on ${blockedOn(now.blockedBy)}.`
-              : `${what} was never handed over${now ? `: POST /api/events/${ctx.event._id}/handover comes first` : ''}.`;
+          : closed
+            ? `${what} does not wait: the event is closed, since ${closed}.`
+            : handed
+              ? `${what} was handed over, and does not wait any more: ${now?.state === 'blocked' ? `it is blocked on ${blockedOn(now.blockedBy)}` : 'the event is over, or the speaker is not on it'}.`
+              : now?.state === 'blocked'
+                ? `${what} was never handed over, and is blocked on ${blockedOn(now.blockedBy)}.`
+                : `${what} was never handed over${now ? `: POST /api/events/${ctx.event._id}/handover comes first` : ''}.`;
     throw new PublicationError(
       `${why} Nothing was recorded. A chat records as published only what waits. If it is out all the same, ${BY_HAND}.`,
     );
@@ -639,7 +656,11 @@ export class Publications {
         ? hasHappened(c, now)
         : !isOver(c, now) || (note.what === 'post' && thanksWaits(c)),
     );
-    const r = resolvePublished(note, contexts, waiting);
+    // A closed event only when the sentence is about no open one: otherwise every old event would be one to ask about.
+    const open = contexts.filter((c) => c.event.closedAt === undefined);
+    const first = resolvePublished(note, open, waiting);
+    const wider = first.kind === 'one' ? first : resolvePublished(note, contexts, waiting);
+    const r = wider.kind === 'one' || open.length === 0 ? wider : first;
     if (r.kind === 'note') return undefined;
     if (r.kind === 'ask')
       return `${r.why}\nNothing was marked. Send it again, for example: "the February announcement is published, https://..."`;
@@ -648,7 +669,10 @@ export class Publications {
         { ...r.target, url: note.url, at },
         { via: 'typed', source: { kind: 'typed', command: `Telegram: ${text}` } },
       );
-      return renderPublished(done);
+      const closed = all.some(
+        (c) => c.event._id === r.target.eventId && c.event.closedAt !== undefined,
+      );
+      return `${renderPublished(done)}${closed ? '\nThat event is closed, and stays closed.' : ''}`;
     } catch (err) {
       if (err instanceof PublicationError) return `${err.message} Nothing was marked.`;
       throw err;

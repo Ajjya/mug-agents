@@ -42,6 +42,7 @@ import {
  *
  * The event's own state decides which outputs are asked about at all:
  *  - cancelled: none. Nobody produces anything for an event that is not happening, so the list is empty;
+ *  - closed (`closedAt`): only what was recorded as produced. It happened, and the organiser is done with it;
  *  - over (phase `done`, or its day has passed): the thank-you post, the closing form and the expense report, which are
  *    still owed, and
  *    whatever was recorded as produced. An output made before the event can no longer matter;
@@ -241,11 +242,27 @@ function producedEntry(
   return (ctx.event.produced ?? []).find(isFor(output, speakerId));
 }
 
-/** Marked done, or its local day has passed. On the day itself the event is not over. */
-export function isOver(ctx: RecordContext, now: Date): boolean {
+/** "4 November 2026". */
+export const longDay = (day: string): string => `${dayMonth(day)} ${day.slice(0, 4)}`;
+
+/** The day the organiser closed it, in words; undefined while it is open. */
+export function closedOn(ctx: Pick<RecordContext, 'event' | 'timeZone'>): string | undefined {
+  const at = ctx.event.closedAt;
+  return at === undefined ? undefined : longDay(utcToLocal(at, ctx.timeZone).day);
+}
+
+/** What `event -- missing` and the page say of a closed event, before what was recorded as done. */
+export function closedText(ctx: Pick<RecordContext, 'event' | 'timeZone'>): string | undefined {
+  const on = closedOn(ctx);
+  return on && `This event is closed, since ${on}: it happened, and nothing more is owed for it.`;
+}
+
+/** Marked done, closed, or its local day has passed. On the day itself the event is not over. */
+export function isOver(ctx: Pick<RecordContext, 'event' | 'timeZone'>, now: Date): boolean {
   const e = ctx.event;
   return (
     e.phase === 'done' ||
+    e.closedAt !== undefined ||
     (e.date !== undefined &&
       utcToLocal(e.date, ctx.timeZone).day < utcToLocal(now.toISOString(), ctx.timeZone).day)
   );
@@ -271,7 +288,7 @@ function keptWhenOver(r: Readiness): Readiness[] {
     : [{ state: 'done', consumer: r.consumer, label: r.label, on: last, parts }];
 }
 
-/** Empty only for a cancelled event. */
+/** Empty for a cancelled event, and for a closed one with nothing recorded as done. */
 export function readiness(
   ctx: RecordContext,
   now: Date,
@@ -644,7 +661,9 @@ export function readiness(
           };
   decide('Expense report', [eventDay, receiptsPre], []);
 
-  return isOver(ctx, now) ? out.flatMap(keptWhenOver) : out;
+  if (!isOver(ctx, now)) return out;
+  const kept = out.flatMap(keptWhenOver);
+  return e.closedAt === undefined ? kept : kept.filter((r) => r.state === 'done');
 }
 
 function postFill(t: EventSpeaker, who: string): string[] {
@@ -748,9 +767,13 @@ function renderOne(r: Readiness, indent: string, out: string[]): void {
       );
 }
 
-export function renderReadiness(list: Readiness[]): string {
-  if (list.length === 0) return CANCELLED_TEXT;
-  const out: string[] = [];
+export function renderReadiness(
+  list: Readiness[],
+  ctx: Pick<RecordContext, 'event' | 'timeZone'>,
+): string {
+  const closed = closedText(ctx);
+  if (list.length === 0) return closed ?? CANCELLED_TEXT;
+  const out: string[] = closed ? [closed, ''] : [];
   for (const r of list) renderOne(r, '', out);
   return out.join('\n');
 }

@@ -1,4 +1,5 @@
 import { isSettled, type Proposal } from '../domain/proposal.schema.js';
+import type { Closing } from '../events/closing.js';
 import type { Publications } from '../events/publications.js';
 import type { ProposalService, View, Action } from '../intake/proposal.service.js';
 import type {
@@ -35,6 +36,8 @@ interface BotDeps {
   intake: ProposalService;
   /** "The February announcement is published, <url>": marked at once, no proposal. */
   publications: Pick<Publications, 'typed'>;
+  /** "Close the 4 November event", "open the 4 November event": done at once, no proposal. */
+  closing: Pick<Closing, 'typed'>;
   ownerChatId: number;
   now: () => Date;
   /** Counts and states only: never the text of a note. */
@@ -53,6 +56,7 @@ const HELP = [
   'I find the event it is about, show each fact beside the words it came from, and write only what you confirm.',
   'The same notes, with the same buttons, are on the page (http://127.0.0.1:3000).',
   'Published a post, or the Luma page, yourself? Say so with its link: "the February announcement is published, https://...". I mark it at once, with no buttons.',
+  'Done with an event that has happened? "close the 4 November event". Nothing more is asked for it, and nothing is deleted. "open the 4 November event" undoes it.',
   '',
   '/events: upcoming events',
   '/missing <n>: what event n still needs (numbers from /events)',
@@ -298,7 +302,7 @@ export class TelegramBot {
       return;
     }
     // Before the title: a sentence with a link that says a post is out is neither a title nor a note.
-    const answer = await this.published(m, text);
+    const answer = (await this.closed(text)) ?? (await this.published(m, text));
     if (answer !== undefined) {
       await this.say(answer);
       return;
@@ -337,6 +341,15 @@ export class TelegramBot {
     } catch (err) {
       this.d.log(`telegram: marking an output published failed: ${errorName(err)}`);
       return 'I could not save that it is published. Send it again in a minute.';
+    }
+  }
+
+  private async closed(text: string): Promise<string | undefined> {
+    try {
+      return await this.d.closing.typed(text);
+    } catch (err) {
+      this.d.log(`telegram: closing or opening an event failed: ${errorName(err)}`);
+      return 'I could not save that. Send it again in a minute.';
     }
   }
 

@@ -238,7 +238,9 @@ runCli(
       }
       case 'list': {
         for (const e of await admin.list()) {
-          console.log(`${e._id}  ${e.phase.padEnd(15)}  ${e.date ?? '(no date)'}  ${e.title}`);
+          console.log(
+            `${e._id}  ${e.phase.padEnd(15)}  ${e.date ?? '(no date)'}  ${e.title}${e.closedAt ? '  (closed)' : ''}`,
+          );
           for (const a of e.aliases ?? []) console.log(`    alias        "${a}"`);
           for (const x of e.externalIds ?? []) console.log(`    external id  ${x}`);
         }

@@ -500,7 +500,7 @@ describe('handed over: it waits until it is recorded as done', () => {
     expect(renderWork(work ? [work] : [], undefined)).toContain(
       '  • expense report: produced, 2 files waiting to attach',
     );
-    expect(renderReadiness(readiness(await ctx(), h.clock.now))).toContain(
+    expect(renderReadiness(readiness(await ctx(), h.clock.now), await ctx())).toContain(
       'Expense report: produced, to attach to the closing form',
     );
 

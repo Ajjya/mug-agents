@@ -4,6 +4,7 @@ import type { EventSlides } from '../../src/deck/deck-slides.js';
 import { EventAdmin } from '../../src/events/event-admin.js';
 import type { NoteIntake } from '../../src/events/speaker-intake.js';
 import { InMemoryThreadLock } from '../../src/graph/thread-lock.js';
+import { Closing } from '../../src/events/closing.js';
 import { Publications } from '../../src/events/publications.js';
 import { wants } from '../../src/events/readiness.js';
 import { loadRecordContext } from '../../src/events/record-context.js';
@@ -266,6 +267,7 @@ export async function buildIntake(o: IntakeOptions = {}) {
     messages,
     intake,
     publications,
+    closing: new Closing({ admin, timeZone: TZ, now: () => clock.now }),
     ownerChatId: OWNER,
     now: () => now,
     log: (l) => logs.push(l),

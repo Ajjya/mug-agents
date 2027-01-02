@@ -11,7 +11,7 @@ import { sha256, type InboxOwner } from '../../src/events/receipt-files.js';
 import { loadRecordContext } from '../../src/events/record-context.js';
 import { eventWork, renderWork } from '../../src/events/work-list.js';
 import { fakeMerge, fakeRecalculate } from '../support/expense-fakes.js';
-import { buildIntake, seed } from '../support/intake-harness.js';
+import { buildIntake, NOW, seed } from '../support/intake-harness.js';
 
 /** The expense report in the daily run: made once, again only for a difference, and never once it is done. */
 
@@ -120,11 +120,13 @@ describe('once', () => {
     expect(outputs()).toEqual(files);
   });
 
-  it('not on the evening itself, nor before, nor for a cancelled event', async () => {
+  it('not on the evening itself, nor before, nor for a cancelled or closed event', async () => {
     await patch({ expenses: [row({}, 'a.pdf')], date: h.clock.now.toISOString() });
     tick(0.1);
     expect(await said()).toBe('');
     await patch({ date: OVER, phase: 'cancelled' });
+    expect(await said()).toBe('');
+    await patch({ phase: 'done', closedAt: NOW.toISOString() });
     expect(await said()).toBe('');
     expect(made).toBe(0);
   });
@@ -296,6 +298,22 @@ describe('the record is read again before a file is stored', () => {
       now: h.clock.now,
     });
     expect(r.failed.join()).toContain('recorded as done while');
+    expect(outputs()).toEqual([]);
+    expect((await h.admin.find(h.feb._id)).handovers ?? []).toEqual([]);
+  });
+
+  it('closed while it was being made: no file, and nothing waits', async () => {
+    await patch({ expenses: [row({}, 'a.pdf')] });
+    const before = await ctx();
+    await patch({ closedAt: NOW.toISOString() });
+    const r = await expenseDay([before], {
+      make,
+      blank: () => [],
+      inbox,
+      root: h.root,
+      now: h.clock.now,
+    });
+    expect(r.failed.join()).toContain('closed while');
     expect(outputs()).toEqual([]);
     expect((await h.admin.find(h.feb._id)).handovers ?? []).toEqual([]);
   });

@@ -127,13 +127,15 @@ function doable(r: Readiness): { state: string; note?: string } | undefined {
   }
 }
 
-/** Undefined when nothing is left to do for the event, or it is cancelled. */
+/** Undefined when nothing is left to do for the event, or it is cancelled or closed. */
 export function eventWork(
   ctx: RecordContext,
   now: Date,
   receipts?: ReceiptsState,
 ): EventWork | undefined {
   const e = ctx.event;
+  // Also when what was attached no longer matches the record: a receipt that came late is kept, and asks nothing.
+  if (e.closedAt !== undefined) return undefined;
   const list = each(readiness(ctx, now, receipts));
   const today = utcToLocal(now.toISOString(), ctx.timeZone).day;
   const day = e.date ? utcToLocal(e.date, ctx.timeZone).day : null;

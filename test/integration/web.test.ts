@@ -375,6 +375,7 @@ describe('M7: the page over the intake service, on 127.0.0.1', () => {
       messages: new MongoTelegramMessagesRepository(mongo.db),
       intake,
       publications: NO_PUBLICATIONS,
+      closing: NO_PUBLICATIONS,
       ownerChatId: OWNER,
       now: () => new Date(),
       log: () => undefined,
@@ -410,6 +411,7 @@ describe('M7: the page over the intake service, on 127.0.0.1', () => {
       messages: new MongoTelegramMessagesRepository(mongo.db),
       intake,
       publications: NO_PUBLICATIONS,
+      closing: NO_PUBLICATIONS,
       ownerChatId: OWNER,
       now: () => new Date(),
       log: () => undefined,
@@ -946,6 +948,37 @@ describe('M7: the page over the intake service, on 127.0.0.1', () => {
     expect(row?.textContent).not.toMatch(/blocked|ready/);
   });
 
+  it('a closed event: what was done is still counted, and every screen says it is closed', async () => {
+    const e = await seedEvent(mongo, {
+      title: 'Finished with',
+      phase: 'done',
+      date: '2026-03-19T18:30:00.000Z',
+      closedAt: '2026-12-20T09:00:00.000Z',
+      produced: [{ output: 'thank_you_post', on: '2026-03-21T10:00:00.000Z' }],
+    });
+    const rows = await getJson<{ id: string; closed: boolean; readiness: object }[]>(
+      r,
+      '/api/events',
+    );
+    expect(rows.find((x) => x.id === e._id)).toMatchObject({
+      closed: true,
+      readiness: { blocked: 0, ready: 0, done: 1 },
+    });
+    const says = 'This event is closed, since 20 December 2026';
+    const rd = await getJson<{ text: string }>(r, `/api/events/${e._id}/readiness`);
+    expect(rd.text).toContain(says);
+    expect(rd.text).toContain('Thank-you post: done (2026-03-21)');
+    const text = async (hash: string) =>
+      (await renderPage(r, hash)).map((el) => el.textContent).join('\n');
+    expect(await text(`#/event/${e._id}/readiness`)).toContain(says);
+    expect(await text(`#/event/${e._id}`)).toContain('done, closed · record version');
+    const list = await renderPage(r, '#/events');
+    const row = list.find((el) => el.tag === 'tr' && el.textContent.includes('Finished with'));
+    expect(row?.textContent).toContain('done, closed');
+    const work = await getJson<{ events: { eventId: string }[] }>(r, '/api/work');
+    expect(work.events.some((w) => w.eventId === e._id)).toBe(false);
+  });
+
   it('an event with almost nothing renders: groups of "(empty)", every consumer blocked, no lines', async () => {
     const e = await declareWrite(SEED, () =>
       new EventAdmin(new MongoEventsRepository(mongo.db), 'Europe/Lisbon').create({
@@ -995,6 +1028,7 @@ describe('M7: pending state lives in MongoDB, not in a process', () => {
       messages: new MongoTelegramMessagesRepository(mongo.db),
       intake,
       publications: NO_PUBLICATIONS,
+      closing: NO_PUBLICATIONS,
       ownerChatId: OWNER,
       now: () => new Date(),
       log: () => undefined,

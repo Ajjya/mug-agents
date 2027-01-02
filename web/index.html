@@ -451,7 +451,7 @@
           h(
             'p',
             { class: 'sub' },
-            'Past and future, newest first. Cancelled events are kept, struck through.',
+            'Past and future, newest first. Cancelled events are kept, struck through; closed ones say so.',
           ),
           h(
             'table',
@@ -472,7 +472,7 @@
                 },
                 h('td', {}, r.title),
                 h('td', {}, r.localDay ? fmtDay(r.localDay) : '(no date)'),
-                h('td', {}, r.phase.replace('_', ' ')),
+                h('td', {}, r.phase.replace('_', ' ') + (r.closed ? ', closed' : '')),
                 h('td', {}, r.city || ''),
                 h('td', {}, r.coHosts.join(', ')),
                 h('td', {}, summary(r.readiness)),
@@ -509,6 +509,7 @@
             'p',
             { class: 'sub' },
             e.phase.replace('_', ' ') +
+              (e.closed ? ', closed' : '') +
               ' · record version ' +
               e.version +
               (e.unsourced ? ' · ' : ''),
@@ -631,7 +632,7 @@
       async function readinessScreen(id) {
         const r = await get('/api/events/' + id + '/readiness');
         if (!r) return h('p', { class: 'empty' }, 'No readiness.');
-        // Only a cancelled event has no outputs to report: the text says so, as `event -- missing` does.
+        // A cancelled event, or a closed one with nothing done, has no outputs: the text says which, as `event -- missing` does.
         if (!r.items.length) return h('p', { class: 'empty' }, r.text);
         const word = (s, consumer) =>
           s === 'produced'
@@ -645,6 +646,7 @@
         return h(
           'div',
           {},
+          r.closed ? h('p', {}, r.closed) : '',
           ...r.items.map((it) =>
             h(
               'div',

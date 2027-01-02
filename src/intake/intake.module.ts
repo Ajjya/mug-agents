@@ -7,6 +7,7 @@ import { APP_CONFIG, APP_ROOT } from '../config/config.module.js';
 import type { AppConfig } from '../config/env.schema.js';
 import { eventSlides } from '../deck/deck-slides.js';
 import { EventAdmin } from '../events/event-admin.js';
+import { Closing } from '../events/closing.js';
 import { Publications } from '../events/publications.js';
 import { eventMailReaderFor } from '../events/event-mail.js';
 import { readiness, renderReadiness, wants } from '../events/readiness.js';
@@ -103,7 +104,7 @@ function intakeWorld(
       const draftPending = existsSync(
         join(root, 'private', 'events', e._id, 'receipts', 'draft.json'),
       );
-      return renderReadiness(readiness(ctx, new Date(), { draftPending }));
+      return renderReadiness(readiness(ctx, new Date(), { draftPending }), ctx);
     },
   };
 }
@@ -147,6 +148,16 @@ function intakeWorld(
           now: () => new Date(),
           root,
           slides: (ctx) => eventSlides(ctx, config, root),
+        }),
+    },
+    {
+      provide: Closing,
+      inject: [APP_CONFIG, EVENTS_REPOSITORY],
+      useFactory: (config: AppConfig, events: EventsRepository): Closing =>
+        new Closing({
+          admin: new EventAdmin(events, config.EVENT_TIME_ZONE),
+          timeZone: config.EVENT_TIME_ZONE,
+          now: () => new Date(),
         }),
     },
     {
@@ -213,6 +224,6 @@ function intakeWorld(
       },
     },
   ],
-  exports: [ProposalService, Publications, INTAKE_WORLD],
+  exports: [ProposalService, Publications, Closing, INTAKE_WORLD],
 })
 export class IntakeModule {}

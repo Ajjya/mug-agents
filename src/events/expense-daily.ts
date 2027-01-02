@@ -42,7 +42,8 @@ export async function expenseDay(
   const out: ExpenseDay = { lines: [], failed: [], refused: new Map() };
   for (const ctx of contexts) {
     // The morning after, not the evening itself: receipts are still coming in.
-    if (ctx.event.phase === 'cancelled' || !isOver(ctx, d.now)) continue;
+    const { phase, closedAt } = ctx.event;
+    if (phase === 'cancelled' || closedAt !== undefined || !isOver(ctx, d.now)) continue;
     let block: string[];
     try {
       block = await one(ctx, d, out);

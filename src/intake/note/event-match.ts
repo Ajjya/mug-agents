@@ -38,7 +38,8 @@ interface MatchInput {
  */
 export type MatchResult =
   | { kind: 'one'; candidate: EventCandidate }
-  | { kind: 'ask'; candidates: EventCandidate[] }
+  /** `closed`: they are closed events the note names, so an upcoming one may still be meant. */
+  | { kind: 'ask'; candidates: EventCandidate[]; closed?: true }
   | { kind: 'none' };
 
 export const MONTH_NAMES = [
@@ -66,10 +67,33 @@ export function mentions(text: string, name: string): boolean {
   );
 }
 
+/**
+ * The closed events a note names outright, by title, alias or day, when it matches no open one. Never by a venue or a
+ * speaker, which the next event may share; and always asked, never taken as the match.
+ */
+function closedNamed(input: MatchInput, events: readonly MatchableEvent[]): EventCandidate[] {
+  return events.flatMap(({ event: e }) => {
+    if (e.closedAt === undefined) return [];
+    const day = e.date ? utcToLocal(e.date, input.timeZone).day : undefined;
+    // "19 March" is read as the next one to come. Without its year in the note, it may be the one that was.
+    const sameDay =
+      day !== undefined &&
+      input.day !== undefined &&
+      (day === input.day ||
+        (day.slice(5) === input.day.slice(5) && !input.note.includes(input.day.slice(0, 4))));
+    const why = [
+      ...(e.aliases ?? []).filter((a) => mentions(input.note, a)).map((a) => `its alias "${a}"`),
+      ...(e.title.length >= 8 && mentions(input.note, e.title) ? ['its title'] : []),
+      ...(sameDay ? [`its date, ${dayMonth(day)} ${day.slice(0, 4)}`] : []),
+    ];
+    return why.length > 0 ? [{ eventId: e._id, title: e.title, why: why.join('; ') }] : [];
+  });
+}
+
 export function matchEvent(input: MatchInput, events: MatchableEvent[]): MatchResult {
   const scored: { c: EventCandidate; n: number; date?: string }[] = [];
   for (const { event: e, names } of events) {
-    if (e.phase === 'cancelled' || e.phase === 'done') continue;
+    if (e.phase === 'cancelled' || e.phase === 'done' || e.closedAt !== undefined) continue;
     const why: string[] = [];
     for (const a of e.aliases ?? []) if (mentions(input.note, a)) why.push(`its alias "${a}"`);
     if (e.title.length >= 8 && mentions(input.note, e.title)) why.push('its title');
@@ -105,11 +129,16 @@ export function matchEvent(input: MatchInput, events: MatchableEvent[]): MatchRe
         .map((x) => x.c),
     };
   }
+  const closed = closedNamed(input, events);
+  if (closed.length > 0) return { kind: 'ask', candidates: closed, closed: true };
   // A month alone: the upcoming events in that month, asked about one at a time.
   if (input.month !== undefined) {
     const name = MONTH_NAMES[input.month - 1] ?? '';
     const inMonth = events
-      .filter(({ event: e }) => e.phase !== 'cancelled' && e.phase !== 'done' && e.date)
+      .filter(
+        ({ event: e }) =>
+          e.phase !== 'cancelled' && e.phase !== 'done' && e.closedAt === undefined && e.date,
+      )
       .map(({ event: e }) => ({ e, day: utcToLocal(e.date ?? '', input.timeZone).day }))
       .filter((x) => Number(x.day.slice(5, 7)) === input.month)
       .filter((x) => input.today === undefined || x.day >= input.today)

@@ -63,7 +63,7 @@ describe('a missing file blocks its output', () => {
       state: 'blocked',
       blockedBy: [{ short: 'your signature', owner: 'you' }],
     });
-    expect(renderReadiness([report])).toContain(
+    expect(renderReadiness([report], ctx)).toContain(
       'Expense report: blocked on your signature\n  The event was 8 days ago, on 2 March.\n  - private/signature.png: put an image of your signature there; a photo (signature.jpg, signature.heic) will do, and is converted [yours]',
     );
     const others = (l: Readiness[]) => l.filter((r) => r.consumer !== 'Expense report');
