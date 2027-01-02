@@ -19,9 +19,9 @@ Facts arrive two ways: from mail it reads, and from notes typed into a Telegram 
 Either way they arrive as a **proposal** — what it understood, beside the words it
 understood it from — and nothing is stored until a button is pressed.
 
-From that record it produces eight things per event: the activation form's answers, the
+From that record it produces nine things per event: the activation form's answers, the
 listing, the announcement, a post per speaker, the slide deck, the run of show, the
-closing form and the expense report. Each is in one of four states:
+thank-you post, the closing form and the expense report. Each is in one of four states:
 
 | | |
 |---|---|

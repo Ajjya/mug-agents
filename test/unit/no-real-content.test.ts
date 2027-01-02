@@ -143,6 +143,24 @@ describe('what the check finds', () => {
     expect(look('a.md', 'Odalys Penhallow, odalys@penhallow.pt', accepted)).toEqual(['a.md:1']);
   });
 
+  it("the February title is accepted with the deck's label before it, and nothing else that stands beside it", () => {
+    const from = join(plainTmpDir('real-content-deck-'), 'private');
+    mkdirSync(join(from, 'deck/state'), { recursive: true });
+    const title = 'Vector search in production';
+    writeFileSync(
+      join(from, 'deck/state/e1.json'),
+      JSON.stringify({
+        facts: [{ label: 'event title', value: title }, { value: 'moved to a barn' }],
+      }),
+    );
+    const r = readPrivate(nothing(), from);
+    const hits = (line: string, accepted = ACCEPTED): number =>
+      compare(r, [{ path: 'a.ts', bytes: Buffer.from(line) }], accepted).found.length;
+    expect(hits(`event title: ${title}`, [])).toBeGreaterThan(0);
+    expect(hits(`on the image, event title: ${title} -> Vectors`)).toBe(0);
+    expect(hits(`${title}, moved to a barn`)).toBeGreaterThan(0);
+  });
+
   it('every accepted entry says why, and dates are accepted only alone', () => {
     for (const a of ACCEPTED) expect(a.why.length).toBeGreaterThan(20);
     const date = ACCEPTED.map((a) => a.phrases).filter((p) => p instanceof RegExp);

@@ -120,7 +120,9 @@ stored.
 **It cannot tell a name that must be there from a name that leaked.** Both are a stored name in a tracked file. Your name
 is in the licence, and in `src/inbox/anonymise.ts` because that function exists to recognise it. Only a person can say which
 is which, so what belongs is written down in `ACCEPTED` (`test/support/real-content.ts`), each entry with why. An event's
-date and the February title are there: a meetup's date and title are public the moment it is listed.
+date and the February title are there: a meetup's date and title are public the moment it is listed. The title is there a
+second time with the deck's label before it ("event title: ..."): values side by side in a private JSON file are read as one
+run of words, so the label and the title were learned together.
 
 A comment that says test data is invented is not a control. Two said so over the figures of a real receipt. Do not write
 one: the test says it, or nobody does.

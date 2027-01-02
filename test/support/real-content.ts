@@ -397,6 +397,10 @@ export const ACCEPTED: readonly Accepted[] = [
     phrases: ['Vector search in production'],
   },
   {
+    why: "The same title, the same decision, with the deck's own label before it. The deck's state (private/deck/state) keeps the label and the title as two values side by side, and values side by side are read as one run of words. Agreed 2027-01-02: the rule is widened, the test that says it is not changed.",
+    phrases: ['event title: Vector search in production'],
+  },
+  {
     why: 'A date on its own, however it is written: the same decision.',
     phrases:
       /^\(?(?!\d{5})(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|january|february|march|april|may|june|july|august|september|october|november|december|(?:19|20)\d\d|\d{1,2}|[\s-]+)+\)?$/,

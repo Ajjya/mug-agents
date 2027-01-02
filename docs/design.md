@@ -30,3 +30,15 @@
   provided". Taking an optional field off is said explicitly: `withUnset(patch, ['venueOrganisationId'])`.
 - **Indexes** are ensured at startup (`src/mongo/indexes.ts`); startup fails fast if MongoDB is
   unreachable.
+
+## For the next cleanup
+
+Code known to have no caller, and left where it is on purpose: it was outside what was agreed for the change that
+orphaned it. Take an entry off when it is removed or used again.
+
+| What                                                                                                           | Where                                     | Since                                            |
+| -------------------------------------------------------------------------------------------------------------- | ----------------------------------------- | ------------------------------------------------ |
+| `findBySpeakerAndStatus`, with its in-memory twin, its contract test and its index `messages_speakerId_status` | `src/repositories/messages.repository.ts` | 2027-01-01, the speaker chase pipeline taken out |
+| `isSpeakerReview`                                                                                              | `src/approvals/approval.schema.ts`        | the same                                         |
+| `MessageFacts` (the type; its schema is used)                                                                  | `src/domain/message.schema.ts`            | the same                                         |
+| `SpeakerPipelineStore.currentStatus`: only tests call it                                                       | `src/agents/speakers/speakers.store.ts`   | the same                                         |
