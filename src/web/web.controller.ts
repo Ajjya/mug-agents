@@ -26,7 +26,7 @@ import { RecordQueries } from './record-queries.js';
  *
  * Two routes are the exceptions, both for the publishing chat, and neither writes a fact. `POST .../handover` keeps the
  * text of an output that is ready, and one of the event's slides. `POST .../published` marks an output published, because
- * the organiser has just said yes in that chat: where and when, and nothing else. Every fact still goes through a
+ * the organiser has just said yes in that chat: where and when, nothing else, and only for what was handed over and waits. Every fact still goes through a
  * proposal, and neither route is to grow a field that is one (why: src/events/publications.ts).
  *
  * One read makes files: `/slides` draws the deck's images, under private/deck/slides/ (src/deck/deck-slides.ts). Not the record.
@@ -277,7 +277,7 @@ export class WebController {
     );
   }
 
-  /** The other write that is not a proposal: output X of event Y is published, there, then. */
+  /** The other write that is not a proposal: output X of event Y, which waits, is published, there, then. */
   @Post('api/events/:id/published')
   async published(
     @Param('id') id: string,
@@ -287,7 +287,7 @@ export class WebController {
     await this.json(res, async () => {
       if (!ID.test(id)) return null;
       const { output, speakerId, url, at } = chatBody(PublishBodySchema, body);
-      return await this.publications.markPublished(
+      return await this.publications.markPublishedFromChat(
         { eventId: id, output, url, ...(speakerId ? { speakerId } : {}), ...(at ? { at } : {}) },
         {
           via: 'agent',

@@ -21,13 +21,19 @@ blocked -> ready -> produced -> live <-> outdated         the Luma page: created
 - **It is out**: `POST /api/events/<eventId>/published` with `{ output, url, speakerId?, at? }` (`speakerId` for a
   speaker post, `at` an ISO time, now by default). It needs `Content-Type: application/json` and
   `Origin: http://127.0.0.1:3000`, as every write does. The answer is `{ written, what, state, url, at, changed }`.
-  Calling it again changes nothing; another URL replaces a wrong one.
+  Calling it again changes nothing.
+- **That route records only what was handed over and waits.** Anything else is refused (422), nothing is recorded, and the
+  answer says why: never handed over, blocked, already recorded, the event over. A wrong URL, a Luma page you corrected with no new
+  text waiting, and a post that never went through a chat are yours to say, [to the bot](#from-produced-to-published) or with
+  `npm run event -- produced`: those two take what was never handed over, and there another URL replaces a wrong one.
+  **What it cannot catch**: whether the post is really out, and whether the URL is its own. A chat that hands a text over can
+  call this route right after, with nothing published.
 - **The announcement's registration link** is the published Luma page's URL, unless the record has a registration link
   of its own. The brief says the same one.
 - **That route and the handover are the two exceptions, and are not to be widened.** They have no proposal because
   neither writes a fact: one puts a URL on something the organiser has just said is out, the other keeps a text they read
   before it is published. Dates, speakers, organisations and venues go through a proposal.
-- **From the phone**: "the February announcement is published, https://..." to the bot does the same, at once. It is read
+- **From the phone**: "the February announcement is published, https://..." to the bot records it at once, handed over or not. It is read
   in code. If it does not name exactly one output, the bot asks and writes nothing.
 - **The thank-you post** is the one output of this kind made after the event. It waits for the event day, needs a confirmed
   speaker to thank, and is `ready` from the moment the event starts; how many came is asked for but does not block. Until
@@ -70,8 +76,8 @@ POST /api/events/<eventId>/handover
 - **Only a `ready` output, or its own text that waits.** To correct a text before it is published, send it again with
   `"replace": true`: without it the answer is a refusal, so that a chat that knows nothing of the first text does not write over it.
   The image that waits stays, unless `slide` names another. The facts are compared again. A post that is out is not replaced.
-- **A Luma page that is up is not handed over.** When it is out of date, correct the page itself and call `/published` with its URL
-  again: that records that it shows what the record says now.
+- **A Luma page that is up is not handed over.** When it is out of date, correct the page itself and tell the bot it is published, with
+  its URL: that records that it shows what the record says now. `/published` refuses it, because no text waits.
 - **A refusal says what to do next**: the field that is wrong in the body, the header that is missing, the call to make instead.
 - **`facts` goes back exactly as `/facts` gave it**, so keep that answer in a file rather than typing it again. It is
   compared with the record and not stored (the record's own facts are kept beside the text). The whole list, not a hash: a hash could say only that something changed.

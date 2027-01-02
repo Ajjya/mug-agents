@@ -602,7 +602,7 @@ describe('a text from the chat: the text, a slide by name, an output that is rea
     // Out of date: the way out is said, and it works.
     await w.patch({ startTime: '19:00' });
     await expect(give({ output: 'listing', replace: true })).rejects.toThrow(
-      `POST /api/events/${w.feb._id}/published with its URL`,
+      'the organiser tells the bot that it is published, with its link',
     );
     await w.pubs.markPublished({ eventId: w.feb._id, output: 'listing', url: LUMA }, CHAT);
     expect((await w.state('Listing (Luma)')).state).toBe('live');
@@ -802,6 +802,102 @@ describe('the Luma page: created once, then live or out of date, never done befo
     const w = await live();
     const e = await w.admin.find(w.feb._id);
     expect(e.produced?.[0]?.shown).toEqual(listingFacts(await w.ctx()));
+  });
+});
+
+describe('the route of the chat: only what was handed over and waits', () => {
+  const post = { output: 'announcement' as const, url: URL };
+  const setup = async () => {
+    const w = await world();
+    const chat = (a: object = {}) =>
+      w.pubs.markPublishedFromChat({ eventId: w.feb._id, ...post, ...a }, CHAT);
+    /** Refused with these words, and the record is as it was. */
+    const refused = async (a: object, ...words: string[]) => {
+      const before = await w.admin.find(w.feb._id);
+      const err: unknown = await chat(a).catch((e: unknown) => e);
+      for (const x of [...words, 'Nothing was recorded', 'tells the bot'])
+        expect((err as Error).message).toContain(x);
+      expect(await w.admin.find(w.feb._id)).toEqual(before);
+    };
+    return { ...w, chat, refused };
+  };
+
+  it('never handed over: refused, ready or blocked, each output', async () => {
+    const w = await setup();
+    await w.refused({}, 'was never handed over', `POST /api/events/${w.feb._id}/handover`);
+    await w.refused({ output: 'listing', url: LUMA }, 'was never handed over');
+    await w.refused({ output: 'speaker_post', speakerId: w.bea._id }, 'never handed', 'blocked on');
+    // One speaker's text is not another's.
+    await w.pubs.handOver(
+      await w.ctx(),
+      { output: 'speaker_post', speakerId: w.ana._id, text: 'Ana' },
+      'gen',
+    );
+    await w.refused({ output: 'speaker_post', speakerId: w.bea._id }, 'never handed');
+    expect(await w.chat({ output: 'speaker_post', speakerId: w.ana._id })).toMatchObject({
+      written: true,
+    });
+    w.clock.now = new Date('2027-02-24T09:00:00Z');
+    await w.refused({ output: 'thank_you_post' }, 'never handed over');
+  });
+
+  it('handed over, and blocked since or its event over: it does not wait, and is refused', async () => {
+    const w = await setup();
+    await w.pubs.handOver(await w.ctx(), { output: 'announcement', text: 'x' }, 'gen');
+    const e = await w.admin.find(w.feb._id);
+    await w.patch({ speakers: [] });
+    await w.refused({}, 'does not wait any more', 'blocked on a confirmed speaker');
+    await w.patch({ speakers: e.speakers ?? [] });
+    w.clock.now = new Date('2027-03-01T10:00:00Z');
+    await w.refused({}, 'does not wait any more', 'the event is over');
+  });
+
+  it('once recorded: the same call changes nothing, another address is refused', async () => {
+    const w = await setup();
+    await w.pubs.handOver(await w.ctx(), { output: 'announcement', text: 'x' }, 'gen');
+    expect(await w.chat()).toMatchObject({ written: true, state: 'done' });
+    expect(await w.chat()).toMatchObject({ written: false, state: 'done', url: URL });
+    await w.refused({ url: `${URL}2` }, `already recorded as published, at ${URL}`);
+  });
+
+  it('two calls at once: one text is recorded once', async () => {
+    const w = await setup();
+    await w.pubs.handOver(await w.ctx(), { output: 'announcement', text: 'x' }, 'gen');
+    const both = await Promise.allSettled([w.chat(), w.chat({ url: `${URL}2` })]);
+    expect(both.map((x) => x.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect((await w.admin.find(w.feb._id)).produced).toHaveLength(1);
+  });
+
+  it('a Luma page out of date: refused with no new text, taken with one; the organiser says it to the bot', async () => {
+    const w = await setup();
+    const page = { output: 'listing', url: LUMA };
+    await w.pubs.handOver(await w.ctx(), { output: 'listing', text: 'The page' }, 'gen');
+    expect(await w.chat(page)).toMatchObject({ state: 'live' });
+    await w.patch({ startTime: '19:00' });
+    await w.refused(page, 'out of date, and no new text of it waits');
+    await w.bot.handle(msg(1, `The February Luma page is published ${LUMA}`));
+    expect((await w.state('Listing (Luma)')).state).toBe('live');
+    await w.patch({ startTime: '20:00' });
+    w.clock.now = new Date(w.clock.now.getTime() + 60_000);
+    await w.pubs.handOver(await w.ctx(), { output: 'listing', text: 'New' }, 'gen');
+    expect(await w.chat(page)).toMatchObject({ written: true, state: 'live' });
+  });
+
+  it('the bot takes what was done by hand: an announcement, and the thank-you of a past event', async () => {
+    const w = await setup();
+    await w.refused({}, 'never handed over');
+    await w.bot.handle(msg(1, `the February announcement is published, ${URL}`));
+    expect(w.api.last()).toContain('Marked published: the announcement post');
+    w.clock.now = new Date('2027-02-24T09:00:00Z');
+    await w.refused({ output: 'thank_you_post' }, 'never handed over');
+    expect(
+      await w.pubs.typed(
+        `The February thank-you post is published, ${URL}`,
+        w.clock.now.toISOString(),
+      ),
+    ).toContain('Marked published: the thank-you post');
+    expect((await w.admin.find(w.feb._id)).handovers ?? []).toEqual([]);
+    expect(await w.state('Thank-you post')).toMatchObject({ state: 'done', url: URL });
   });
 });
 

@@ -45,8 +45,8 @@ import { speakerName, type RecordContext } from './record-view.js';
 
 /**
  * The stage between "can be produced" and "published". A generator hands its artefact over (`handOver`); a chat asks
- * what waits, across all events (`waiting`); and once it is out, it is marked published (`markPublished`), by the
- * chat's one route or by a sentence typed to the bot (`typed`). The expense report waits the same way (`handOverReport`),
+ * what waits, across all events (`waiting`); and once it is out, it is marked published: by the chat's one route
+ * (`markPublishedFromChat`), or by the organiser (`markPublished`), typed to the bot (`typed`) or to `event produced`. The expense report waits the same way (`handOverReport`),
  * and is never published: `event produced` records it as done, and `markPublished` does not take it. Nor the MC script: it
  * is handed over like a post, is read from on the evening, and stays, so the record has what was read.
  *
@@ -54,6 +54,9 @@ import { speakerName, type RecordContext } from './record-view.js';
  * chat, and the worst a wrong call does is put a bad URL on something already published. It writes where an output is
  * and when it went out, on what is published, and nothing else. Do not widen it: a date, a speaker, an organisation or a
  * venue goes through the proposal queue.
+ *
+ * The chat's way to it is narrower: only what was handed over and waits. The organiser's is not, because they also say what
+ * they published by hand, which no text was ever handed over for. So the route must never call `markPublished` itself.
  *
  * `handOverFromChat` IS THE SECOND, and is narrower still: a text, and the name of one of the event's own slides, for
  * an output that is ready, or in place of its own text that waits. DO NOT WIDEN IT INTO A GENERAL WRITE, and here is why. The proposal queue is what makes the
@@ -161,6 +164,10 @@ const same =
   (t: { output: string; speakerId?: string | undefined }) =>
   (p: { output: string; speakerId?: string | undefined }): boolean =>
     p.output === t.output && lc(p.speakerId) === lc(t.speakerId);
+
+/** What a chat cannot record, and the organiser can. */
+const BY_HAND =
+  'the organiser tells the bot that it is published, with its link (or runs npm run event -- produced)';
 
 /** A clock a little ahead is not a date in the future. */
 const CLOCK_SLACK_MS = 5 * 60_000;
@@ -281,7 +288,7 @@ export class Publications {
         state === 'produced'
           ? `A text for ${what} is already here (GET /api/waiting has it): nothing was recorded. If this one is to take its place, send it again with "replace": true.`
           : state === 'outdated'
-            ? `${what} is already up, and out of date: a page that is up is not handed over, and nothing was recorded. Correct the page itself, then POST /api/events/${event._id}/published with its URL: that records that it shows what the record says now.`
+            ? `${what} is already up, and out of date: a page that is up is not handed over, and nothing was recorded. Correct the page itself. Then ${BY_HAND}: that records that it shows what the record says now.`
             : `${what} is already up, and shows what the record says: there is nothing to hand over, and nothing was recorded.`,
       );
     const [was, now] = [factsOf(target, a.facts), factsOf(target, postFacts(ctx))];
@@ -489,6 +496,43 @@ export class Publications {
    * with no new text waiting, what the record says now).
    */
   async markPublished(input: PublishInput, by: WriteDeclaration): Promise<PublishResult> {
+    return await this.mark(input, by, false);
+  }
+
+  /**
+   * The same, for the chat's route: refused unless the output was handed over and waits. The same call again is not
+   * refused, because it writes nothing. Everything else the organiser says themselves.
+   */
+  async markPublishedFromChat(input: PublishInput, by: WriteDeclaration): Promise<PublishResult> {
+    return await this.mark(input, by, true);
+  }
+
+  /** Refuses what the chat may not record: why it does not wait, and who can record it. */
+  private mustWait(ctx: RecordContext, t: Which): void {
+    const now = this.stateOf(ctx, t);
+    const handed = (ctx.event.handovers ?? []).some(same(t));
+    if (handed && (now?.state === 'produced' || now?.state === 'outdated')) return;
+    const what = this.name(ctx, t);
+    const why =
+      now?.state === 'outdated'
+        ? `${what} is up and out of date, and no new text of it waits.`
+        : now?.state === 'done' || now?.state === 'live'
+          ? `${what} is already recorded as published${now.url ? `, at ${now.url}` : ''}.`
+          : handed
+            ? `${what} was handed over, and does not wait any more: ${now?.state === 'blocked' ? `it is blocked on ${blockedOn(now.blockedBy)}` : 'the event is over, or the speaker is not on it'}.`
+            : now?.state === 'blocked'
+              ? `${what} was never handed over, and is blocked on ${blockedOn(now.blockedBy)}.`
+              : `${what} was never handed over${now ? `: POST /api/events/${ctx.event._id}/handover comes first` : ''}.`;
+    throw new PublicationError(
+      `${why} Nothing was recorded. A chat records as published only what waits. If it is out all the same, ${BY_HAND}.`,
+    );
+  }
+
+  private async mark(
+    input: PublishInput,
+    by: WriteDeclaration,
+    onlyWaiting: boolean,
+  ): Promise<PublishResult> {
     const url = PublishedUrlSchema.safeParse(input.url);
     if (!url.success)
       throw new PublicationError(
@@ -521,9 +565,15 @@ export class Publications {
     const upToDate = input.output !== 'listing' || this.stateOf(ctx, input)?.state !== 'outdated';
     let written = false;
     if (before?.url !== url.data || pending || !upToDate) {
+      if (onlyWaiting) this.mustWait(ctx, input);
       await declareWrite(by, () =>
         this.d.admin.patch(event._id, (cur) => {
           const made = (cur.handovers ?? []).find(target);
+          // Looked at again in the event that is written: two calls at once must not both take one text.
+          if (onlyWaiting && !made)
+            throw new PublicationError(
+              `${this.name(ctx, input)} does not wait any more: something else recorded it at this moment. Nothing was recorded.`,
+            );
           const was = (cur.produced ?? []).find(target);
           const files = made ?? was;
           const entry: Produced = {

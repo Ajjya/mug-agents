@@ -52,9 +52,10 @@ describe('the page and the bot have no write path of their own', () => {
         'process',
       ]),
     );
-    // The publishing chat's two routes are the exceptions, and this is all they can call.
+    // The publishing chat's two routes are the exceptions, and this is all they can call. Not `markPublished`, the
+    // organiser's own way, which also takes what was never handed over.
     const direct = [...c.matchAll(/this\.publications\.(\w+)\(/g)].map((m) => m[1]);
-    expect(direct.sort()).toEqual(['handOverFromChat', 'markPublished', 'waiting']);
+    expect(direct.sort()).toEqual(['handOverFromChat', 'markPublishedFromChat', 'waiting']);
     // Its POST routes are exactly those three, and those two.
     const posts = [...c.matchAll(/@Post\('([^']+)'\)/g)].map((m) => m[1]);
     expect(posts.sort()).toEqual([

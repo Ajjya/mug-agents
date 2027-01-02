@@ -810,6 +810,66 @@ describe('M7: the page over the intake service, on 127.0.0.1', () => {
     expect(page.some((el) => el.textContent === 'produced, not published')).toBe(true);
   });
 
+  it('the route records as published only what was handed over and waits; the bot still records what was done by hand', async () => {
+    const pubs = r.app.get(Publications);
+    const admin = new EventAdmin(new MongoEventsRepository(mongo.db), 'Europe/Lisbon');
+    const e = await seedEvent(mongo, {
+      title: 'Guarded evening',
+      date: '2096-05-23T18:00:00.000Z',
+      venue: { mode: 'virtual' },
+    });
+    const path = `/api/events/${e._id}/published`;
+    const url = 'https://example.org/p/guarded';
+    const refused = async (output: string, why: RegExp) => {
+      const before = writes.length;
+      const res = await postJson(r, path, { output, url });
+      expect({ status: res.status, text: await res.text() }).toEqual({
+        status: 422,
+        text: expect.stringMatching(why) as string,
+      });
+      expect(writes.length).toBe(before);
+    };
+    // Blocked: no speaker is confirmed.
+    await refused('announcement', /blocked on a confirmed speaker.*Nothing was recorded/);
+    const sp = await declareWrite(SEED, () =>
+      new MongoSpeakersRepository(mongo.db).insert(
+        speakerInput({
+          name: 'Guarded Speaker',
+          emails: [],
+          perEvent: [
+            { eventId: e._id, status: 'confirmed', updatedAt: '2026-12-01T00:00:00.000Z' },
+          ],
+        }),
+      ),
+    );
+    await declareWrite(SEED, () =>
+      admin.patch(e._id, { speakers: [{ speakerId: sp._id, title: 'T' }] }),
+    );
+    // Ready, and never handed over.
+    await refused('announcement', /was never handed over.*Nothing was recorded/);
+    await refused('listing', /was never handed over/);
+    expect((await admin.find(e._id)).produced ?? []).toEqual([]);
+
+    // The organiser, by hand: the same output, with nothing handed over.
+    expect(
+      await pubs.typed(`The May announcement is published, ${url}`, new Date().toISOString()),
+    ).toContain('Marked published: the announcement post of Guarded evening');
+    // And a chat that repeats it changes nothing.
+    const again = await postJson(r, path, { output: 'announcement', url });
+    expect(await again.json()).toMatchObject({ written: false, state: 'done' });
+
+    // Handed over, it is taken.
+    await pubs.handOver(
+      await pubs['d'].context(await admin.find(e._id)),
+      { output: 'listing', text: 'The page' },
+      'test',
+    );
+    expect(await (await postJson(r, path, { output: 'listing', url })).json()).toMatchObject({
+      written: true,
+      state: 'live',
+    });
+  });
+
   // ---- provenance --------------------------------------------------------------------------------------
 
   it('an event whose values have no recorded source: returned with source null and counted; a written one has its source', async () => {
